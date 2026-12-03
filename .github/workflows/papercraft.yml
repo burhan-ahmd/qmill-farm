@@ -1,0 +1,173 @@
+# Render a papercraft film (three.js pop-up world, rendered through Playwright/Chromium)
+# in parallel across 20 GitHub machines.
+#
+#   gh workflow run papercraft.yml -f duration=10 -f chunks=20 -f fps=30 -f size=reel
+#
+# 20 chunk jobs each render duration/chunks seconds (15 frames at 30 fps for a 10 s film),
+# one extra job renders the whole timeline with the paper sounds + score so the mix is
+# continuous, and the assemble job concatenates the chunks, muxes that audio track and
+# publishes final.mp4 as a release asset.
+
+name: papercraft
+
+on:
+  workflow_dispatch:
+    inputs:
+      duration:
+        description: Film length in seconds
+        default: "10"
+      chunks:
+        description: Parallel machines / chunks (max 20)
+        default: "20"
+      fps:
+        description: Frames per second
+        default: "30"
+      size:
+        description: Frame size (reel = 1080x1920, or WxH)
+        default: "reel"
+      project:
+        description: Project folder under papercraft/projects/
+        default: "teahill"
+
+permissions:
+  contents: write
+
+jobs:
+  chunk:
+    name: Chunk ${{ matrix.chunk }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      max-parallel: 20
+      matrix:
+        chunk: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Toolchain
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg
+          python -m pip install --disable-pip-version-check -q playwright numpy
+          python -m playwright install --with-deps chromium
+
+      - name: Render chunk
+        env:
+          CHUNK: ${{ matrix.chunk }}
+          DUR: ${{ inputs.duration }}
+          N: ${{ inputs.chunks }}
+          FPS: ${{ inputs.fps }}
+          SIZE: ${{ inputs.size }}
+          PROJ: ${{ inputs.project }}
+        run: |
+          FROM=$(python -c "import os; print(round(int(os.environ['CHUNK']) * float(os.environ['DUR']) / int(os.environ['N']), 4))")
+          LEN=$(python -c "import os; print(round(float(os.environ['DUR']) / int(os.environ['N']), 4))")
+          echo "chunk ${CHUNK}: ${LEN}s at ${FPS} fps from ${FROM}s"
+          python "papercraft/skills/papercraft/scripts/capture.py" "papercraft/projects/${PROJ}" \
+            "chunk_${CHUNK}:timeline=${LEN},${FPS},${FROM}" \
+            --size "${SIZE}" --out out
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: chunk-${{ matrix.chunk }}
+          path: papercraft/projects/${{ inputs.project }}/out/chunk_${{ matrix.chunk }}.mp4
+          if-no-files-found: error
+          retention-days: 1
+
+  audio:
+    name: Full-timeline audio
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Toolchain
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg
+          python -m pip install --disable-pip-version-check -q playwright numpy
+          python -m playwright install --with-deps chromium
+
+      - name: Render the whole timeline with its sound
+        env:
+          DUR: ${{ inputs.duration }}
+          FPS: ${{ inputs.fps }}
+          SIZE: ${{ inputs.size }}
+          PROJ: ${{ inputs.project }}
+        run: |
+          python "papercraft/skills/papercraft/scripts/capture.py" "papercraft/projects/${PROJ}" \
+            "full:timeline=${DUR},${FPS},0" \
+            --size "${SIZE}" --audio --out out
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: audio
+          path: papercraft/projects/${{ inputs.project }}/out/full.mp4
+          if-no-files-found: error
+          retention-days: 1
+
+  assemble:
+    name: Assemble
+    needs: [chunk, audio]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: chunk-*
+          merge-multiple: true
+          path: parts
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: audio
+          path: audio
+
+      - name: Concatenate in order
+        env:
+          N: ${{ inputs.chunks }}
+        run: |
+          ls -l parts
+          rm -f list.txt
+          for i in $(seq 0 $((N - 1))); do
+            test -f "parts/chunk_${i}.mp4" || { echo "missing chunk ${i}"; exit 1; }
+            echo "file 'chunk_${i}.mp4'" >> list.txt
+          done
+          cat list.txt
+          # the chunks come from identical settings, so a stream copy should join them cleanly
+          if ! ffmpeg -hide_banner -loglevel error -y -f concat -safe 0 -i list.txt -c copy silent.mp4; then
+            echo "stream copy failed: re-encoding the join"
+            ffmpeg -hide_banner -loglevel error -y -f concat -safe 0 -i list.txt -c:v libx264 -preset medium -crf 16 -pix_fmt yuv420p silent.mp4
+          fi
+          ffprobe -v error -show_entries format=duration -show_entries stream=codec_name,width,height,r_frame_rate -of default=nw=1 silent.mp4
+
+      - name: Mux the paper sounds and score
+        run: |
+          ffmpeg -hide_banner -loglevel error -y -i silent.mp4 -i audio/full.mp4 \
+            -map 0:v:0 -map 1:a:0? -c:v copy -c:a aac -b:a 192k -shortest final.mp4
+          ffprobe -v error -show_entries format=duration -show_entries stream=codec_name,width,height,r_frame_rate -of default=nw=1 final.mp4
+          ls -lh final.mp4
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: final
+          path: final.mp4
+          retention-days: 7
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: render-${{ github.run_id }}
+          name: papercraft ${{ inputs.project }} ${{ inputs.duration }}s
+          body: |
+            ${{ inputs.duration }} s papercraft film, rendered on ${{ inputs.chunks }} machines.
+            ${{ inputs.size }} @ ${{ inputs.fps }} fps.
+          files: final.mp4
