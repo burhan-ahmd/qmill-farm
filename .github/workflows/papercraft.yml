@@ -151,11 +151,19 @@ jobs:
           ffprobe -v error -show_entries format=duration -show_entries stream=codec_name,width,height,r_frame_rate -of default=nw=1 silent.mp4
 
       - name: Mux the paper sounds and score
+        env:
+          DUR: ${{ inputs.duration }}
+          FPS: ${{ inputs.fps }}
         run: |
           ffmpeg -hide_banner -loglevel error -y -i silent.mp4 -i audio/full.mp4 \
-            -map 0:v:0 -map 1:a:0? -c:v copy -c:a aac -b:a 192k -shortest final.mp4
+            -map 0:v:0 -map 1:a:0? -c:v copy -c:a aac -b:a 320k -movflags +faststart -shortest final.mp4
           ffprobe -v error -show_entries format=duration -show_entries stream=codec_name,width,height,r_frame_rate -of default=nw=1 final.mp4
           ls -lh final.mp4
+          # the gate coldframe uses: a dropped or duplicated chunk changes the length, so check it
+          want=$(python -c "import os; print(round(float(os.environ['DUR']) * float(os.environ['FPS'])))")
+          got=$(ffprobe -v error -select_streams v:0 -count_packets -show_entries stream=nb_read_packets -of default=nw=1:nk=1 final.mp4 | tr -dc 0-9)
+          echo "frames in output: $got (expected $want)"
+          if [ "$got" != "$want" ]; then echo "::error::Frame count mismatch: $got != $want"; exit 1; fi
 
       - uses: actions/upload-artifact@v4
         with:
