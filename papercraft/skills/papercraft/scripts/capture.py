@@ -575,7 +575,7 @@ def main():
     port, upload_url = serve(root, upload_state)
     failed = False
     with sync_playwright() as p:
-        args = ['--enable-gpu', '--ignore-gpu-blocklist'] + (['--use-angle=d3d11'] if os.name == 'nt' else [])
+        args = ['--enable-gpu', '--ignore-gpu-blocklist', '--disable-dev-shm-usage', '--disable-renderer-backgrounding', '--disable-background-timer-throttling'] + (['--use-angle=d3d11'] if os.name == 'nt' else [])
         try: b = p.chromium.launch(channel='chrome', headless=True, args=args)
         except Exception: b = p.chromium.launch(headless=True, args=args)
         logs, errors = [], []
@@ -594,16 +594,17 @@ def main():
                 pg.on('requestfailed', lambda req: errors.append(f'request failed ({req.failure}) loading {req.url}') if req.resource_type in ('script', 'document') else None)
                 pg.goto(f'http://127.0.0.1:{port}/{page}?{q}')
                 ready, e0 = False, len(errors)   # an error on an earlier page is reported at the end, not here
-                deadline = time.monotonic() + 300.0
+                ready_timeout = float(os.environ.get('PC_READY_TIMEOUT', '300'))
+                deadline = time.monotonic() + ready_timeout
                 while time.monotonic() < deadline and len(errors) == e0:
                     try:
-                        pg.wait_for_function(f'{hk} && {hk}.ready', timeout=300)
+                        pg.wait_for_function(f'{hk} && {hk}.ready', timeout=ready_timeout * 1000)
                         ready = True
                         break
                     except Exception:
                         pass
                 if len(errors) > e0 or not ready:
-                    print('the page failed while loading:' if len(errors) > e0 else f'the page never became ready (no window.{hook}.ready after 300 s):')
+                    print('the page failed while loading:' if len(errors) > e0 else f'the page never became ready (no window.{hook}.ready after {ready_timeout:g} s):')
                     for e in errors: print('  PAGE ERROR', e)
                     for l in logs[:30]: print('  ', l[:300])
                     raise SystemExit(1)

@@ -68,9 +68,20 @@ jobs:
           FROM=$(python -c "import os; print(round(int(os.environ['CHUNK']) * float(os.environ['DUR']) / int(os.environ['N']), 4))")
           LEN=$(python -c "import os; print(round(float(os.environ['DUR']) / int(os.environ['N']), 4))")
           echo "chunk ${CHUNK}: ${LEN}s at ${FPS} fps from ${FROM}s"
-          python "papercraft/skills/papercraft/scripts/capture.py" "papercraft/projects/${PROJ}" \
-            "chunk_${CHUNK}:timeline=${LEN},${FPS},${FROM}" \
-            --size "${SIZE}" --out out
+          # A hosted runner sometimes stalls before the page sets its ready flag (software WebGL
+          # plus a big canvas). Each attempt is a fresh browser, so retry rather than lose the run.
+          for attempt in 1 2 3; do
+            rm -rf "papercraft/projects/${PROJ}/out"
+            if PC_READY_TIMEOUT=420 python "papercraft/skills/papercraft/scripts/capture.py" "papercraft/projects/${PROJ}" \
+                 "chunk_${CHUNK}:timeline=${LEN},${FPS},${FROM}" \
+                 --size "${SIZE}" --out out; then
+              if [ -f "papercraft/projects/${PROJ}/out/chunk_${CHUNK}.mp4" ]; then echo "chunk ${CHUNK} done on attempt ${attempt}"; exit 0; fi
+            fi
+            echo "attempt ${attempt} failed for chunk ${CHUNK}"
+            sleep 5
+          done
+          echo "::error::chunk ${CHUNK} failed after 3 attempts"
+          exit 1
 
       - uses: actions/upload-artifact@v4
         with:
@@ -104,9 +115,18 @@ jobs:
           SIZE: ${{ inputs.size }}
           PROJ: ${{ inputs.project }}
         run: |
-          python "papercraft/skills/papercraft/scripts/capture.py" "papercraft/projects/${PROJ}" \
-            "full:timeline=${DUR},${FPS},0" \
-            --size "${SIZE}" --audio --out out
+          for attempt in 1 2 3; do
+            rm -rf "papercraft/projects/${PROJ}/out"
+            if PC_READY_TIMEOUT=420 python "papercraft/skills/papercraft/scripts/capture.py" "papercraft/projects/${PROJ}" \
+                 "full:timeline=${DUR},${FPS},0" \
+                 --size "${SIZE}" --audio --out out; then
+              if [ -f "papercraft/projects/${PROJ}/out/full.mp4" ]; then exit 0; fi
+            fi
+            echo "audio attempt ${attempt} failed"
+            sleep 5
+          done
+          echo "::error::the audio pass failed after 3 attempts"
+          exit 1
 
       - uses: actions/upload-artifact@v4
         with:
