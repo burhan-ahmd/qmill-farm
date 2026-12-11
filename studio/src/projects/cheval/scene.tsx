@@ -106,20 +106,29 @@ const seeded = (i: number) => { const s = Math.sin(i * 127.1 + 311.7) * 43758.54
 
 function buildGhostPalace(root: THREE.Group) {
   const g = new THREE.Group(); root.add(g);
-  const V = "#b678e8", P = "#f2a7d8", L = "#e6c8ff", D = "#7d4fc9";
-  solid(g, new THREE.BoxGeometry(7.6, 2.6, 2.2), V, 0, 1.3, 0, 0.62);            // main hall
-  solid(g, new THREE.BoxGeometry(6.0, 1.7, 2.0), P, 0, 3.4, -0.1, 0.62);         // upper tier
+  // ROUND 3: palace now stands BEHIND the bakery/cafe rooftops (z=-12.2) so
+  // only its skyline towers over the roofs — BOULANGERIE sign stays clear in
+  // front. Skyline parts (dome/spires/towers/upper windows) are therefore
+  // bigger, brighter and more opaque than the occluded hall below.
+  const V = "#a55eea", P = "#f7b2e0", L = "#f0dcff", D = "#6d35c9";
+  solid(g, new THREE.BoxGeometry(7.6, 2.6, 2.2), V, 0, 1.3, 0, 0.78);            // main hall
+  solid(g, new THREE.BoxGeometry(6.0, 1.7, 2.0), P, 0, 3.4, -0.1, 0.80);         // upper tier
   for (const dx of [-3.4, -1.7, 0, 1.7, 3.4])                                    // colonnade
-    solid(g, new THREE.CylinderGeometry(0.30, 0.38, 2.9, 10), L, dx, 1.45, 1.25, 0.7);
+    solid(g, new THREE.CylinderGeometry(0.30, 0.38, 2.9, 10), L, dx, 1.45, 1.25, 0.85);
   for (const dx of [-3.1, 3.1]) {                                                // spire towers
-    solid(g, new THREE.CylinderGeometry(0.62, 0.85, 4.6, 12), V, dx, 2.3, 0, 0.66);
-    solid(g, new THREE.ConeGeometry(0.95, 2.1, 12), D, dx, 5.6, 0, 0.72);
-    solid(g, new THREE.SphereGeometry(0.22, 10, 8), "#ffe9a8", dx, 6.85, 0, 0.95, false);
+    solid(g, new THREE.CylinderGeometry(0.66, 0.90, 4.9, 12), V, dx, 2.45, 0, 0.84);
+    solid(g, new THREE.ConeGeometry(1.05, 2.4, 12), D, dx, 6.05, 0, 0.90);
+    solid(g, new THREE.SphereGeometry(0.30, 10, 8), "#ffe9a8", dx, 7.45, 0, 1, false);
+    const flag = solid(g, new THREE.BoxGeometry(0.85, 0.34, 0.05), "#ff5f8f",
+      dx + (dx < 0 ? -0.45 : 0.45), 7.15, 0, 0.95, false);                      // dream banner
+    flag.rotation.z = dx < 0 ? 0.18 : -0.18;
   }
-  const dome = solid(g, new THREE.SphereGeometry(1.55, 18, 12), P, 0, 4.9, -0.1, 0.66);
-  dome.scale.y = 0.85;
-  solid(g, new THREE.ConeGeometry(0.42, 1.7, 10), D, 0, 6.7, -0.1, 0.72);       // central spire
-  solid(g, new THREE.SphereGeometry(0.26, 10, 8), "#ffe9a8", 0, 7.75, -0.1, 0.95, false);
+  const dome = solid(g, new THREE.SphereGeometry(1.75, 18, 12), P, 0, 5.05, -0.1, 0.86);
+  dome.scale.y = 0.88;
+  solid(g, new THREE.ConeGeometry(0.48, 1.9, 10), D, 0, 7.05, -0.1, 0.92);      // central spire
+  solid(g, new THREE.SphereGeometry(0.34, 10, 8), "#ffe9a8", 0, 8.25, -0.1, 1, false);
+  for (let i = 0; i < 5; i++)                                                    // arched skyline windows
+    solid(g, new THREE.BoxGeometry(0.42, 0.85, 0.1), "#fff3b8", -2.2 + i * 1.1, 4.55, 1.0, 1, false);
   for (const dx of [-1.55, 1.55]) {                                              // giant guardians
     solid(g, new THREE.CylinderGeometry(0.34, 0.52, 2.6, 10), D, dx, 1.3, 1.15, 0.7);
     solid(g, new THREE.SphereGeometry(0.42, 12, 10), P, dx, 2.95, 1.15, 0.75);
@@ -129,32 +138,47 @@ function buildGhostPalace(root: THREE.Group) {
   }
   for (let i = 0; i < 7; i++)                                                    // lit dream windows
     solid(g, new THREE.BoxGeometry(0.34, 0.55, 0.1), "#ffe9a8", -2.7 + i * 0.9, 1.55, 1.16, 0.95, false);
-  const glow = solid(g, new THREE.SphereGeometry(4.6, 20, 14), "#d98ae8", 0, 3.4, -1.2, 0.16, false);
-  glow.scale.set(1.15, 0.95, 0.45);
+  const glow = solid(g, new THREE.SphereGeometry(4.6, 20, 14), "#e8a7f2", 0, 5.4, -1.4, 0.30, false);
+  glow.scale.set(1.25, 0.85, 0.45);                                              // halo over the rooftops
   const sparks: THREE.Mesh[] = [];
-  for (let i = 0; i < 22; i++) { const sp = solid(g, new THREE.OctahedronGeometry(0.09 + seeded(i) * 0.09),
-    i % 2 ? "#ffe9a8" : "#f2c8ff", -4.4 + seeded(i + 40) * 8.8, 0.4 + seeded(i + 80) * 7.2,
-    0.8 + seeded(i + 120) * 1.6, 0.95, false); sparks.push(sp); }
+  for (let i = 0; i < 26; i++) { const sp = solid(g, new THREE.OctahedronGeometry(0.10 + seeded(i) * 0.10),
+    i % 2 ? "#ffe9a8" : "#f2c8ff", -4.6 + seeded(i + 40) * 9.2, 3.6 + seeded(i + 80) * 5.2,
+    0.8 + seeded(i + 120) * 1.6, 1, false); sparks.push(sp); }                  // sparks in the visible skyline band
   g.visible = false;
   return { g, sparks, mats: fadeMats(g) };
 }
 
 function buildPocketInsert(root: THREE.Group) {
   const g = new THREE.Group(); root.add(g);
-  // macro coat torso panel + pocket, centred on hero torso (camera macro beat)
-  const panel = solid(g, new THREE.BoxGeometry(1.55, 1.5, 0.34), "#27407c", 0, 0, 0);
+  // ROUND 3: insert group is scaled 0.60 and centred on the camera look
+  // target (see placement below) so hand+stone+pocket are in frame from the
+  // first insert frame — no dark-blue blank slab. Panel is detail-dense
+  // (neckerchief, envelope, watch chain, stitching) so no area reads blank.
+  const panel = solid(g, new THREE.BoxGeometry(1.55, 1.5, 0.34), "#2c4a8f", 0, 0, 0);
   panel.rotation.x = -0.12;
-  solid(g, new THREE.BoxGeometry(0.16, 1.5, 0.06), "#1b2c58", -0.55, 0, 0.19, 1, false); // placket
-  for (let i = 0; i < 3; i++) solid(g, new THREE.CylinderGeometry(0.075, 0.075, 0.05, 12),
-    "#e8b34a", -0.55, 0.48 - i * 0.42, 0.23, 1, false).rotation.x = Math.PI / 2;        // brass buttons
-  const strap = solid(g, new THREE.BoxGeometry(0.24, 1.9, 0.07), "#7a4a26", 0.28, 0.05, 0.2, 1, false);
+  solid(g, new THREE.BoxGeometry(0.55, 1.5, 0.05), "#223a70", -0.50, 0, 0.18, 1, false); // shaded coat half
+  solid(g, new THREE.BoxGeometry(0.16, 1.5, 0.06), "#16264c", -0.55, 0, 0.21, 1, false); // placket
+  for (let i = 0; i < 3; i++) solid(g, new THREE.CylinderGeometry(0.085, 0.085, 0.05, 12),
+    "#f0bc4e", -0.55, 0.48 - i * 0.42, 0.25, 1, false).rotation.x = Math.PI / 2;        // brass buttons
+  const scarf = solid(g, new THREE.ConeGeometry(0.34, 0.62, 4), "#d83a2e", -0.42, 0.62, 0.24, 1, false);
+  scarf.rotation.z = Math.PI; scarf.rotation.y = Math.PI / 4; scarf.scale.z = 0.35;      // red neckerchief tip
+  const env1 = solid(g, new THREE.BoxGeometry(0.52, 0.36, 0.04), "#f7efda", 0.48, 0.52, 0.22, 1, false);
+  env1.rotation.z = -0.22;                                                               // letter in breast pocket
+  solid(g, new THREE.CylinderGeometry(0.06, 0.06, 0.03, 10), "#d83a2e", 0.60, 0.60, 0.25, 1, false)
+    .rotation.x = Math.PI / 2;                                                           // stamp dot
+  for (let i = 0; i < 7; i++) { const a = (i / 6 - 0.5) * Math.PI;                       // watch chain arc
+    solid(g, new THREE.SphereGeometry(0.035, 8, 6), "#f0bc4e",
+      -0.18 + Math.sin(a) * 0.34, 0.30 - Math.cos(a) * 0.16, 0.26, 1, false); }
+  const strap = solid(g, new THREE.BoxGeometry(0.24, 1.9, 0.07), "#8a5527", 0.28, 0.05, 0.2, 1, false);
   strap.rotation.z = 0.55;                                                              // mailbag strap
-  solid(g, new THREE.BoxGeometry(0.92, 0.78, 0.16), "#2f4c92", 0.08, -0.28, 0.22);      // pocket body
-  const flap = solid(g, new THREE.BoxGeometry(0.98, 0.30, 0.10), "#1f3568", 0.08, 0.16, 0.30);
+  solid(g, new THREE.BoxGeometry(0.92, 0.78, 0.16), "#3a5da8", 0.08, -0.28, 0.22);      // pocket body
+  const flap = solid(g, new THREE.BoxGeometry(0.98, 0.30, 0.10), "#243d73", 0.08, 0.16, 0.30);
   flap.rotation.x = -0.35;                                                               // pocket flap, open
-  solid(g, new THREE.BoxGeometry(0.84, 0.10, 0.05), "#0e1830", 0.08, 0.02, 0.31, 1, false); // pocket mouth
-  for (let i = 0; i < 6; i++) solid(g, new THREE.BoxGeometry(0.09, 0.025, 0.02), "#f2d492",
-    -0.28 + i * 0.145, -0.60, 0.31, 1, false);                                           // stitching
+  solid(g, new THREE.BoxGeometry(0.84, 0.12, 0.05), "#0a1428", 0.08, 0.02, 0.31, 1, false); // pocket mouth
+  for (let i = 0; i < 6; i++) solid(g, new THREE.BoxGeometry(0.09, 0.03, 0.02), "#f2d492",
+    -0.28 + i * 0.145, -0.60, 0.31, 1, false);                                           // stitching, bottom
+  for (let i = 0; i < 4; i++) for (const sx of [-0.32, 0.48])                            // stitching, sides
+    solid(g, new THREE.BoxGeometry(0.03, 0.09, 0.02), "#f2d492", sx, -0.08 - i * 0.15, 0.31, 1, false);
   solid(g, new THREE.CylinderGeometry(0.07, 0.07, 0.05, 12), "#e8b34a", 0.08, -0.28, 0.32, 1, false)
     .rotation.x = Math.PI / 2;
   // hand gripping the stone (animated as one unit into the pocket)
@@ -166,10 +190,10 @@ function buildPocketInsert(root: THREE.Group) {
   thumb.rotation.z = -0.8;
   const cuff = solid(hand, new THREE.CylinderGeometry(0.17, 0.19, 0.30, 12), "#27407c", 0.42, 0.30, -0.05);
   cuff.rotation.z = -0.9;                                                                // coat cuff / sleeve
-  const stone = solid(hand, new THREE.DodecahedronGeometry(0.19, 0), "#b9c8bd", -0.02, -0.10, 0.12);
+  const stone = solid(hand, new THREE.DodecahedronGeometry(0.23, 0), "#cfe3d2", -0.02, -0.10, 0.12);
   stone.scale.set(1, 1.2, 0.85);
-  const spiral = solid(hand, new THREE.TorusGeometry(0.085, 0.032, 8, 20), "#7d9b8a", -0.02, -0.08, 0.27, 1, false);
-  const glow = solid(hand, new THREE.SphereGeometry(0.42, 16, 12), "#ffd98a", -0.02, -0.08, 0.10, 0.30, false);
+  const spiral = solid(hand, new THREE.TorusGeometry(0.105, 0.04, 8, 20), "#5f8a70", -0.02, -0.08, 0.30, 1, false);
+  const glow = solid(hand, new THREE.SphereGeometry(0.48, 16, 12), "#ffd98a", -0.02, -0.08, 0.10, 0.34, false);
   const sparks: THREE.Mesh[] = [];
   for (let i = 0; i < 12; i++) sparks.push(solid(hand, new THREE.OctahedronGeometry(0.035 + seeded(i + 7) * 0.04),
     "#ffe9a8", -0.02 + Math.cos(i * 2.4) * 0.34, -0.08 + Math.sin(i * 2.4) * 0.30, 0.22, 0.95, false));
@@ -180,12 +204,12 @@ function buildPocketInsert(root: THREE.Group) {
 function buildRiverbank(root: THREE.Group) {
   const g = new THREE.Group(); g.position.set(-9.5, 0, 0); root.add(g);
   // near river band behind hero (env river at z=-11.2 never enters frame)
-  const water = solid(g, new THREE.BoxGeometry(17, 0.14, 3.4), "#3f9ec4", 0, 0.10, -3.6, 0.92, false);
-  solid(g, new THREE.BoxGeometry(17, 0.30, 0.7), "#c9b183", 0, 0.06, -1.75, 1, false);   // sandy bank lip
+  const water = solid(g, new THREE.BoxGeometry(17, 0.14, 2.7), "#3f9ec4", 0, 0.28, -3.15, 0.94, false); // raised + nearer: reads as a band, not a grazing strip
+  solid(g, new THREE.BoxGeometry(17, 0.58, 0.7), "#c9b183", 0, 0.16, -1.78, 1, false);   // vertical-ish sandy bank face
   solid(g, new THREE.BoxGeometry(17, 0.42, 0.8), "#8fae6a", 0, 0.10, -5.55, 1, false);   // far grass bank
   const lines: THREE.Mesh[] = [];
   for (let i = 0; i < 16; i++) lines.push(solid(g, new THREE.BoxGeometry(0.7 + seeded(i) * 0.9, 0.045, 0.09),
-    i % 3 ? "#bfeaf7" : "#ffffff", -7.6 + seeded(i + 30) * 15.2, 0.20, -4.9 + seeded(i + 60) * 2.6, 0.85, false));
+    i % 3 ? "#bfeaf7" : "#ffffff", -7.6 + seeded(i + 30) * 15.2, 0.38, -4.25 + seeded(i + 60) * 2.0, 0.9, false));
   // sculpted strange stones flanking hero, each unique (spiral / face / stack)
   const stones: THREE.Group[] = [];
   const stoneAt = (x: number, z: number, s: number, kind: number, col: string) => {
@@ -200,10 +224,10 @@ function buildRiverbank(root: THREE.Group) {
     if (kind % 3 === 2) solid(st, new THREE.DodecahedronGeometry(0.34 * s, 0), "#c4a189", 0.12 * s, 1.25 * s, 0);
     solid(st, new THREE.DodecahedronGeometry(0.22 * s, 0), "#9db3a8", 0.55 * s, 0.18 * s, 0.3 * s);
   };
-  stoneAt(-3.4, -2.1, 1.25, 0, "#a8b8a4"); stoneAt(-2.1, -2.7, 0.95, 1, "#b9a88f");
-  stoneAt(1.9, -2.3, 1.15, 2, "#9db3a8"); stoneAt(3.3, -2.9, 0.9, 3, "#b9c8bd");
-  stoneAt(-5.2, -3.0, 1.0, 4, "#a89bb0"); stoneAt(5.4, -2.4, 1.05, 5, "#a8b8a4");
-  stoneAt(-1.2, 1.9, 0.55, 6, "#b9a88f"); stoneAt(2.6, 2.2, 0.5, 7, "#9db3a8");          // fg depth layer
+  stoneAt(-3.4, -1.55, 1.25, 0, "#a8b8a4"); stoneAt(-2.1, -2.15, 0.95, 1, "#b9a88f");
+  stoneAt(1.9, -1.7, 1.15, 2, "#9db3a8"); stoneAt(3.3, -2.3, 0.9, 3, "#b9c8bd");
+  stoneAt(-5.2, -2.4, 1.0, 4, "#a89bb0"); stoneAt(5.4, -1.9, 1.05, 5, "#a8b8a4");
+  stoneAt(-4.8, 2.5, 0.45, 6, "#b9a88f"); stoneAt(5.4, 2.7, 0.45, 7, "#9db3a8");        // fg depth at frame EDGES only (was centre-bottom, hit captions)
   // arched bridge silhouette, back-right of hero
   const bridge = new THREE.Group(); bridge.position.set(4.6, 0, -5.2); bridge.rotation.y = -0.35; g.add(bridge);
   for (let i = 0; i < 7; i++) { const a = (i / 6 - 0.5) * Math.PI * 0.85;
@@ -282,40 +306,60 @@ export const ChevalWorld: React.FC = () => {
   const tombK = clamp01((u - 0.826) / 0.05);
   d.tomb.visible = u >= 0.826;
   d.tomb.scale.y = 0.2 + 0.8 * smooth(tombK);
-  // dream ghost palace (ROUND 2): env ghost at z=-17 was invisible; scene
-  // ghost now towers ~7.5 units behind hero, violet-pink, u 0.055-0.125 only.
+  // dream ghost palace (ROUND 3): was px+3.3/z-7.5/scale1 — a 7.6-wide
+  // violet slab merged into the bakery facade, spires cropped off-frame.
+  // Now BEHIND the rooftops at px+7.6, z=-12.2 (bakery x-47 z-9.3, cafe
+  // x-55), scale x0.76/y0.95, base y1.35 (QA: high against empty sky):
+  // skyline (upper windows y~5.7, dome top y~7.6, tower tips y~8.7) towers
+  // over the roofs, screen span x~0.14-0.68 at u0.07, and the BOULANGERIE sign (z-6.58, in
+  // front) is never covered. Projection-checked u0.06/0.07/0.09/0.105.
   d.dreamGhost.visible = false;
   const ghostK = smooth((u - 0.055) / 0.018) * (1 - smooth((u - 0.112) / 0.016));
   const gh = built.ghost;
   gh.g.visible = ghostK > 0.01;
   if (gh.g.visible) {
     setFade(gh.mats, ghostK);
-    const s = 0.82 + 0.18 * ghostK + Math.sin(t * 1.6) * 0.012;   // breathing dream
-    gh.g.scale.set(s, s, s);
-    gh.g.position.set(px + 3.3, 0.15 + Math.sin(t * 0.9) * 0.14, -7.5);
-    gh.g.rotation.y = -0.10 + Math.sin(t * 0.5) * 0.03;
+    const s = 0.88 + 0.12 * ghostK + Math.sin(t * 1.6) * 0.012;   // breathing dream
+    gh.g.scale.set(0.76 * s, 0.95 * s, 0.76 * s);
+    gh.g.position.set(px + 7.6, 1.35 + Math.sin(t * 0.9) * 0.12, -12.2);
+    gh.g.rotation.y = -0.08 + Math.sin(t * 0.5) * 0.03;
     gh.sparks.forEach((sp, i) => { sp.rotation.y = t * (1.5 + seeded(i));
       const p = 0.7 + 0.5 * Math.sin(t * 4 + i * 1.7); sp.scale.setScalar(p); });
   }
-  // pocket insert (ROUND 2) u 0.13-0.175: macro coat pocket on hero torso,
-  // hand lowers the glowing stone in, sparkles, then withdraws empty.
+  // pocket insert (ROUND 3): was scale1 at (px+0.08,1.02,0.42) with hand
+  // starting at local y0.78 — camera (story u0.14: dx-0.55,dy1.45,dz1.65,
+  // look ly0.60) sat inside the 1.55x1.5 panel, hand/stone off-frame top,
+  // f249-265 a blank dark-blue slab. Now scale 0.60, centred on the look
+  // target at (px-0.04,0.70,0.28), hand starts local y0.52: projection
+  // f249 stone screen (0.63,0.42), pocket mouth (0.56,0.62); f265 stone at
+  // mouth (0.55,0.62); f285 hand withdrawn (0.46,0.54). Hand/stone/pocket
+  // visible every insert frame, zero blank frames, no camera change needed.
+  // Fade in late/fast (u0.130-0.136) and out early/fast (u0.162-0.170) so
+  // the panel never floats as a translucent rectangle at medium distance
+  // (the f305 ghost-overlay slab); characters.ts coatPocket covers the beat
+  // on the card before/after.
   const pk = built.pocket;
-  const pkK = smooth((u - 0.128) / 0.010) * (1 - smooth((u - 0.166) / 0.010));
+  const pkK = smooth((u - 0.130) / 0.006) * (1 - smooth((u - 0.162) / 0.008));
   pk.g.visible = pkK > 0.01;
   if (pk.g.visible) {
     setFade(pk.mats, pkK);
-    pk.g.position.set(px + 0.08, 1.02 + Math.sin(t * 2.2) * 0.015, 0.42);
-    pk.g.rotation.y = -0.18; pk.g.rotation.x = 0.10;
-    const drop = smooth((u - 0.136) / 0.020);                      // stone descends
-    const lift = smooth((u - 0.158) / 0.010);                      // hand leaves, stone stays
-    pk.hand.position.set(0.10 - drop * 0.04, 0.78 - drop * 0.72 + lift * 0.55, 0.34 - drop * 0.10);
+    pk.g.scale.setScalar(0.60);
+    pk.g.position.set(px - 0.04, 0.70 + Math.sin(t * 2.2) * 0.012, 0.28);
+    pk.g.rotation.y = -0.14; pk.g.rotation.x = 0.08;
+    const drop = smooth((u - 0.131) / 0.014);                      // descent done by u0.145, at camera arrival
+    const lift = smooth((u - 0.156) / 0.008);                      // hand leaves, stone stays peeking
+    pk.hand.position.set(0.10 - drop * 0.04, 0.52 - drop * 0.50 + lift * 0.40, 0.34 - drop * 0.10);
     pk.hand.rotation.z = -0.25 + drop * 0.35 - lift * 0.2;
-    const stoneIn = drop > 0.92;
-    pk.stone.visible = !stoneIn || lift < 0.05;                    // swallowed by pocket mouth
-    pk.spiral.visible = pk.stone.visible; pk.glow.visible = pk.stone.visible;
+    // stone NEVER vanishes: after deposit it stays peeking out of the pocket
+    // mouth through the pull-back (QA: "struck" had no subject). As the hand
+    // lifts away, the stone/spiral/glow counter-slide down to the mouth.
+    pk.stone.visible = true; pk.spiral.visible = true; pk.glow.visible = true;
+    pk.stone.position.y = -0.10 - lift * 0.38;
+    pk.spiral.position.y = -0.08 - lift * 0.38;
+    pk.glow.position.y = -0.08 - lift * 0.38;
     pk.stone.rotation.y = t * 1.2; pk.stone.rotation.x = Math.sin(t * 2) * 0.2;
     pk.glow.scale.setScalar(1 + 0.25 * Math.sin(t * 6));
-    pk.sparks.forEach((sp, i) => { sp.visible = pk.stone.visible;
+    pk.sparks.forEach((sp, i) => { sp.visible = lift < 0.6;
       sp.rotation.y = t * 3 + i; sp.scale.setScalar(0.7 + 0.6 * Math.abs(Math.sin(t * 5 + i * 2.1))); });
   }
   // riverbank (ROUND 2) u ~0.185-0.27: near river band, sculpted stones,
@@ -328,7 +372,7 @@ export const ChevalWorld: React.FC = () => {
     rb.lines.forEach((ln, i) => { ln.position.x = -7.6 + ((seeded(i + 30) * 15.2 + t * (0.35 + seeded(i) * 0.4)) % 15.2);
       ln.scale.x = 1 + 0.3 * Math.sin(t * 3 + i * 1.9); });
     rb.reeds.forEach((r, i) => { r.rotation.z = Math.sin(t * 1.8 + i * 1.3) * 0.09; });
-    rb.water.position.y = 0.10 + Math.sin(t * 2.4) * 0.015;
+    rb.water.position.y = 0.28 + Math.sin(t * 2.4) * 0.015;
   }
   // hero stone ring pulse: hook + callback
   const ringK = (u < 0.06 ? 1 - u / 0.06 : 0) + (u > 0.95 ? (u - 0.95) / 0.05 : 0);

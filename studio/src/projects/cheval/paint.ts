@@ -38,22 +38,22 @@ export const jit = (r: () => number, hex: string, dv = 0.1, dh = 5, ds = 0.15) =
 };
 
 export const grass = () => ctex("grass", 512, 512, (g, r) => {
-  g.fillStyle = "#79b950"; g.fillRect(0, 0, 512, 512);
+  g.fillStyle = "#76ab52"; g.fillRect(0, 0, 512, 512);
   for (let i = 0; i < 70; i++) { g.fillStyle = pick(r, ["rgba(96,160,60,.35)", "rgba(140,205,95,.3)"]); g.beginPath(); g.ellipse(r() * 512, r() * 512, 30 + r() * 60, 18 + r() * 30, r() * 3, 0, 7); g.fill(); }
   g.lineCap = "round";
   for (let i = 0; i < 2600; i++) {
     const x = r() * 512, y = r() * 512, l = 5 + r() * 8;
-    g.strokeStyle = pick(r, ["#5f9c3d", "#8fcc5f", "#6aa844", "#9ad46a"]); g.lineWidth = 2;
+    g.strokeStyle = pick(r, ["#5f9648", "#87b862", "#689c4e", "#92c06e"]); g.lineWidth = 2;
     g.beginPath(); g.moveTo(x, y); g.lineTo(x + (r() - 0.5) * 4, y - l); g.stroke();
   }
   for (let i = 0; i < 30; i++) { g.fillStyle = pick(r, ["#fff7d0", "#ffe066", "#ffb3c8"]); g.beginPath(); g.arc(r() * 512, r() * 512, 3, 0, 7); g.fill(); }
 });
 
 export const cobble = () => ctex("cobble", 512, 512, (g, r) => {
-  g.fillStyle = "#8f7b5c"; g.fillRect(0, 0, 512, 512);
+  g.fillStyle = "#85765f"; g.fillRect(0, 0, 512, 512);
   for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
     const cx = x * 32 + 16 + (y % 2) * 16 + (r() - 0.5) * 6, cy = y * 32 + 16 + (r() - 0.5) * 6;
-    g.fillStyle = pick(r, ["#cbb68f", "#bfa982", "#d6c39c", "#b49f79"]);
+    g.fillStyle = pick(r, ["#c6b498", "#bda98c", "#d0bfa2", "#b3a184"]);
     g.strokeStyle = "rgba(70,55,40,.8)"; g.lineWidth = 2.5;
     g.beginPath(); g.ellipse(cx % 512, cy, 13 + r() * 2, 12 + r() * 2, r(), 0, 7); g.fill(); g.stroke();
     g.fillStyle = "rgba(255,255,255,.18)"; g.beginPath(); g.ellipse((cx % 512) - 4, cy - 4, 5, 3, 0, 0, 7); g.fill();
@@ -352,6 +352,7 @@ const STONE_PAL: Record<string, { cols: string[]; mortar: string }> = {
   tstoneHD: { cols: ["#e2d5bc", "#d7c8ac", "#e9dec9", "#ccbca1"], mortar: "#a69881" },
   wallHD: { cols: ["#c3b198", "#b8a68b", "#cdbda3", "#af9c83", "#beac94"], mortar: "#887762" },
   copeHD: { cols: ["#e5d9c1", "#dbcdb5", "#ebe1ce", "#d3c4ac"], mortar: "#a99982" },
+  chevalStone: { cols: ["#d3c3aa", "#c8b69c", "#dbceb6", "#bfae95", "#cfbfa5"], mortar: "#9c8c74" }, // ROUND 3 warm grey stone
 };
 /** keys painted on a 2048 canvas shown at repeat 0.5: same block size and texel density, half as many repeats */
 const STONE_BIG = new Set(["towerHD", "tstoneHD", "wallHD", "stoneHD"]);
@@ -421,8 +422,8 @@ export const cobbleHD = () => { const t = ctex("cobbleHD", 2048, 2048, (g, r) =>
   // MAT pass: 2048 px = 8 m shown at repeat 0.5 (same sett size, half the repeats), warm granite (neutral greys went
   // lavender in shade), +-10 % per-sett value / hue jitter, sparse dirt, pebbles in the joints
   const S = 2048, N = 48, CH = S / N, J = 5;
-  g.fillStyle = "#867967"; g.fillRect(0, 0, S, S);
-  const cols = ["#c4b6a0", "#b8aa93", "#cdc1ab", "#af9f88", "#c7baa3", "#bdb19b", "#b8ad9c"]; // round 3: sat -35 %
+  g.fillStyle = "#7f7668"; g.fillRect(0, 0, S, S);
+  const cols = ["#c2b6a4", "#b6ab99", "#cbc0ac", "#ada08e", "#c5baa6", "#bab09e", "#b5ac9c"]; // ROUND 3: warm grey/beige, greyer joints
   for (let row = 0; row < N; row++) {
     const y = row * CH, ws: number[] = [];
     let sum = 0;
@@ -497,16 +498,16 @@ export const roofHD = (col: string, slate = false) => ctex("roofHD" + col, 1024,
  *  Ours had the right hue (#6dad37) but only fine uniform noise (autocorrelation 6 px). */
 export const grassHD = () => ctex("grassHD", 1024, 1024, (g, r) => {
   const S = 1024;
-  g.fillStyle = "#73b23d"; g.fillRect(0, 0, S, S);
+  g.fillStyle = "#74a84b"; g.fillRect(0, 0, S, S);
   for (let i = 0; i < 16; i++) {
     const x = U(r, 0, S), y = U(r, 0, S), rad = U(r, 120, 320), light = r() > 0.5;
-    wrap2(S, S, x, y, rad * 1.4, (xx, yy) => blotch(g, xx, yy, rad, 1.4, light ? "140,198,80" : "92,154,48", 0.35));
+    wrap2(S, S, x, y, rad * 1.4, (xx, yy) => blotch(g, xx, yy, rad, 1.4, light ? "132,182,84" : "92,146,62", 0.35));
   }
   g.lineWidth = 2; g.lineCap = "round"; g.lineJoin = "round";
   for (let i = 0; i < 1400; i++) { // tufts ~90 per m2
     const x = U(r, 0, S), y = U(r, 0, S), h = U(r, 7, 16), lean = U(r, -3, 3), light = r() < 0.4;
     wrap2(S, S, x, y, 20, (xx, yy) => {
-      g.strokeStyle = light ? "rgba(165,218,98,0.35)" : "rgba(78,138,38,0.45)";
+      g.strokeStyle = light ? "rgba(156,198,102,0.35)" : "rgba(80,134,52,0.45)";
       g.beginPath(); g.moveTo(xx - 3 + lean, yy - h); g.lineTo(xx, yy); g.lineTo(xx + 3 + lean, yy - h * 0.8); g.stroke();
     });
   }

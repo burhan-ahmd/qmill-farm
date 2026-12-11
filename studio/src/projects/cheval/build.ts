@@ -33,9 +33,9 @@ export const lam = (key: string, make: () => THREE.MeshLambertMaterialParameters
 };
 const lamOf = new Map<string, THREE.MeshLambertMaterial>();
 // the nature kit ships a teal palette; our valley wants storybook greens and browns
-const GREENS = ["#62ae4c", "#56a447", "#72b853"];
-const RECOLOR: Record<string, string> = { grass: "#6aab4f", leafsDark: "#4a9142", woodBark: "#8a5a3c", woodInner: "#e8cfa4", wood: "#a8724a",
-  woodDark: "#7a4f33", dirt: "#8a6a4a", stone: "#b7b4ad" };
+const GREENS = ["#5f9e4b", "#548f45", "#6aa653"]; // ROUND 3 muted (neon lime in sheets)
+const RECOLOR: Record<string, string> = { grass: "#639c4c", leafsDark: "#478544", woodBark: "#85604a", woodInner: "#e8cfa4", wood: "#a17352",
+  woodDark: "#77543e", dirt: "#86705a", stone: "#b7b4ad" }; // ROUND 3 desat warm grey-browns
 /** Kenney GLB materials -> Lambert, so the whole world shares one lighting model */
 const toLambert = (m: THREE.Material) => {
   let l = lamOf.get(m.uuid);
@@ -489,10 +489,10 @@ type Style = { wall: string; shutter: string; roof: string; timber?: boolean; br
 // round 4: the pale greiges still read lavender-grey in shade -> a muted brick / cream / ochre / terracotta spread
 const STYLES: Style[] = [
   { wall: "#ecdab2", shutter: "#3f6fb5", roof: "#d27a62" },              // cream
-  { wall: "#d8a95f", shutter: "#2f6a43", roof: "#b8644f" },              // ochre
+  { wall: "#d3a869", shutter: "#2f6a43", roof: "#b8644f" },              // ochre
   { wall: "#c47a5c", shutter: "#2f5f6a", roof: "#8f97a8" },              // muted brick-red plaster
   { wall: "#efdcb8", shutter: "#2f5f6a", roof: "#c9775a", timber: true }, // cream timber frame
-  { wall: "#ddbd78", shutter: "#5a3b2a", roof: "#d27a62" },              // straw ochre
+  { wall: "#d8ba7e", shutter: "#5a3b2a", roof: "#d27a62" },              // straw ochre
   { wall: "#cc9a6c", shutter: "#3f6fb5", roof: "#8e7aa0" },              // terracotta sand
   { wall: "#e2c49a", shutter: "#8c3b4a", roof: "#c9775a" },              // warm sandstone
   { wall: "#e3d2b8", shutter: "#2f6a43", roof: "#8f97a8", brick: true },
@@ -507,7 +507,7 @@ export const house = (b: Batch, x: number, z: number, yaw: number, w: number, d:
   const m = new THREE.Matrix4().makeRotationY(yaw).setPosition(x, y, z);
   const front = lam(`hf${si}_${w}_${h}`, () => ({ map: facadeHD(`hf${si}_${w}_${h}`, w, h, { ...st, door: true }) }));
   const side = lam(`hs${si}_${h}`, () => ({ map: facadeHD(`hs${si}_${h}`, 8, h, st) }));
-  const wall = lam("wall" + st.wall, () => ({ color: st.brick ? "#c8643f" : st.wall }));
+  const wall = lam("wall" + st.wall, () => ({ color: st.brick ? "#bc6244" : st.wall }));
   const hw = w / 2, hd = d / 2, rh = d * 0.42, o = 0.35;
   b.add(quad(V(-hw, 0, hd), V(hw, 0, hd), V(hw, h, hd), V(-hw, h, hd)), front, m);
   b.add(quad(V(hw, 0, -hd), V(-hw, 0, -hd), V(-hw, h, -hd), V(hw, h, -hd)), side, m);
@@ -625,9 +625,9 @@ export const buildGroundDressing = (root: THREE.Object3D) => {
     b.add(DISC, gdShadow(), M4(x + rad * 0.22, y, z + rad * 0.1, rad, 0.012, rad * 0.72));
 
   // --- lane surface break-up: hero stretches dense, whole travelled lane covered ---
-  const COBBLE = ["#c9b18c", "#bfa67e", "#d3bc96", "#b39a72", "#c4a189", "#a8916e"];
-  const LEAF = ["#d9762e", "#e8a33a", "#b8553a", "#c98a3a", "#a86a3a"];
-  const STONEC = ["#b7b4ad", "#a8a49c", "#c4a189", "#9db3a8", "#8f97a8"];
+  const COBBLE = ["#c4b59a", "#bcae94", "#cdbca2", "#b3a284", "#c2ab97", "#aa9a80"]; // ROUND 3 muted warm grey/beige/ochre
+  const LEAF = ["#c07a44", "#cf9a52", "#a8664c", "#bb8a52", "#9c7350"]; // ROUND 3 ochre/rust, not orange confetti
+  const STONEC = ["#b7b4ad", "#a8a49c", "#bfae9c", "#9db3a8", "#8f97a8"];
   const scatter = (x0: number, x1: number, n: number, zMax: number) => {
     for (let i = 0; i < n; i++) {
       const x = x0 + r() * (x1 - x0), z = (r() * 2 - 1) * zMax, k = r();
@@ -638,12 +638,12 @@ export const buildGroundDressing = (root: THREE.Object3D) => {
       } else if (k < 0.72) { // grass tuft between the stones (kept off Cheval's z=0 line)
         const gz = Math.abs(z) < 0.55 ? Math.sign(z || 1) * (0.7 + r() * 1.4) : z;
         for (let j = 0; j < 5; j++) { const a = (j / 5) * 6.28 + r();
-          b.add(CONE, gdMat(j % 2 ? "#5aa83c" : "#69b545"),
+          b.add(CONE, gdMat(j % 2 ? "#5c9648" : "#679c4e"),
             M4(x + Math.cos(a) * 0.07, 0.2, gz + Math.sin(a) * 0.07, 0.05, 0.24 + r() * 0.14, 0.05, 0, Math.cos(a) * 0.35)); }
       } else if (k < 0.9) { // scattered small stones
         const s = 0.07 + r() * 0.13;
         blob(STONEC[i % 5], x, 0.09 + s * 0.4, z, s, s * 0.62, s * (0.8 + r() * 0.5), r() * 3);
-      } else disc("#8a7350", x, 0.086, z, 0.5 + r() * 0.6, 0.32 + r() * 0.4, 0.016, r() * 3); // dirt wear
+      } else disc("#8a7a5e", x, 0.086, z, 0.5 + r() * 0.6, 0.32 + r() * 0.4, 0.016, r() * 3); // dirt wear
     }
   };
   scatter(-54.5, -44.5, 340, 2.25);   // village hero lane (f249/f250)
@@ -654,7 +654,7 @@ export const buildGroundDressing = (root: THREE.Object3D) => {
   // broken cart tracks: dark dashed ruts either side of the walking line
   for (const dz of [-0.92, 0.92]) for (let x = -63; x < 33; x += 1.15) {
     if (r() < 0.22) continue;
-    bx(r() < 0.5 ? "#9a7f5c" : "#8a7350", x + r() * 0.3, 0.088, dz + Math.sin(x * 0.35) * 0.09, 0.85, 0.018, 0.24, Math.sin(x * 0.35) * 0.08);
+    bx(r() < 0.5 ? "#978468" : "#8a7a5e", x + r() * 0.3, 0.088, dz + Math.sin(x * 0.35) * 0.09, 0.85, 0.018, 0.24, Math.sin(x * 0.35) * 0.08);
   }
   // kerb trim: alternating pale/dark setts along both kerbs, gaps where paths cross
   for (const sz of [-2.52, 2.52]) for (let x = -63; x < 33; x += 0.62) {
@@ -702,7 +702,7 @@ export const buildGroundDressing = (root: THREE.Object3D) => {
   const churnAt = (x: number, z: number) => { cyl("#b9c2c9", x, 0, z, 0.29, 0.64);
     cyl("#9aa7b1", x, 0.64, z, 0.19, 0.2); blob("#4a4a52", x, 0.9, z, 0.07, 0.07); contact(x, z, 0.44); };
   const potAt = (x: number, z: number, bloom: string, s = 1) => { cyl("#b8553a", x, 0, z, 0.28 * s, 0.44 * s);
-    blob("#4f9a3c", x, 0.62 * s, z, 0.31 * s, 0.24 * s);
+    blob("#55914a", x, 0.62 * s, z, 0.31 * s, 0.24 * s);
     for (let i = 0; i < 6; i++) { const a = (i / 6) * 6.28;
       blob(bloom, x + Math.cos(a) * 0.25 * s, (0.76 + (i % 2) * 0.1) * s, z + Math.sin(a) * 0.25 * s, 0.085 * s, 0.08 * s); }
     contact(x, z, 0.44 * s); };
@@ -739,28 +739,32 @@ export const buildGroundDressing = (root: THREE.Object3D) => {
   const leafPileAt = (x: number, z: number, s = 1) => {
     for (let i = 0; i < 8; i++) { const a = i * 2.4;
       blob(LEAF[i % 4], x + Math.cos(a) * 0.26 * s, (0.08 + (i % 3) * 0.05) * s, z + Math.sin(a) * 0.26 * s, 0.21 * s, 0.09 * s); }
-    blob("#e8873a", x, 0.18 * s, z, 0.25 * s, 0.11 * s); };
+    blob("#c98a52", x, 0.18 * s, z, 0.25 * s, 0.11 * s); };
 
   // village place (café/bakery frontage): 14 distinct prop kinds in frame of u 0-0.14
   barrelAt(-56.4, -3.6); barrelAt(-55.7, -3.9, 0.85); crateAt(-53.4, -3.7, 0.2, "#d9573f");
   crateAt(-53.35, -3.65, -0.15, "#e0aa62", 0.46); sackAt(-51.6, -3.8, "#c9b18c"); sackAt(-51.0, -3.5, "#e8dcc2");
   churnAt(-49.2, -3.7); bucketAt(-48.5, -3.4); potAt(-46.6, -3.3, "#e0533f"); potAt(-45.7, -3.6, "#e88bb0", 0.85);
   stoolAt(-52.6, -3.2); broomAt(-44.9, -3.5); basketAt(-48.0, -3.9, "#a8a49c"); logPileAt(-57.6, -3.8, 0.3);
-  stonePileAt(-45.2, -4.1, 0.9); canAt(-50.2, -3.3, 0.6); leafPileAt(-49.8, 2.95); potAt(-53.8, 3.35, "#f2cd45", 0.8);
+  stonePileAt(-45.2, -4.1, 0.9); canAt(-50.2, -3.3, 0.6); leafPileAt(-49.3, -3.2); potAt(-53.8, -3.25, "#f2cd45", 0.8); // ROUND3: was fg z+2.95/+3.35 in lens lane (0.9-1.5m from lens, cropped blobs)
   // riverbank place: 13 distinct kinds around the sculpted stones / bridge approach
   stonePileAt(-12.4, -3.6, 1.15); stonePileAt(-5.2, -3.9); bucketAt(-10.9, -3.4); basketAt(-10.2, -3.8, "#a8a49c");
   crateAt(-8.9, -3.8, -0.2, "#9db3a8"); barrelAt(-6.9, -3.7, 0.9); logPileAt(-12.9, -4.2, -0.2);
   sackAt(-4.6, -3.6, "#c9b18c"); stoolAt(-7.8, -3.2); canAt(-11.8, -3.2, -0.5); broomAt(-5.9, -3.4);
-  potAt(-9.6, -3.3, "#9a63c4", 0.85); churnAt(-13.4, -3.8); leafPileAt(-8.2, 2.95); stonePileAt(-6.2, 3.4, 0.7);
+  potAt(-9.6, -3.3, "#9a63c4", 0.85); churnAt(-13.4, -3.8); leafPileAt(-9.0, -3.15); stonePileAt(-6.2, -4.15, 0.7); // ROUND3: was fg z+2.95/+3.4, 1.5m from f374 lens
   // supporting places so every wide carries 6+ props: post office, fields, cottage, mairie
   barrelAt(-40.6, -3.7); crateAt(-38.2, -3.6, 0.1, "#d9573f"); sackAt(-37.4, -3.8, "#e8dcc2"); potAt(-41.4, -3.3, "#e88bb0");
   hayAt(-22.6, -3.9, 0.4); hayAt(-18.4, -4.1, -0.3); crateAt(-20.6, -3.6, 0.3, "#e0aa62"); bucketAt(-19.6, -3.3);
   potAt(5.6, -3.3, "#e0533f"); basketAt(8.9, -3.6, "#a8a49c"); stonePileAt(10.6, -3.9); canAt(6.4, -3.4, 0.4);
   barrelAt(40.6, -3.8); crateAt(44.9, -3.7, -0.1, "#e0aa62"); potAt(39.8, -3.3, "#f2cd45"); stoolAt(43.4, -3.3);
-  // foreground edge dressing: low, spaced ~7 m, recognisable shapes only
-  fenceAt(-58.5, 3.6, 0.1); fenceAt(-44.5, 3.7, -0.08); fenceAt(-16.5, 3.6, 0.06); fenceAt(3.5, 3.7, -0.05);
-  leafPileAt(-37.5, 3.4); leafPileAt(-26.5, 3.5, 1.15); leafPileAt(16.5, 3.4);
-  potAt(-30.5, 3.45, "#e0533f", 0.8); stonePileAt(23.5, 3.5, 0.65); basketAt(-2.5, 3.45, "#a8a49c");
+  // ROUND3 (agent 1/6): NO foreground props in the lens lane. Audited vs story.ts
+  // CAMS u0-0.25 (lens dz 3.6-4.1 hero beats): z+3.4..3.7 props sat 1.2-1.7 m
+  // from the lens = cropped unrecognisable blobs (fg recognisable or gone).
+  // Same props now lane-side z<0, whole and recognisable; fg depth comes from
+  // environment.ts kerb/verge/meadow texture bands + verge-edge flower dots.
+  fenceAt(-58.5, -4.4, 0.1); fenceAt(-44.5, -4.4, -0.08); fenceAt(-16.5, -4.4, 0.06); fenceAt(3.5, -4.4, -0.05);
+  leafPileAt(-37.5, -3.2); leafPileAt(-26.5, -3.3, 1.0); leafPileAt(16.5, -3.3);
+  potAt(-30.5, -3.3, "#e0533f", 0.8); stonePileAt(23.5, -3.6, 0.65); basketAt(-2.5, -3.4, "#a8a49c");
 
   const before = root.children.length;
   b.build(root, false);
@@ -825,9 +829,12 @@ export const buildGroundDressing = (root: THREE.Object3D) => {
   villagerAt(-12.9, -4.8, 0.5, "#7a6a7e", true, "#5a5148", 37);
   villagerAt(-4.2, -4.7, -0.4, "#5d6a72", false, "#4a4238", 43);
   const PIG: [string, string][] = [["#8d99ae", "#5d7a8c"], ["#e8e2d2", "#b9c2c9"], ["#a87a5a", "#7a5a44"]];
-  [[-51.3, 1.55], [-50.6, 1.9], [-50.9, -1.7], [-45.6, -1.8], [-45.0, -2.0], [-38.6, 1.7],
-   [-30.4, -1.8], [-21.5, 1.75], [-10.6, 1.6], [-9.9, 1.95], [-8.4, -1.75], [-6.6, -1.95],
-   [-12.2, -1.8], [6.8, 1.7], [13.5, -1.8]].forEach(([x, z], i) =>
+  // ROUND3: ALL pigeons far lane edge z<=-1.6 (>=5 m from lens). Was: fg birds
+  // at z+1.55..1.95 only 1.3-2.8 m from the dz3.6-4.1 lens = giant cropped
+  // brown/grey blobs filling ~40% of frame width (f187/f374).
+  [[-51.3, -1.6], [-50.4, -1.95], [-50.9, -1.7], [-45.6, -1.8], [-45.0, -2.0], [-38.6, -1.65],
+   [-30.4, -1.8], [-21.5, -1.7], [-10.6, -1.6], [-9.7, -1.95], [-8.4, -1.75], [-6.6, -1.95],
+   [-12.2, -1.8], [6.8, -1.65], [13.5, -1.8]].forEach(([x, z], i) =>
     pigeonAt(x, z, r() * 6.28, PIG[i % 3][0], PIG[i % 3][1], i * 2.39));
 };
 
