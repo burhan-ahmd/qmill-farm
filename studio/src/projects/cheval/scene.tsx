@@ -106,44 +106,61 @@ const seeded = (i: number) => { const s = Math.sin(i * 127.1 + 311.7) * 43758.54
 
 function buildGhostPalace(root: THREE.Group) {
   const g = new THREE.Group(); root.add(g);
-  // ROUND 3: palace now stands BEHIND the bakery/cafe rooftops (z=-12.2) so
-  // only its skyline towers over the roofs — BOULANGERIE sign stays clear in
-  // front. Skyline parts (dome/spires/towers/upper windows) are therefore
-  // bigger, brighter and more opaque than the occluded hall below.
-  const V = "#a55eea", P = "#f7b2e0", L = "#f0dcff", D = "#6d35c9";
-  solid(g, new THREE.BoxGeometry(7.6, 2.6, 2.2), V, 0, 1.3, 0, 0.78);            // main hall
-  solid(g, new THREE.BoxGeometry(6.0, 1.7, 2.0), P, 0, 3.4, -0.1, 0.80);         // upper tier
-  for (const dx of [-3.4, -1.7, 0, 1.7, 3.4])                                    // colonnade
-    solid(g, new THREE.CylinderGeometry(0.30, 0.38, 2.9, 10), L, dx, 1.45, 1.25, 0.85);
-  for (const dx of [-3.1, 3.1]) {                                                // spire towers
-    solid(g, new THREE.CylinderGeometry(0.66, 0.90, 4.9, 12), V, dx, 2.45, 0, 0.84);
-    solid(g, new THREE.ConeGeometry(1.05, 2.4, 12), D, dx, 6.05, 0, 0.90);
-    solid(g, new THREE.SphereGeometry(0.30, 10, 8), "#ffe9a8", dx, 7.45, 0, 1, false);
-    const flag = solid(g, new THREE.BoxGeometry(0.85, 0.34, 0.05), "#ff5f8f",
-      dx + (dx < 0 ? -0.45 : 0.45), 7.15, 0, 0.95, false);                      // dream banner
+  // ROUND 4: WIDE, SHORT skyline (local 9.0 wide x 6.6 tall, depth <=0.8).
+  // The round-3 palace (7.6x8.6 at px+7.6, z=-12.2, base y1.35) sat INSIDE/
+  // BEHIND the bakery + house-42 roof prisms (ridges y7.41/8.87, roof backs
+  // z~-12.3): projection f124 put its dome top at screen y19.3% while the
+  // bakery ridge line crosses y~14% there, so dome/tier/windows/hall were
+  // depth-occluded and only the pale glow halo + orb peeked over the roofs.
+  // This skyline is placed (below) at px+4.0, z=-7.0, base y~4.5, scale
+  // 0.62: behind the BOULANGERIE sign plane (z=-6.58, every ghost front
+  // face z<=-6.63, so the sign can never be covered) but IN FRONT of the
+  // bakery roof slope at skyline heights (slope surface z=-7.0 at y5.62;
+  // windows sit at world y~6.3, dome top y~7.7, orb y~8.6). Saturated
+  // violet/pink + near-opaque so it reads against peach sky and red roofs,
+  // not as a pink cloud. Local +y: hall 0-1.9, tier 1.85-3.25, skyline
+  // windows y2.95, dome top 5.17, tower orbs 5.81, central orb top 6.60.
+  const V = "#8b3dff", P = "#ff7ac8", L = "#f3e2ff", D = "#5b21b6";
+  solid(g, new THREE.BoxGeometry(9.0, 1.9, 0.7), V, 0, 0.95, 0, 0.92);           // main hall
+  solid(g, new THREE.BoxGeometry(7.0, 1.4, 0.7), P, 0, 2.55, 0, 0.94);           // upper tier
+  solid(g, new THREE.BoxGeometry(7.4, 0.28, 0.8), D, 0, 3.35, 0, 0.95);          // tier roof slab
+  for (const dx of [-3.6, -1.8, 0, 1.8, 3.6])                                    // colonnade
+    solid(g, new THREE.CylinderGeometry(0.24, 0.30, 2.1, 10), L, dx, 1.05, 0.3, 0.95);
+  for (const dx of [-3.9, 3.9]) {                                                // spire towers
+    solid(g, new THREE.CylinderGeometry(0.58, 0.66, 3.6, 12), V, dx, 1.8, -0.15, 0.95);
+    solid(g, new THREE.ConeGeometry(0.92, 1.7, 12), D, dx, 4.45, -0.15, 0.97);
+    solid(g, new THREE.SphereGeometry(0.26, 10, 8), "#ffe9a8", dx, 5.55, 0, 1, false);
+    const flag = solid(g, new THREE.BoxGeometry(0.8, 0.32, 0.05), "#ff2e7e",
+      dx + (dx < 0 ? -0.45 : 0.45), 5.2, 0, 0.98, false);                        // dream banner
     flag.rotation.z = dx < 0 ? 0.18 : -0.18;
   }
-  const dome = solid(g, new THREE.SphereGeometry(1.75, 18, 12), P, 0, 5.05, -0.1, 0.86);
-  dome.scale.y = 0.88;
-  solid(g, new THREE.ConeGeometry(0.48, 1.9, 10), D, 0, 7.05, -0.1, 0.92);      // central spire
-  solid(g, new THREE.SphereGeometry(0.34, 10, 8), "#ffe9a8", 0, 8.25, -0.1, 1, false);
+  const dome = solid(g, new THREE.SphereGeometry(1.55, 18, 12), P, 0, 3.85, 0, 0.96);
+  dome.scale.y = 0.85;
+  solid(g, new THREE.ConeGeometry(0.42, 1.5, 10), D, 0, 5.35, 0, 0.97);         // central spire
+  solid(g, new THREE.SphereGeometry(0.30, 10, 8), "#ffe9a8", 0, 6.3, 0, 1, false);
   for (let i = 0; i < 5; i++)                                                    // arched skyline windows
-    solid(g, new THREE.BoxGeometry(0.42, 0.85, 0.1), "#fff3b8", -2.2 + i * 1.1, 4.55, 1.0, 1, false);
-  for (const dx of [-1.55, 1.55]) {                                              // giant guardians
-    solid(g, new THREE.CylinderGeometry(0.34, 0.52, 2.6, 10), D, dx, 1.3, 1.15, 0.7);
-    solid(g, new THREE.SphereGeometry(0.42, 12, 10), P, dx, 2.95, 1.15, 0.75);
-    solid(g, new THREE.ConeGeometry(0.30, 0.9, 8), L, dx, 3.65, 1.15, 0.75);
-    for (const s of [-1, 1]) { const arm = solid(g, new THREE.CylinderGeometry(0.13, 0.16, 1.5, 8),
-      D, dx + s * 0.55, 1.9, 1.15, 0.7); arm.rotation.z = s * 0.7; }
+    solid(g, new THREE.BoxGeometry(0.46, 0.9, 0.1), "#fff3b8", -2.2 + i * 1.1, 2.95, 0.42, 1, false);
+  for (const dx of [-1.9, 1.9]) {                                                // giant guardians
+    solid(g, new THREE.CylinderGeometry(0.30, 0.46, 1.9, 10), D, dx, 0.95, 0.1, 0.9);
+    solid(g, new THREE.SphereGeometry(0.38, 12, 10), P, dx, 2.15, 0.1, 0.92);
+    solid(g, new THREE.ConeGeometry(0.27, 0.8, 8), L, dx, 2.75, 0.1, 0.92);
+    for (const s of [-1, 1]) { const arm = solid(g, new THREE.CylinderGeometry(0.11, 0.14, 1.2, 8),
+      D, dx + s * 0.48, 1.35, 0.1, 0.9); arm.rotation.z = s * 0.7; }
   }
   for (let i = 0; i < 7; i++)                                                    // lit dream windows
-    solid(g, new THREE.BoxGeometry(0.34, 0.55, 0.1), "#ffe9a8", -2.7 + i * 0.9, 1.55, 1.16, 0.95, false);
-  const glow = solid(g, new THREE.SphereGeometry(4.6, 20, 14), "#e8a7f2", 0, 5.4, -1.4, 0.30, false);
-  glow.scale.set(1.25, 0.85, 0.45);                                              // halo over the rooftops
+    solid(g, new THREE.BoxGeometry(0.36, 0.58, 0.1), "#ffe9a8", -2.7 + i * 0.9, 1.15, 0.42, 1, false);
+  const glow = solid(g, new THREE.SphereGeometry(3.1, 20, 14), "#e879f9", 0, 4.1, -0.55, 0.16, false);
+  glow.scale.set(1.35, 0.72, 0.3);                                               // halo behind the skyline only
   const sparks: THREE.Mesh[] = [];
   for (let i = 0; i < 26; i++) { const sp = solid(g, new THREE.OctahedronGeometry(0.10 + seeded(i) * 0.10),
-    i % 2 ? "#ffe9a8" : "#f2c8ff", -4.6 + seeded(i + 40) * 9.2, 3.6 + seeded(i + 80) * 5.2,
-    0.8 + seeded(i + 120) * 1.6, 1, false); sparks.push(sp); }                  // sparks in the visible skyline band
+    i % 2 ? "#ffe9a8" : "#f2c8ff", -4.8 + seeded(i + 40) * 9.6, 2.4 + seeded(i + 80) * 3.9,
+    0.1 + seeded(i + 120) * 0.45, 1, false); sparks.push(sp); }                  // sparks in the visible skyline band
+  // dream apparition: never frustum-culled, drawn after haze/glows, but
+  // depthTest stays ON so sign/roofs/trees still occlude it correctly.
+  g.traverse((o) => { const m = o as THREE.Mesh; if (!m.isMesh) return;
+    m.frustumCulled = false; m.renderOrder = 3;
+    const mat = m.material as THREE.MeshLambertMaterial;
+    if (mat && "emissiveIntensity" in mat) mat.emissiveIntensity = 0.38; });
   g.visible = false;
   return { g, sparks, mats: fadeMats(g) };
 }
@@ -193,7 +210,8 @@ function buildPocketInsert(root: THREE.Group) {
   const stone = solid(hand, new THREE.DodecahedronGeometry(0.23, 0), "#cfe3d2", -0.02, -0.10, 0.12);
   stone.scale.set(1, 1.2, 0.85);
   const spiral = solid(hand, new THREE.TorusGeometry(0.105, 0.04, 8, 20), "#5f8a70", -0.02, -0.08, 0.30, 1, false);
-  const glow = solid(hand, new THREE.SphereGeometry(0.48, 16, 12), "#ffd98a", -0.02, -0.08, 0.10, 0.34, false);
+  const glow = solid(hand, new THREE.SphereGeometry(0.27, 16, 12), "#ffd98a", -0.02, -0.08, 0.0, 0.12, false); // R4: was r0.48/op0.34 = 59-74%W beige orb hiding hand+stone+pocket
+  (glow.material as THREE.MeshLambertMaterial).depthWrite = false;
   const sparks: THREE.Mesh[] = [];
   for (let i = 0; i < 12; i++) sparks.push(solid(hand, new THREE.OctahedronGeometry(0.035 + seeded(i + 7) * 0.04),
     "#ffe9a8", -0.02 + Math.cos(i * 2.4) * 0.34, -0.08 + Math.sin(i * 2.4) * 0.30, 0.22, 0.95, false));
@@ -306,23 +324,37 @@ export const ChevalWorld: React.FC = () => {
   const tombK = clamp01((u - 0.826) / 0.05);
   d.tomb.visible = u >= 0.826;
   d.tomb.scale.y = 0.2 + 0.8 * smooth(tombK);
-  // dream ghost palace (ROUND 3): was px+3.3/z-7.5/scale1 — a 7.6-wide
-  // violet slab merged into the bakery facade, spires cropped off-frame.
-  // Now BEHIND the rooftops at px+7.6, z=-12.2 (bakery x-47 z-9.3, cafe
-  // x-55), scale x0.76/y0.95, base y1.35 (QA: high against empty sky):
-  // skyline (upper windows y~5.7, dome top y~7.6, tower tips y~8.7) towers
-  // over the roofs, screen span x~0.14-0.68 at u0.07, and the BOULANGERIE sign (z-6.58, in
-  // front) is never covered. Projection-checked u0.06/0.07/0.09/0.105.
+  // dream ghost palace (ROUND 4): projection-proved placement (9:16,
+  // camAt/chevalX exact, screen % x/y, y down). Old px+7.6/z-12.2/base1.35
+  // put dome top f124 at (61,19) BEHIND the bakery ridge line (y~14 at
+  // that x) -> occluded; only glow/orb showed. New: px+4.0, z=-7.0 (behind
+  // sign plane -6.58, in front of bakery roof slope above y5.62), scale
+  // 0.62, base rises 3.4->4.5 into the crane-up then eases to 4.25 as the
+  // camera pushes in. Fade in u0.046-0.062 (f100 K=0.69, was 0.01), out
+  // u0.112-0.128. Screen proof (orb / domeTop / skylineWin / spanX /
+  // hallBot; sign top y for reference):
+  //   f100: orb y-4 (rising, cropped) dome y2 win y13 span 16-89 hallBot
+  //         y30, signTop y23 -> skyline already towering over the roofs
+  //   f124: orb (53,1) dome y7 win y17 span 17-84 hallBot y31, signTop
+  //         y29 -> full palace 30% of frame height, 67% of frame width,
+  //         sign in front (z) and below the skyline, never covered
+  //   f150: dome y3 win y13 span 16-85 hallBot y28, signTop y25
+  //   f187: win y2 tier y1 hallBot y19 span 12-88, signTop y14 -> dome/
+  //         spires have exited the top with the push-in tilt (ridge line
+  //         itself is at y~-5), but tier+windows+hall still fill the band
+  //         above/behind the sign; palace present on the "palace," caption.
   d.dreamGhost.visible = false;
-  const ghostK = smooth((u - 0.055) / 0.018) * (1 - smooth((u - 0.112) / 0.016));
+  const ghostK = smooth((u - 0.046) / 0.016) * (1 - smooth((u - 0.112) / 0.016));
   const gh = built.ghost;
   gh.g.visible = ghostK > 0.01;
   if (gh.g.visible) {
     setFade(gh.mats, ghostK);
-    const s = 0.88 + 0.12 * ghostK + Math.sin(t * 1.6) * 0.012;   // breathing dream
-    gh.g.scale.set(0.76 * s, 0.95 * s, 0.76 * s);
-    gh.g.position.set(px + 7.6, 1.35 + Math.sin(t * 0.9) * 0.12, -12.2);
-    gh.g.rotation.y = -0.08 + Math.sin(t * 0.5) * 0.03;
+    const rise = smooth((u - 0.046) / 0.024);                    // materialises upward into the crane
+    const push = smooth((u - 0.070) / 0.035);                    // eases down/shrinks vs push-in tilt
+    const s = 0.62 * (0.94 + 0.06 * ghostK) * (1 - 0.08 * push) + Math.sin(t * 1.6) * 0.006;
+    gh.g.scale.setScalar(s);
+    gh.g.position.set(px + 4.0, 4.5 - 1.1 * (1 - rise) - 0.25 * push + Math.sin(t * 0.9) * 0.07, -7.0);
+    gh.g.rotation.y = -0.04 + Math.sin(t * 0.5) * 0.02;
     gh.sparks.forEach((sp, i) => { sp.rotation.y = t * (1.5 + seeded(i));
       const p = 0.7 + 0.5 * Math.sin(t * 4 + i * 1.7); sp.scale.setScalar(p); });
   }
@@ -358,7 +390,7 @@ export const ChevalWorld: React.FC = () => {
     pk.spiral.position.y = -0.08 - lift * 0.38;
     pk.glow.position.y = -0.08 - lift * 0.38;
     pk.stone.rotation.y = t * 1.2; pk.stone.rotation.x = Math.sin(t * 2) * 0.2;
-    pk.glow.scale.setScalar(1 + 0.25 * Math.sin(t * 6));
+    pk.glow.scale.setScalar(1 + 0.08 * Math.sin(t * 6)); // R4 pulse was 0.25
     pk.sparks.forEach((sp, i) => { sp.visible = lift < 0.6;
       sp.rotation.y = t * 3 + i; sp.scale.setScalar(0.7 + 0.6 * Math.abs(Math.sin(t * 5 + i * 2.1))); });
   }
@@ -405,7 +437,7 @@ export const ChevalWorld: React.FC = () => {
   d.sunflowerHeads.forEach((h, i) => { h.rotation.z = Math.sin(t * 1.3 + i) * 0.06; });
   // seasons tint on tree crowns during the mail-route years
   const season = 0.5 + 0.5 * Math.sin(u * Math.PI * 10);
-  const crownCol = new THREE.Color("#4c7a3d").lerp(new THREE.Color("#c98a3a"),
+  const crownCol = new THREE.Color("#5c8a4b").lerp(new THREE.Color("#c98a3a"),
     u > 0.37 && u < 0.52 ? season * 0.7 : 0);
   d.crowns.forEach((c) => {
     const m = c.material as THREE.MeshLambertMaterial;

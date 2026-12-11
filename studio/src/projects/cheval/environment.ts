@@ -921,33 +921,34 @@ export function buildEnvironment(): { root: THREE.Group; dyn: EnvDyn } {
   const hillPines: Inst[] = [];
   for (let i = 0; i < 13; i++) {
     const hx = -78 + i * 13 + R() * 4, hr = 6.5 + R() * 3, hz = -31 - R() * 3;
-    const hill = ball(root, hr, i % 2 ? "#5d8f57" : "#527f52", hx, -hr * 0.62, hz, 0.42, 1.25, 0.55);
+    const hill = ball(root, hr, i % 2 ? "#5d8f57" : "#527f52", hx, -hr * 0.18, hz, 0.42, 1.25, 0.55);
     hill.castShadow = false; hill.receiveShadow = false;
     for (let k = 0; k < 16; k++) { // pine texture following the slope, darker than hill
       const px = hx + (R() - 0.5) * hr * 1.7, t = Math.max(0, 1 - Math.abs(px - hx) / (hr * 1.25));
       hillPines.push({ x: px, y: 0.4 + t * hr * 0.34 + R() * 0.5, z: hz + 2.6 + R() * 1.6,
-        s: 0.55 + R() * 0.5, sy: 1.1 + R() * 0.9, c: ["#33573a", "#3d6642", "#2c4f36"][k % 3] });
+        s: 0.8 + R() * 0.6, sy: 1.4 + R() * 0.9, c: ["#33573a", "#3d6642", "#2c4f36"][k % 3] });
     }
   }
-  instanced(root, geo("hillPine", () => new THREE.ConeGeometry(0.55, 1.6, 7)), "#ffffff", hillPines);
   const hillCols = ["#84a86e", "#6d9a86", "#93b078", "#5f8f7c"]; // warm lit / cool shade pairs
   for (let i = 0; i < 15; i++) {
-    const hx = -82 + i * 11.5 + R() * 5, hh = 7.5 + R() * 7.5, hr = 9 + R() * 6, hz = -43 - R() * 9;
-    const hill = cone(root, hr, hh, hillCols[i % 4], hx, -0.4, hz, 9);
+    const hx = -82 + i * 11.5 + R() * 5, hh = 6 + R() * 4.5, hr = 9 + R() * 6, hz = -43 - R() * 9;
+    const hill = cone(root, hr, hh, hillCols[i % 4], hx, -0.4, hz, 12);
     hill.castShadow = false; hill.receiveShadow = false; hill.scale.z = 0.55; hill.rotation.y = R() * 0.7;
-    const shadeSide = cone(root, hr * 0.62, hh * 0.82, shade(hillCols[i % 4], 0.62), hx + hr * 0.42, -0.4, hz + 1.2, 7);
+    const shadeSide = cone(root, hr * 0.62, hh * 0.82, shade(hillCols[i % 4], 0.62), hx + hr * 0.42, -0.4, hz + 1.2, 10);
     shadeSide.castShadow = false; shadeSide.receiveShadow = false; shadeSide.scale.z = 0.5; // cool-shade shoulder = ridge facet
     const spur = cone(root, hr * 0.45, hh * 0.5, shade(hillCols[i % 4], 1.18), hx - hr * 0.55, -0.4, hz + 2, 7);
     spur.castShadow = false; spur.receiveShadow = false; spur.scale.z = 0.5; // warm-lit spur, breaks the triangle silhouette
+    for (let k = 0; k < 10; k++) hillPines.push({ x: hx + (R() - 0.5) * hr * 1.1, y: 1.2 + R() * hh * 0.45, z: hz + hr * 0.28, s: 0.9 + R() * 0.7, sy: 1.3 + R() * 0.8, c: ["#33573a", "#3d6642", "#2c4f36"][k % 3] }); // R4 L2 pine texture
   }
+  instanced(root, geo("hillPine", () => new THREE.ConeGeometry(0.55, 1.6, 7)), "#ffffff", hillPines);
   for (let i = 0; i < 9; i++) { // far ridge, palest blue layer + snow caps against the sky
-    const hx = -84 + i * 20 + R() * 7, hh = 13 + R() * 7, hr = 15 + R() * 8, hz = -65 - R() * 8;
+    const hx = -84 + i * 20 + R() * 7, hh = 10.5 + R() * 5, hr = 15 + R() * 8, hz = -65 - R() * 8;
     const ridge = cone(root, hr, hh, i % 2 ? "#a9bfd2" : "#9db2c6", hx, -0.5, hz, 8);
     ridge.castShadow = false; ridge.receiveShadow = false; ridge.scale.z = 0.5; ridge.rotation.y = R() * 0.6;
-    const snow = cone(root, hr * 0.3, hh * 0.3, "#f4f8fc", hx, hh * 0.68, hz, 8);
+    const snow = cone(root, hr * 0.34, hh * 0.3, "#f4f8fc", hx, hh * 0.68, hz, 8);
     snow.castShadow = false; snow.receiveShadow = false; snow.scale.z = 0.5; snow.rotation.y = ridge.rotation.y;
   }
-  for (const [hy, hz, op] of [[4.2, -36, 0.13], [6.8, -52, 0.17]] as const) { // aerial haze bands between layers
+  for (const [hy, hz, op] of [[3.2, -36, 0.20], [5.2, -52, 0.26]] as const) { // aerial haze bands between layers
     const haze = ball(root, 10, "#dfeaf2", 0, hy, hz, 0.16, 9, 0.22);
     haze.castShadow = false; haze.receiveShadow = false; haze.layers.set(NOINK);
     (haze as THREE.Mesh).material = new THREE.MeshBasicMaterial({
@@ -976,7 +977,7 @@ export function buildEnvironment(): { root: THREE.Group; dyn: EnvDyn } {
   for (let i = 0; i < 7; i++) { // distant hamlet silhouettes on the hill
     const hx = -58 + i * 4.6 + R() * 2;
     box(root, 2.6, 1.9, 2.2, ["#e8dcc2", "#dfc9a8", "#e5d3b8"][i % 3], hx, 2.6 + R(), -36 - R() * 3);
-    prism(root, 3.1, 1.2, 2.7, roofMat("#a8503c"), hx, 4.5 + R() * 0.4, -36 - R() * 3);
+    prism(root, 3.1, 1.2, 2.7, roofMat("#b2604a"), hx, 4.5 + R() * 0.4, -36 - R() * 3);
   }
   propAt("windmill", 49, -29, 10.5, 0.4);
   cypress(root, -66, -18, 1.5); cypress(root, 64, -17, 1.4); pineTree(root, -70, -14, 1.3); pineTree(root, 68, -15, 1.25);
@@ -1018,7 +1019,7 @@ export function buildEnvironment(): { root: THREE.Group; dyn: EnvDyn } {
   signPost(root, ["HAUTERIVES"], 3.1, 1.05, -61.5, -3.4, "#2e4a5e", "#f7e8c8");
   signPost(root, ["1879"], 1.7, 0.85, -59.6, -3.4, "#f4e8c8", "#7a3b2e");
   // CAFÉ DE LA PLACE
-  frenchHouse(root, { x: -55, z: -9.5, w: 8, h: 5.6, d: 5.4, wall: "#f0dcae", roofC: "#a8503c", shutter: "#7a3b2e", dormers: 3, vineSeed: 21 });
+  frenchHouse(root, { x: -55, z: -9.5, w: 8, h: 5.6, d: 5.4, wall: "#f0dcae", roofC: "#b2604a", shutter: "#7a3b2e", dormers: 3, vineSeed: 21 });
   sign(root, ["CAFÉ", "DE LA PLACE"], 3.6, 1.3, -55, 4.15, -6.68, "#7a3b2e", "#f7e8c8"); // ROUND3: was w4.9 y4.55, wider than frame at that depth
   awning(root, -55, 3.15, -6.15, 6.6, "#a8433a");
   shopWindow(root, -57.1, -6.72, 2.7, "#5d3a24"); shopWindow(root, -52.9, -6.72, 2.7, "#5d3a24");
@@ -1040,7 +1041,7 @@ export function buildEnvironment(): { root: THREE.Group; dyn: EnvDyn } {
   sign(root, ["MENU", "SOUPE · VIN"], 1.35, 1.15, -50.9, 1.15, -5.3, "#2e3a34", "#f7e8c8", -0.35); // chalk menu board
   barrel(root, -59.3, -6.1); barrel(root, -59.3, -5.2, "#7a4f33", 0.85); crate(root, -50.6, 0, -6.2, 0.3, "#7fb856");
   // BOULANGERIE
-  frenchHouse(root, { x: -47, z: -9.3, w: 7.2, h: 5.1, d: 5.2, wall: "#f2c9a8", roofC: "#8c4a3a", shutter: "#3f6d5a", dormers: 2, vineSeed: 22 });
+  frenchHouse(root, { x: -47, z: -9.3, w: 7.2, h: 5.1, d: 5.2, wall: "#f2c9a8", roofC: "#98604c", shutter: "#3f6d5a", dormers: 2, vineSeed: 22 });
   sign(root, ["BOULANGERIE"], 3.4, 1.3, -47, 3.95, -6.58, "#3f5a3a", "#f7e8c8"); // ROUND3: was w5.2 y4.25 (frameW~4.3m at depth, cropped); h0.92->1.3 so u=0.07 wide reads >=10% frame height (assertCameraStops gate), w3.4 stays whole in f90-f187
   awning(root, -47, 3.0, -6.05, 5.8, "#3f7a52");
   shopWindow(root, -47, -6.62, 4.6, "#3f5a3a");
@@ -1065,7 +1066,7 @@ export function buildEnvironment(): { root: THREE.Group; dyn: EnvDyn } {
     { x: -19.5, z: -11, w: 6.2, h: 4.4, d: 5.4, wall: "#efe0b8", roofC: "#8c6a3a", shutter: "#3f6d5a", dormers: 1 },
     { x: 14.8, z: -10.4, w: 5.6, h: 5.3, d: 5, wall: "#e8c8d8", roofC: "#6a3a52", shutter: "#4a3a6a", dormers: 2, vineSeed: 25 },
     { x: 36.8, z: -10.6, w: 5.8, h: 4.8, d: 5.2, wall: "#dfe8c8", roofC: "#5d6d3a", shutter: "#7a4a2c", dormers: 2 },
-    { x: 47.5, z: -10.2, w: 5.4, h: 5.9, d: 5, wall: "#f0dcb0", roofC: "#a8503c", shutter: "#2e5a6a", dormers: 2, vineSeed: 26 },
+    { x: 47.5, z: -10.2, w: 5.4, h: 5.9, d: 5, wall: "#f0dcb0", roofC: "#b2604a", shutter: "#2e5a6a", dormers: 2, vineSeed: 26 },
     { x: 59.5, z: -10, w: 6, h: 4.7, d: 5.2, wall: "#e2d8ee", roofC: "#5a4a72", shutter: "#3f5a3a", dormers: 1 },
   ];
   villageHouses.forEach((h) => frenchHouse(root, h));
@@ -1088,7 +1089,7 @@ export function buildEnvironment(): { root: THREE.Group; dyn: EnvDyn } {
   cyl(well, 0.85, 0.95, 0.95, SC2, 0, 0, 0, 16);
   const wellTop = cyl(well, 0.78, 0.78, 0.1, "#2e4a5e", 0, 0.88, 0, 16); wellTop.castShadow = false;
   for (const dx of [-0.95, 0.95]) box(well, 0.14, 2.3, 0.14, WOOD_D, dx, 0, 0);
-  prism(well, 2.5, 0.75, 1.7, roofMat("#8c4a3a"), 0, 2.3, 0);
+  prism(well, 2.5, 0.75, 1.7, roofMat("#98604c"), 0, 2.3, 0);
   const crank = cyl(well, 0.09, 0.09, 2.0, WOOD, 0, 1.95, 0, 9); crank.rotation.z = Math.PI / 2;
   tube(well, [0, 1.95, 0], [0, 1.25, 0], 0.025, "#8a6a4a");
   cyl(well, 0.2, 0.16, 0.34, "#7a8a92", 0, 0.92, 0, 12);
@@ -1117,7 +1118,7 @@ export function buildEnvironment(): { root: THREE.Group; dyn: EnvDyn } {
   box(root, 1.6, 1.02, 0.4, SC2, -41.2, 0, -6.55);
 
   // ===== POST OFFICE (x -39) — Cheval's workplace =====
-  frenchHouse(root, { x: -39, z: -9.6, w: 7.6, h: 5.9, d: 5.4, wall: "#e8dcc2", roofC: "#3f5a72", shutter: "#2e4a8a", dormers: 3 });
+  frenchHouse(root, { x: -39, z: -9.6, w: 7.6, h: 5.9, d: 5.4, wall: "#e8dcc2", roofC: "#3f5a72", shutter: "#3d5a96", dormers: 3 });
   sign(root, ["LA POSTE"], 4.6, 1.3, -39, 4.75, -6.82, "#2e4a8a", "#f7cd45");
   awning(root, -39, 3.25, -6.25, 6.2, "#2e4a8a");
   shopWindow(root, -41.2, -6.82, 2.9, "#2e4a8a"); shopWindow(root, -36.8, -6.82, 2.9, "#2e4a8a");
@@ -1134,7 +1135,7 @@ export function buildEnvironment(): { root: THREE.Group; dyn: EnvDyn } {
   cyl(root, 0.07, 0.09, 3.2, "#5d4028", -45.0, 0, -3.46, 8);
   ball(root, 0.1, "#c8a13a", -45.0, 3.3, -3.46);
   // ROUND3: was w1.8 y3.0, top cropped at f312 (centre y~0.03 of frame)
-  sign(root, ["32 KM", "DE TOURNÉE"], 1.5, 0.95, -45.0, 2.62, -3.4, "#f4e8c8", "#2e4a8a");
+  sign(root, ["32 KM DE", "TOURNÉE"], 1.5, 0.95, -45.0, 2.62, -3.4, "#f4e8c8", "#2e4a8a");
 
   // ===== CHURCH (x -30.5): spire, clock, rose window, buttresses =====
   const church = grp(root, -30.5, 0, -11.5);
@@ -1311,7 +1312,7 @@ export function buildEnvironment(): { root: THREE.Group; dyn: EnvDyn } {
   handLantern(root, -7.9, 2.6, -6.6); handLantern(root, -4.1, 2.6, -6.6);
   // QA f449: was x-3.4 w2.5 z-4.7, cropped + hero-occluded at low-dolly (hero ~-8.3,
   // cam dx-2.6 dz3.8). Now x-2.8 w1.9 z-5.2: fully in frame, clear of hero projection.
-  signPost(root, ["LA RIVIÈRE"], 1.65, 0.8, -3.6, -5.2, "#1f4a5e", "#d8f2f7"); // ROUND3: was w1.9 x-2.8, half-hidden at f449
+  cyl(root, 0.07, 0.09, 3.3, "#5d4028", -3.6, 0, -5.2, 8); sign(root, ["LA RIVIÈRE"], 1.9, 0.92, -3.6, 3.0, -5.14, "#1f4a5e", "#d8f2f7"); // R4 raised above bridge occlusion (was 48% hidden f449)
   // stepping stones + duck family
   for (let i = 0; i < 6; i++) ball(root, 0.55 - i * 0.03, [SC, SC2, SC3][i % 3], -11.5 + i * 0.4, 0.12, -7.4 - i * 1.35, 0.42, 1.2, 1);
   const duck = (x: number, z: number, s: number, c: string) => {
@@ -1344,9 +1345,9 @@ export function buildEnvironment(): { root: THREE.Group; dyn: EnvDyn } {
     (g) => { box(g, 0.85, 0.55, 0.6, SC2, 0, 0, 0); ball(g, 0.34, SC3, 0, 0.78, 0, 0.85); for (let i = 0; i < 5; i++) ball(g, 0.1, "#f2e3c8", -0.3 + i * 0.15, 0.34, 0.32, 0.7); cone(g, 0.16, 0.5, SC, 0, 1.05, 0, 8); }, // temple-in-miniature
   ];
   const strangeSpots: [number, number, number][] = [
-    [-13.2, -5.15, 1.15], [-11.4, -5.5, 0.95], [-9.7, -5.0, 1.25], [-8.1, -5.55, 0.9],
+    [-13.8, -5.7, 0.85], [-11.4, -5.5, 0.95], [-9.7, -5.0, 1.25], [-8.1, -5.55, 0.9],
     [-3.9, -5.1, 1.1], [-2.2, -5.55, 0.95], [-0.4, -5.05, 1.2], [1.4, -5.5, 0.9],
-    [-12.3, -4.35, 0.8], [-6.9, -4.5, 0.85], [-1.3, -4.4, 0.8], [2.6, -5.15, 1.0],
+    [-14.9, -4.8, 0.65], [-6.9, -4.5, 0.85], [-1.3, -4.4, 0.8], [2.6, -5.15, 1.0],
     [-14.6, -5.6, 0.85], [3.9, -5.6, 0.9],
   ];
   strangeSpots.forEach(([sx, sz, ss], i) => {
@@ -1434,12 +1435,12 @@ export function buildEnvironment(): { root: THREE.Group; dyn: EnvDyn } {
     settBands.push({ x, y: 0.055, z: 3.25, s: 1, sy: 1, c: Math.floor(x / 2.2) % 2 ? "#a8916e" : "#8a7350" });
   instanced(root, geo("settBand", () => new THREE.BoxGeometry(0.32, 0.03, 1.14)), "#ffffff", settBands);
   const fgFlowers: Inst[] = [], fgGrass: Inst[] = [], poppies: Inst[] = [];
-  for (let i = 0; i < 340; i++) { // tiny ground-level flower dots on the verge edge
+  for (let i = 0; i < 160; i++) { // tiny ground-level flower dots on the verge edge
     const fx = -67 + R() * 134, fz = 2.62 + R() * 0.38;
     fgFlowers.push({ x: fx, y: 0.09 + R() * 0.06, z: fz, s: 0.035 + R() * 0.03, sy: 0.03 + R() * 0.025, c: ["#e0536a", "#f2cd45", "#ffffff", "#e88bb0", "#9a63c4"][i % 5] });
-    if (i % 3 === 0) poppies.push({ x: fx + 0.4, y: 0.15, z: fz - 0.18, s: 0.055, sy: 0.04, c: "#d93a2e" });
+    if (i % 6 === 0) poppies.push({ x: fx + 0.4, y: 0.15, z: fz - 0.18, s: 0.055, sy: 0.04, c: "#d93a2e" });
   }
-  for (let i = 0; i < 300; i++)
+  for (let i = 0; i < 140; i++)
     fgGrass.push({ x: -67 + R() * 134, y: 0.1, z: 2.6 + R() * 0.42, s: 0.06, sy: 0.16 + R() * 0.12, rz: (R() - 0.5) * 0.4, c: ["#3f7a2e", "#4c8a36", "#356b28"][i % 3] });
   instanced(root, geo("fgFlower", () => new THREE.SphereGeometry(1, 8, 6)), "#ffffff", fgFlowers);
   instanced(root, geo("poppy", () => new THREE.SphereGeometry(1, 9, 7)), "#ffffff", poppies);
@@ -1864,7 +1865,7 @@ export function buildEnvironment(): { root: THREE.Group; dyn: EnvDyn } {
     sign(weathervane, [ch], 0.34, 0.34, lx, -0.42, lz, "#c8a13a", INK, lz !== 0 ? Math.PI / 2 : 0);
 
   // ===== MAIRIE (x 42) — where the village refuses his burial =====
-  frenchHouse(root, { x: 42, z: -10.2, w: 9.2, h: 6.2, d: 5.6, wall: "#efe4c8", roofC: "#4a4a5e", shutter: "#2e4a8a", dormers: 3, stoneBase: true });
+  frenchHouse(root, { x: 42, z: -10.2, w: 9.2, h: 6.2, d: 5.6, wall: "#efe4c8", roofC: "#4a4a5e", shutter: "#3d5a96", dormers: 3, stoneBase: true });
   sign(root, ["MAIRIE"], 4.2, 1.3, 42, 5.15, -7.32, "#2e4a8a", "#f7efda");
   const portico = grp(root, 42, 0, -6.55);
   box(portico, 5.6, 0.35, 1.9, SC2, 0, 0, 0.35);

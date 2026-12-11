@@ -72,30 +72,42 @@ const protectCards = (scene: THREE.Scene) => {
 };
 
 /** DOF strength (CoC radius px at 1080x1920 for infinity) by film fraction,
- *  repo bands (QA.md / bridge/story.ts DOF): hook/insert CU 15-16, CU 12-14,
- *  MS 10-12, true wides 0. ROUND-3 fix (test15 sheet, DOF 5/10): wiring was
- *  alive (fg rocks + f335 bg blur) but weak for THIS set — the readable bg
- *  layer (signs z-3.4..-6.6, stalls, fronts) sits only ~1.7-2.2x the focus
- *  distance, so CoC = cInf*(1-focus/depth) lands at 0.35-0.55 x cInf, and
- *  the old table sat mid-band (CU 13, MS/med-wide 10-11) with smootherstep
- *  ramps that ate ~125 frames around the dream wide (cInf <6 from u0.05 to
- *  u0.12: f90/f150 read fully sharp). Now: band tops everywhere (insert 16,
- *  CU 14, MS and med-wide 12 — med-wide is not a true wide), and the two
- *  sharp plateaus are tight (dream u0.064-0.076, finale u0.990-1.000) with
- *  the blur back at full strength within ~0.015u (~27 f) of each wide.
- *  Predicted bg CoC radius @1920: MS signs/fronts 5.5-7 px, CU 7-9 px,
- *  med-wide fronts ~6.5 px, fg (z+2, nearScale 1.2) 7-15 px. Lensblur
- *  scales px by height/1920, so this holds at any output scale. */
+ *  repo bands: CU 15-16, MS 10-12, true wides 0.
+ *  ROUND-4 root cause (r3 sheet, DOF 5/10): NO wiring bug — chain order,
+ *  pre/main setters, depth units (m) and focus are all correct, and
+ *  maxCoC 24 / nearScale 1.2 never bind the background (largest bg CoC
+ *  below is 11.1 px). The blur reads weak for three measured reasons:
+ *  (1) GEOMETRY: the readable bg layer is only 1.6-2.3x the focus
+ *  distance in CU/MS beats, so CoC = cInf*(1-focus/depth) keeps just
+ *  0.47-0.56 x cInf (f187 sign depth 13.9 vs focus 6.2; f374 CHAMPS
+ *  9.9 vs 5.3). Infinity never happens on this set.
+ *  (2) PERCEPTION: a 6-9 px-radius disc (sigma ~CoC/2) over flat colour
+ *  fills + ~5 px black ink lines leaves sign lettering legible — the
+ *  sheet tiles are ~1/4 scale, so 8 px @1920 shows as ~2 px there.
+ *  (3) RAMPS: the dream-wide plateau + smootherstep tails held cInf <6
+ *  for ~44 f (u0.057-0.082) and <12 until u0.088, so f110-f165 read
+ *  sharp well outside the actual wide (u0.070).
+ *  Fix, inside the bands: every CU/close beat 14 -> 16 and hook 15 -> 16
+ *  (MS/med-wide already at the 12 band top — f374-type MS signs stay
+ *  ~5.6 px by band, not by bug), and both wide ramps tightened to
+ *  0.008u (~14 f) so blur is back at full strength by u0.082 / held
+ *  until u0.978 at the finale. Focus stays exact on Cheval: a 0.92x
+ *  focus bias was measured and rejected (+0.5 px bg, but hero CoC
+ *  0.7 -> 2.0 px and fg CoC -2 px — a bad trade).
+ *  Predicted sign CoC radius @1920 (focus/depth measured per QA frame):
+ *  f0 11.1, f62 10.4, f124 0 (true wide), f187 8.9, f249 9.7 (32 KM),
+ *  f312 8.3, f374 5.6 (MS band cap). Hero card CoC 0.6-1.4 px (crisp).
+ *  Lensblur scales px by height/1920, so this holds at any output scale. */
 const cInfAt = (u: number) => track([
   [0.000, 16], // hook ECU: stone/boot, lane + fronts fall off hard
-  [0.035, 15], // hook close face
-  [0.050, 15], // hold through the crane-up start...
-  [0.064, 0],  // ...sharp plateau into the dream reveal...
-  [0.076, 0],  // ...TRUE WIDE u0.070 all sharp (ghost palace readable)
-  [0.090, 14], // blur back as the camera pushes in
-  [0.105, 14], // over-shoulder close: spires soft behind him
+  [0.035, 16], // hook close face (CU band top)
+  [0.058, 16], // hold through the crane-up start...
+  [0.066, 0],  // ...sharp plateau into the dream reveal...
+  [0.074, 0],  // ...TRUE WIDE u0.070 all sharp (ghost palace readable)
+  [0.082, 16], // blur back at full CU strength as the camera pushes in
+  [0.105, 16], // over-shoulder close: spires soft behind him
   [0.140, 16], // pocket insert CU (insert band top)
-  [0.175, 14], // wonder-face close
+  [0.175, 16], // wonder-face close
   [0.210, 12], // riverbank orbit MS
   [0.250, 12], // low dolly MS-close, fg rocks defocus
   [0.290, 12], // first-wall push-in MS
@@ -105,21 +117,21 @@ const cInfAt = (u: number) => track([
   [0.435, 12], // time-lapse orbit med-wide
   [0.460, 12], // neighbours MS (faces z-2.5: CoC ~3.7 px, readable-soft)
   [0.500, 12], // lateral track MS
-  [0.540, 14], // lantern-night close: lantern bokeh
+  [0.540, 16], // lantern-night close: lantern bokeh
   [0.575, 12], // night orbit MS
   [0.605, 16], // magazine top-down insert CU
-  [0.630, 14], // Alice dawn close dolly
+  [0.630, 16], // Alice dawn close dolly
   [0.670, 12], // crane med-wide
   [0.710, 15], // inscription ECU insert (numbers stay large/readable-soft)
   [0.745, 12], // pull-back med-wide
   [0.790, 12], // mayor two-shot MS
-  [0.825, 14], // refusal reaction close
+  [0.825, 16], // refusal reaction close
   [0.860, 12], // tomb crane med-wide
   [0.895, 12], // tomb low orbit MS
   [0.920, 12], // monument med-wide
   [0.955, 12], // over-shoulder MS
-  [0.972, 12], // hold through the sunset crane start...
-  [0.990, 0],  // ...sharp plateau...
+  [0.978, 12], // hold through the sunset crane start...
+  [0.992, 0],  // ...sharp plateau...
   [1.000, 0],  // ...TRUE WIDE finale all sharp
 ], u);
 

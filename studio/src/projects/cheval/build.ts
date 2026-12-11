@@ -33,8 +33,8 @@ export const lam = (key: string, make: () => THREE.MeshLambertMaterialParameters
 };
 const lamOf = new Map<string, THREE.MeshLambertMaterial>();
 // the nature kit ships a teal palette; our valley wants storybook greens and browns
-const GREENS = ["#5f9e4b", "#548f45", "#6aa653"]; // ROUND 3 muted (neon lime in sheets)
-const RECOLOR: Record<string, string> = { grass: "#639c4c", leafsDark: "#478544", woodBark: "#85604a", woodInner: "#e8cfa4", wood: "#a17352",
+const GREENS = ["#6fae57", "#659c52", "#7ab464"]; // ROUND 3 muted (neon lime in sheets)
+const RECOLOR: Record<string, string> = { grass: "#72a85a", leafsDark: "#558f52", woodBark: "#85604a", woodInner: "#e8cfa4", wood: "#a17352",
   woodDark: "#77543e", dirt: "#86705a", stone: "#b7b4ad" }; // ROUND 3 desat warm grey-browns
 /** Kenney GLB materials -> Lambert, so the whole world shares one lighting model */
 const toLambert = (m: THREE.Material) => {
@@ -488,12 +488,12 @@ type Style = { wall: string; shutter: string; roof: string; timber?: boolean; br
 // round 3: saturation -35 % on every wall (neutral warm grey / beige; the salmon became a warm greige)
 // round 4: the pale greiges still read lavender-grey in shade -> a muted brick / cream / ochre / terracotta spread
 const STYLES: Style[] = [
-  { wall: "#ecdab2", shutter: "#3f6fb5", roof: "#d27a62" },              // cream
+  { wall: "#ecdab2", shutter: "#4f7fb8", roof: "#d48870" },              // cream
   { wall: "#d3a869", shutter: "#2f6a43", roof: "#b8644f" },              // ochre
   { wall: "#c47a5c", shutter: "#2f5f6a", roof: "#8f97a8" },              // muted brick-red plaster
   { wall: "#efdcb8", shutter: "#2f5f6a", roof: "#c9775a", timber: true }, // cream timber frame
-  { wall: "#d8ba7e", shutter: "#5a3b2a", roof: "#d27a62" },              // straw ochre
-  { wall: "#cc9a6c", shutter: "#3f6fb5", roof: "#8e7aa0" },              // terracotta sand
+  { wall: "#d8ba7e", shutter: "#5a3b2a", roof: "#d48870" },              // straw ochre
+  { wall: "#cc9a6c", shutter: "#4f7fb8", roof: "#8e7aa0" },              // terracotta sand
   { wall: "#e2c49a", shutter: "#8c3b4a", roof: "#c9775a" },              // warm sandstone
   { wall: "#e3d2b8", shutter: "#2f6a43", roof: "#8f97a8", brick: true },
 ];
@@ -624,49 +624,59 @@ export const buildGroundDressing = (root: THREE.Object3D) => {
   const contact = (x: number, z: number, rad: number, y = 0.096) =>
     b.add(DISC, gdShadow(), M4(x + rad * 0.22, y, z + rad * 0.1, rad, 0.012, rad * 0.72));
 
-  // --- lane surface break-up: hero stretches dense, whole travelled lane covered ---
-  const COBBLE = ["#c4b59a", "#bcae94", "#cdbca2", "#b3a284", "#c2ab97", "#aa9a80"]; // ROUND 3 muted warm grey/beige/ochre
-  const LEAF = ["#c07a44", "#cf9a52", "#a8664c", "#bb8a52", "#9c7350"]; // ROUND 3 ochre/rust, not orange confetti
-  const STONEC = ["#b7b4ad", "#a8a49c", "#bfae9c", "#9db3a8", "#8f97a8"];
-  const scatter = (x0: number, x1: number, n: number, zMax: number) => {
+  // --- lane surface break-up (ROUND 4, agent 6/6: was NOISE, ground unreadable) ---
+  // Root cause counted: 1350 scatter calls -> ~3320 primitives (grass 270 tufts x5
+  // saturated cones h0.24-0.38, leaves 297 clusters x4 rust boxes, stones 243 pale
+  // blobs to 0.4 m wide) = 7.6 clusters/m2 on hero stretches, incl. fg z+2.25..3.7
+  // centimetres from the close lens. Now 618 calls, ~70% LARGE FLAT low-contrast
+  // patches (cobble/dirt tone within ~6% of the lane texture: coverage breaks any
+  // blank slab, edges don't shout), and the high-contrast kinds cut hard: grass
+  // 8% x3 short olive cones, leaves 10% x3 small muted, stones 12% small/flat/warm.
+  // Walking line |z|<0.55 and fg strip z>1.35 get FLAT patches only (no spikes or
+  // blobs near Cheval's feet or the lens). Verges scatter lane-side z<0 only.
+  const COBBLE = ["#c8b797", "#c2b08f", "#cfc0a4", "#bda987"]; // near lane-cobble tone
+  const LEAF = ["#b98a5e", "#a87f56", "#c09a68", "#9c7a54"]; // muted tan, not rust confetti
+  const STONEC = ["#b3aa9c", "#a89f92", "#bcae9c", "#9f968a"]; // warm greys (blue-grey dropped)
+  const scatter = (x0: number, x1: number, n: number, z0: number, z1: number) => {
     for (let i = 0; i < n; i++) {
-      const x = x0 + r() * (x1 - x0), z = (r() * 2 - 1) * zMax, k = r();
-      if (k < 0.3) disc(COBBLE[i % 6], x, 0.088, z, 0.45 + r() * 0.75, 0.3 + r() * 0.45, 0.018, r() * 3); // worn cobble patch
-      else if (k < 0.52) { // fallen leaves, drifted in small clusters
-        for (let j = 0; j < 4; j++) bx(LEAF[(i + j) % 5], x + (r() - 0.5) * 0.55, 0.09, z + (r() - 0.5) * 0.4,
-          0.13 + r() * 0.1, 0.02, 0.09 + r() * 0.07, r() * 3);
-      } else if (k < 0.72) { // grass tuft between the stones (kept off Cheval's z=0 line)
-        const gz = Math.abs(z) < 0.55 ? Math.sign(z || 1) * (0.7 + r() * 1.4) : z;
-        for (let j = 0; j < 5; j++) { const a = (j / 5) * 6.28 + r();
-          b.add(CONE, gdMat(j % 2 ? "#5c9648" : "#679c4e"),
-            M4(x + Math.cos(a) * 0.07, 0.2, gz + Math.sin(a) * 0.07, 0.05, 0.24 + r() * 0.14, 0.05, 0, Math.cos(a) * 0.35)); }
-      } else if (k < 0.9) { // scattered small stones
-        const s = 0.07 + r() * 0.13;
-        blob(STONEC[i % 5], x, 0.09 + s * 0.4, z, s, s * 0.62, s * (0.8 + r() * 0.5), r() * 3);
-      } else disc("#8a7a5e", x, 0.086, z, 0.5 + r() * 0.6, 0.32 + r() * 0.4, 0.016, r() * 3); // dirt wear
+      const x = x0 + r() * (x1 - x0), z = z0 + r() * (z1 - z0), k = r();
+      const flatOnly = Math.abs(z) < 0.55 || z > 1.35;
+      if (flatOnly || k < 0.55) disc(COBBLE[i % 4], x, 0.088, z, 0.5 + r() * 0.55, 0.34 + r() * 0.4, 0.014, r() * 3); // worn cobble patch
+      else if (k < 0.7) disc("#ab9678", x, 0.086, z, 0.55 + r() * 0.6, 0.36 + r() * 0.42, 0.013, r() * 3); // dirt wear, lane-adjacent tone
+      else if (k < 0.8) { // fallen leaves: small drift, muted
+        for (let j = 0; j < 3; j++) bx(LEAF[(i + j) % 4], x + (r() - 0.5) * 0.4, 0.09, z + (r() - 0.5) * 0.3,
+          0.09 + r() * 0.06, 0.016, 0.07 + r() * 0.05, r() * 3);
+      } else if (k < 0.88) { // grass between stones: 3 short olive blades, not a 5-spike fan
+        for (let j = 0; j < 3; j++) { const a = (j / 3) * 6.28 + r();
+          b.add(CONE, gdMat(j % 2 ? "#6d9455" : "#7a9a5c"),
+            M4(x + Math.cos(a) * 0.05, 0.15, z + Math.sin(a) * 0.05, 0.035, 0.13 + r() * 0.07, 0.035, 0, Math.cos(a) * 0.3)); }
+      } else { // scattered small stones, flattened so they sit IN the lane
+        const s = 0.045 + r() * 0.065;
+        blob(STONEC[i % 4], x, 0.09 + s * 0.3, z, s, s * 0.45, s * (0.8 + r() * 0.5), r() * 3);
+      }
     }
   };
-  scatter(-54.5, -44.5, 340, 2.25);   // village hero lane (f249/f250)
-  scatter(-13.5, -3.5, 320, 2.25);    // riverbank hero lane (f374/f375)
-  scatter(-64, 34, 520, 2.3);         // rest of the travelled lane: no blank wide floor
-  scatter(-54.5, -44.5, 90, 3.7); scatter(-13.5, -3.5, 80, 3.7); // verges/kerb line too
+  scatter(-54.5, -44.5, 150, -2.25, 2.25);  // village hero lane: 3.3 clusters/m2 (was 7.6)
+  scatter(-13.5, -3.5, 140, -2.25, 2.25);   // riverbank hero lane
+  scatter(-64, 34, 260, -2.3, 2.3);         // rest of the travelled lane: no blank wide floor
+  scatter(-54.5, -44.5, 36, -3.7, -2.4); scatter(-13.5, -3.5, 32, -3.7, -2.4); // lane-side verge only, never fg
 
   // broken cart tracks: dark dashed ruts either side of the walking line
-  for (const dz of [-0.92, 0.92]) for (let x = -63; x < 33; x += 1.15) {
-    if (r() < 0.22) continue;
-    bx(r() < 0.5 ? "#978468" : "#8a7a5e", x + r() * 0.3, 0.088, dz + Math.sin(x * 0.35) * 0.09, 0.85, 0.018, 0.24, Math.sin(x * 0.35) * 0.08);
+  for (const dz of [-0.92, 0.92]) for (let x = -63; x < 33; x += 1.6) { // ROUND4: sparser, lane-toned (was a dashed stripe)
+    if (r() < 0.38) continue;
+    bx(r() < 0.5 ? "#a3906e" : "#9c8a68", x + r() * 0.3, 0.088, dz + Math.sin(x * 0.35) * 0.09, 0.7, 0.014, 0.18, Math.sin(x * 0.35) * 0.08);
   }
   // kerb trim: alternating pale/dark setts along both kerbs, gaps where paths cross
-  for (const sz of [-2.52, 2.52]) for (let x = -63; x < 33; x += 0.62) {
+  for (const sz of [-2.52, 2.52]) for (let x = -63; x < 33; x += 0.85) { // ROUND4: longer setts, tones close (was pale/dark checker)
     if ([-55, -47, -39, -30, -19, -6, 7].some((p) => Math.abs(x - p) < 1.2)) continue;
-    bx(Math.floor(x * 2) % 2 ? "#d8c9a8" : "#a89a7e", x, 0.1, sz, 0.5, 0.07, 0.3, (r() - 0.5) * 0.05);
+    bx(Math.floor(x / 0.85) % 2 ? "#cbbc9c" : "#b3a284", x, 0.1, sz, 0.68, 0.05, 0.28, (r() - 0.5) * 0.05);
   }
   // puddles with glint + stone rim, on lane edges (never centre-frame mirror)
   const puddleAt = (x: number, z: number, s: number) => {
     disc("#6d8aa0", x, 0.092, z, 0.72 * s, 0.5 * s, 0.024, r() * 3);
     disc("#a8c4d8", x - 0.12 * s, 0.1, z + 0.06 * s, 0.42 * s, 0.27 * s, 0.026, r() * 3);
-    for (let i = 0; i < 8; i++) { const a = (i / 8) * 6.28 + r() * 0.4;
-      blob(STONEC[i % 5], x + Math.cos(a) * 0.74 * s, 0.11, z + Math.sin(a) * 0.52 * s, 0.09, 0.05); }
+    for (let i = 0; i < 6; i++) { const a = (i / 6) * 6.28 + r() * 0.4; // ROUND4: rim stones smaller/flatter
+      blob(STONEC[i % 4], x + Math.cos(a) * 0.74 * s, 0.1, z + Math.sin(a) * 0.52 * s, 0.06, 0.032); }
     contact(x, z, 0.8 * s, 0.084);
   };
   puddleAt(-50.6, -1.75, 1.15); puddleAt(-47.8, 1.85, 0.9); puddleAt(-52.8, 1.7, 0.8);
@@ -710,9 +720,11 @@ export const buildGroundDressing = (root: THREE.Object3D) => {
     for (let i = 0; i < 4; i++) blob(fill, x - 0.14 + (i % 2) * 0.28, 0.47, z + (i < 2 ? -0.12 : 0.13), 0.12, 0.11);
     contact(x, z, 0.5); };
   const stonePileAt = (x: number, z: number, s = 1) => {
-    const spots: [number, number, number, number][] = [[0, 0.17, 0, 0.31], [-0.36, 0.14, 0.15, 0.25], [0.38, 0.15, -0.1, 0.27],
-      [0.08, 0.14, 0.38, 0.23], [-0.15, 0.42, -0.04, 0.25], [0.21, 0.4, 0.17, 0.21], [0.02, 0.63, 0.05, 0.2]];
-    spots.forEach(([dx, y, dz, rad], i) => blob(STONEC[i % 5], x + dx * s, y * s, z + dz * s, rad * s, rad * 0.72 * s, rad * 0.9 * s, i * 1.3));
+    // ROUND4: flattened + shrunk (top 0.77->0.55 m at s=1) so a pile reads as graded
+    // stones, not one grey boulder mass, when it shares a sightline with env stones
+    const spots: [number, number, number, number][] = [[0, 0.13, 0, 0.27], [-0.32, 0.11, 0.13, 0.22], [0.34, 0.12, -0.09, 0.24],
+      [0.07, 0.11, 0.33, 0.2], [-0.13, 0.32, -0.03, 0.21], [0.19, 0.3, 0.15, 0.18], [0.02, 0.46, 0.04, 0.17]];
+    spots.forEach(([dx, y, dz, rad], i) => blob(STONEC[i % 4], x + dx * s, y * s, z + dz * s, rad * s, rad * 0.6 * s, rad * 0.9 * s, i * 1.3));
     contact(x, z, 0.72 * s); };
   const logPileAt = (x: number, z: number, yaw: number) => {
     for (const [dy, dz] of [[0.16, -0.18], [0.16, 0.18], [0.42, 0]] as const) {
@@ -736,10 +748,10 @@ export const buildGroundDressing = (root: THREE.Object3D) => {
     for (let i = 0; i < 5; i++) { const lx = -0.72 + i * 0.36;
       bx(i % 2 ? "#e8dcc2" : "#dfd0ae", x + Math.cos(yaw) * lx, 0, z - Math.sin(yaw) * lx, 0.11, 0.52 - (i % 2) * 0.09, 0.05, yaw); }
     bx("#c99a6a", x, 0.3, z, 1.7, 0.09, 0.04, yaw); contact(x, z, 0.8, 0.03); };
-  const leafPileAt = (x: number, z: number, s = 1) => {
-    for (let i = 0; i < 8; i++) { const a = i * 2.4;
-      blob(LEAF[i % 4], x + Math.cos(a) * 0.26 * s, (0.08 + (i % 3) * 0.05) * s, z + Math.sin(a) * 0.26 * s, 0.21 * s, 0.09 * s); }
-    blob("#c98a52", x, 0.18 * s, z, 0.25 * s, 0.11 * s); };
+  const leafPileAt = (x: number, z: number, s = 1) => { // ROUND4: 6 flatter muted blobs (was 8 + saturated cap)
+    for (let i = 0; i < 6; i++) { const a = i * 2.4;
+      blob(LEAF[i % 4], x + Math.cos(a) * 0.2 * s, (0.06 + (i % 3) * 0.035) * s, z + Math.sin(a) * 0.2 * s, 0.16 * s, 0.06 * s); }
+    blob("#b98a5e", x, 0.13 * s, z, 0.19 * s, 0.08 * s); };
 
   // village place (café/bakery frontage): 14 distinct prop kinds in frame of u 0-0.14
   barrelAt(-56.4, -3.6); barrelAt(-55.7, -3.9, 0.85); crateAt(-53.4, -3.7, 0.2, "#d9573f");
@@ -748,7 +760,11 @@ export const buildGroundDressing = (root: THREE.Object3D) => {
   stoolAt(-52.6, -3.2); broomAt(-44.9, -3.5); basketAt(-48.0, -3.9, "#a8a49c"); logPileAt(-57.6, -3.8, 0.3);
   stonePileAt(-45.2, -4.1, 0.9); canAt(-50.2, -3.3, 0.6); leafPileAt(-49.3, -3.2); potAt(-53.8, -3.25, "#f2cd45", 0.8); // ROUND3: was fg z+2.95/+3.35 in lens lane (0.9-1.5m from lens, cropped blobs)
   // riverbank place: 13 distinct kinds around the sculpted stones / bridge approach
-  stonePileAt(-12.4, -3.6, 1.15); stonePileAt(-5.2, -3.9); bucketAt(-10.9, -3.4); basketAt(-10.2, -3.8, "#a8a49c");
+  // ROUND4 f374: pile was (-12.4,-3.6,1.15) = x0.30-0.70/y0.43-0.59 of frame, stacked
+  // on the SAME sightline as env strange stones (-13.2,-5.15) + (-12.3,-4.35) -> one
+  // huge grey mass left of hero. Moved to (-15.4,-3.9,0.8): x<=0.04 at f374 (off-frame
+  // edge), still dresses the approach; env stones still need their own shrink (report).
+  stonePileAt(-15.4, -3.9, 0.8); stonePileAt(-5.2, -3.9); bucketAt(-10.9, -3.4); basketAt(-10.2, -3.8, "#a8a49c");
   crateAt(-8.9, -3.8, -0.2, "#9db3a8"); barrelAt(-6.9, -3.7, 0.9); logPileAt(-12.9, -4.2, -0.2);
   sackAt(-4.6, -3.6, "#c9b18c"); stoolAt(-7.8, -3.2); canAt(-11.8, -3.2, -0.5); broomAt(-5.9, -3.4);
   potAt(-9.6, -3.3, "#9a63c4", 0.85); churnAt(-13.4, -3.8); leafPileAt(-9.0, -3.15); stonePileAt(-6.2, -4.15, 0.7); // ROUND3: was fg z+2.95/+3.4, 1.5m from f374 lens
@@ -892,8 +908,8 @@ export const buildTown = (root: THREE.Object3D, kit: Kit, rays: Ray[] = []) => {
   b.add(tri(V(29.5, D0 + 9, 57), V(18.5, D0 + 9, 57), V(24, D0 + 13.5, 57)), st);
   b.add(quad(V(25.1, D0 + 12.4, 51.55), V(22.9, D0 + 12.4, 51.55), V(22.9, D0 + 14.6, 51.55), V(25.1, D0 + 14.6, 51.55)), lam("clock", () => ({ map: clockTex(), alphaTest: 0.5 })));
   // mill (near bank) + chimneys with smoke handled in the world
-  const mill = lam("mill", () => ({ map: facadeHD("mill", 30, 13, { wall: "#b5543c", shutter: "#3b3f52", brick: true }) }));
-  const millS = lam("mills", () => ({ map: facadeHD("mills", 12, 13, { wall: "#b5543c", shutter: "#3b3f52", brick: true }) }));
+  const mill = lam("mill", () => ({ map: facadeHD("mill", 30, 13, { wall: "#bc6850", shutter: "#3b3f52", brick: true }) }));
+  const millS = lam("mills", () => ({ map: facadeHD("mills", 12, 13, { wall: "#bc6850", shutter: "#3b3f52", brick: true }) }));
   b.add(quad(V(-58, D0, -70), V(-28, D0, -70), V(-28, D0 + 13, -70), V(-58, D0 + 13, -70)), mill);
   b.add(quad(V(-28, D0, -82), V(-58, D0, -82), V(-58, D0 + 13, -82), V(-28, D0 + 13, -82)), mill);
   b.add(quad(V(-58, D0, -82), V(-58, D0, -70), V(-58, D0 + 13, -70), V(-58, D0 + 13, -82)), millS);

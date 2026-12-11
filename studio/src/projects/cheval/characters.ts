@@ -735,7 +735,13 @@ function overlay(p: Pen, e: CastEntry, s: CharSpec, L: LM, phase = 0) {
   // big flap pocket on the near hip, cream stitching, brass button; the watch
   // chain already arcs into it. When pocket>0 the near arm is redrawn as a
   // thick outlined sleeve carrying the swirl stone to the pocket mouth, then
-  // the stone peeks out of the pocket. Plum ink outlines throughout. ----
+  // the stone peeks out of the pocket. Plum ink outlines throughout.
+  // ROUND 4 (orb): NO halo/glow disc behind the stone here — the old
+  // alpha-0.35 r24u beige dot (diam 48u = 1.33x the 36u-wide stone) washed
+  // hand+spiral+pocket into one translucent gola at insert distance, on top
+  // of the 3D insert glow in scene.tsx. Stone reads by its own pale-green
+  // fill, thick ink outline and dark spiral; pocket mouth is an explicit
+  // dark slit under the flap so the insert target is unambiguous. ----
   if (e.accessories.includes("coatPocket")) {
     const k = Math.max(0, Math.min(1, s.pocket ?? 0));
     const px0 = side ? 300 + 3 * u : 300 + 15 * u, pw = (side ? 27 : 27) * u;
@@ -749,10 +755,12 @@ function overlay(p: Pen, e: CastEntry, s: CharSpec, L: LM, phase = 0) {
       for (const sx of [px0 + 5 * u, px0 + pw - 5 * u])
         p.stroke([[sx, py0 + (18 + i * 8) * u], [sx, py0 + (23 + i * 8) * u]], 2.6 * u, "#f0e4cc");
     p.dot(px0 + pw / 2, py0 + 5 * u, 4.2 * u, "#e8c45a"); // brass flap button
+    // explicit dark pocket-mouth slit along the flap's lower edge (was implicit)
+    p.stroke([[px0 + 3 * u, py0 + 14 * u], [px0 + pw - 3 * u, py0 + 12 * u]], 4.5 * u, "#0a1428");
     const mouth: P2 = [px0 + pw / 2, py0 + 2 * u];
     if (k >= 0.85) { // stone deposited: swirl top peeking out of the pocket
-      blob(p, mouth[0], mouth[1] - 5 * u, 16 * u, 11 * u, "#cfe3d2", 5 * u);
-      p.arc(mouth[0] - 2 * u, mouth[1] - 7 * u, 9 * u, 5.5 * u, 180, 330, 3 * u, "#5f8a70");
+      blob(p, mouth[0], mouth[1] - 5 * u, 16 * u, 11 * u, "#cfe3d2", 5.5 * u);
+      p.arc(mouth[0] - 2 * u, mouth[1] - 7 * u, 9 * u, 5.5 * u, 180, 330, 3.6 * u, "#466f55");
     }
     if (k > 0.03) {
       const sm = k * k * (3 - 2 * k);
@@ -761,10 +769,9 @@ function overlay(p: Pen, e: CastEntry, s: CharSpec, L: LM, phase = 0) {
       const el: P2 = [(sh[0] + hand[0]) / 2 + (side ? 16 : 22) * u, (sh[1] + hand[1]) / 2 + 10 * u];
       p.stroke([sh, el, hand], 15 * u); // plum ink sleeve outline (Pen default ink)
       p.stroke([sh, el, hand], 9.5 * u, shade(coat, 0.72));
-      if (k < 0.85) { // the strange stone, big + pale-green in the hand on its way in
-        p.g.save(); p.g.globalAlpha = 0.35; p.dot(hand[0] + 9 * u, hand[1] - 9 * u, 24 * u, "#ffd98a"); p.g.restore();
-        blob(p, hand[0] + 9 * u, hand[1] - 9 * u, 18 * u, 14 * u, "#cfe3d2", 5 * u);
-        p.arc(hand[0] + 7 * u, hand[1] - 11 * u, 10 * u, 6.5 * u, 180, 330, 3 * u, "#5f8a70");
+      if (k < 0.85) { // the strange stone, big + pale-green in the hand on its way in (no halo — R4)
+        blob(p, hand[0] + 9 * u, hand[1] - 9 * u, 18 * u, 14 * u, "#cfe3d2", 5.5 * u);
+        p.arc(hand[0] + 7 * u, hand[1] - 11 * u, 10 * u, 6.5 * u, 180, 330, 3.6 * u, "#466f55");
       }
       p.dot(hand[0], hand[1], 7.5 * u); // ink-dot hand on the stone / pocket mouth
     }
