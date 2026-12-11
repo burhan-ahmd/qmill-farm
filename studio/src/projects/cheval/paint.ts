@@ -124,7 +124,9 @@ export const roof = (col: string) => ctex("roof" + col, 512, 512, (g, r) => {
 /** MAT round 3: brick colour with strong per-brick value variation (lightness +-24 %), plus ~1 in 8 dark clinker
  *  and ~1 in 10 pale, sun-bleached bricks, so a wall reads as hand-laid bricks rather than a flat red print */
 const brickCol = (r: () => number) => {
-  const c = jit(r, pick(r, ["#c0583a", "#b44f35", "#c8643f", "#a94a33", "#cf6e45", "#b9603f"]), 0.24, 6, 0.15), u = r();
+  // ROUND 4: palette lightened + desaturated (HSV S ~0.70 -> ~0.61); brick in
+  // golden shade was rendering purple-red at sat 0.67, lit still reads brick.
+  const c = jit(r, pick(r, ["#c46a4c", "#ba6248", "#cc7355", "#b25e45", "#d37d58", "#bf7052"]), 0.24, 6, 0.15), u = r();
   return u < 0.12 ? dim(c, 0.68) : u > 0.9 ? dim(c, 1.22) : c;
 };
 /** scale the HSL lightness of a hex colour */
@@ -352,7 +354,7 @@ const STONE_PAL: Record<string, { cols: string[]; mortar: string }> = {
   tstoneHD: { cols: ["#e2d5bc", "#d7c8ac", "#e9dec9", "#ccbca1"], mortar: "#a69881" },
   wallHD: { cols: ["#c3b198", "#b8a68b", "#cdbda3", "#af9c83", "#beac94"], mortar: "#887762" },
   copeHD: { cols: ["#e5d9c1", "#dbcdb5", "#ebe1ce", "#d3c4ac"], mortar: "#a99982" },
-  chevalStone: { cols: ["#d3c3aa", "#c8b69c", "#dbceb6", "#bfae95", "#cfbfa5"], mortar: "#9c8c74" }, // ROUND 3 warm grey stone
+  chevalStone: { cols: ["#d3c3aa", "#c8b69c", "#dbceb6", "#bfae95", "#cfbfa5"], mortar: "#a6957e" }, // ROUND 3 warm grey stone; R4 mortar lightened (dark joints went blue-black in shade)
 };
 /** keys painted on a 2048 canvas shown at repeat 0.5: same block size and texel density, half as many repeats */
 const STONE_BIG = new Set(["towerHD", "tstoneHD", "wallHD", "stoneHD"]);
@@ -422,7 +424,7 @@ export const cobbleHD = () => { const t = ctex("cobbleHD", 2048, 2048, (g, r) =>
   // MAT pass: 2048 px = 8 m shown at repeat 0.5 (same sett size, half the repeats), warm granite (neutral greys went
   // lavender in shade), +-10 % per-sett value / hue jitter, sparse dirt, pebbles in the joints
   const S = 2048, N = 48, CH = S / N, J = 5;
-  g.fillStyle = "#7f7668"; g.fillRect(0, 0, S, S);
+  g.fillStyle = "#8a8072"; g.fillRect(0, 0, S, S); // ROUND 4: joints lightened, dark joints crushed to blue in golden shade
   const cols = ["#c2b6a4", "#b6ab99", "#cbc0ac", "#ada08e", "#c5baa6", "#bab09e", "#b5ac9c"]; // ROUND 3: warm grey/beige, greyer joints
   for (let row = 0; row < N; row++) {
     const y = row * CH, ws: number[] = [];
@@ -498,16 +500,18 @@ export const roofHD = (col: string, slate = false) => ctex("roofHD" + col, 1024,
  *  Ours had the right hue (#6dad37) but only fine uniform noise (autocorrelation 6 px). */
 export const grassHD = () => ctex("grassHD", 1024, 1024, (g, r) => {
   const S = 1024;
-  g.fillStyle = "#74a84b"; g.fillRect(0, 0, S, S);
+  // ROUND 4: base lightened + desaturated (#74a84b S 0.55 -> #82b25c S 0.48);
+  // green share was ~12% of golden frames at sat 0.63. Still storybook green.
+  g.fillStyle = "#82b25c"; g.fillRect(0, 0, S, S);
   for (let i = 0; i < 16; i++) {
     const x = U(r, 0, S), y = U(r, 0, S), rad = U(r, 120, 320), light = r() > 0.5;
-    wrap2(S, S, x, y, rad * 1.4, (xx, yy) => blotch(g, xx, yy, rad, 1.4, light ? "132,182,84" : "92,146,62", 0.35));
+    wrap2(S, S, x, y, rad * 1.4, (xx, yy) => blotch(g, xx, yy, rad, 1.4, light ? "146,190,100" : "104,152,76", 0.35));
   }
   g.lineWidth = 2; g.lineCap = "round"; g.lineJoin = "round";
   for (let i = 0; i < 1400; i++) { // tufts ~90 per m2
     const x = U(r, 0, S), y = U(r, 0, S), h = U(r, 7, 16), lean = U(r, -3, 3), light = r() < 0.4;
     wrap2(S, S, x, y, 20, (xx, yy) => {
-      g.strokeStyle = light ? "rgba(156,198,102,0.35)" : "rgba(80,134,52,0.45)";
+      g.strokeStyle = light ? "rgba(168,204,118,0.35)" : "rgba(92,140,66,0.45)";
       g.beginPath(); g.moveTo(xx - 3 + lean, yy - h); g.lineTo(xx, yy); g.lineTo(xx + 3 + lean, yy - h * 0.8); g.stroke();
     });
   }
@@ -598,7 +602,7 @@ export const facadeHD = (key: string, wm: number, hm: number, o: { wall: string;
       }
       g.fillStyle = "#f7f2e8"; g.fillRect(x0 - tr, y0 - tr, ww + 2 * tr, wh + 2 * tr); // trim
       const gl = g.createLinearGradient(0, y0, 0, y0 + wh);
-      gl.addColorStop(0, "#8d9cdb"); gl.addColorStop(1, "#5761a8"); // ref glass #6670b0
+      gl.addColorStop(0, "#9faddd"); gl.addColorStop(1, "#6a76b8"); // ref glass #6670b0; ROUND 4 lightened/desat (was deep blue in shade)
       g.fillStyle = gl; g.fillRect(x0, y0, ww, wh);
       if (r() < 0.35) { // curtains from the top corners
         g.fillStyle = pick(r, ["#f5c4c8", "#f3e3c6", "#d7e6cf"]);

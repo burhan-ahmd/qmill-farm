@@ -135,11 +135,11 @@ export const CAMS: CamKey[] = [
   // land centre-upper (x~0.52, y~0.30), torso fills frame, head exits top by
   // design (insert exception), cobble gone. Push-in/out either side is continuous.
   { u: 0.140, dx: -0.7, dy: 1.30, dz: 2.9, lx: 0.25, ly: 0.92, lz: 0, fov: 38, roll: 0.04 }, // R3 pocket insert pulled back (dz1.65 blank slab): agent2 insert scale 0.60, panel ~56% frame, hand/stone/pocket + head whole
-  { u: 0.175, dx: -2.9, dy: 1.70, dz: 4.9, lx: 0.2, ly: 1.14, lz: -0.6, fov: 39, roll: -0.02 }, // R3 wonder pull-back: lx 0.9->0.2 (was aiming past both sign groups), 32 KM x0.39-0.81 y0.09-0.27 whole, above head
+  { u: 0.175, dx: -2.9, dy: 1.70, dz: 4.9, lx: 0.2, ly: 1.14, lz: -0.6, fov: 39, roll: -0.02 }, // R4 wonder pull-back (key unchanged): 32 KM board x0.43-0.78 y0.16-0.31 h0.15 whole at f312, x0.46-0.86 y0.09-0.27 at f285; f249-265 board is cropped top/right by the pocket insert (not the sign beat) and whole from f274, safe from f284. The "E TOURNE" crop at f312 was TEXT overflow inside a whole board (env signTex), not this key — see SIGN_TEXT below
   // --- riverbank stones (0.21) --- ROUND-2 QA: closer + lower (dy 2.0->1.15) =
   // ~47% hero, horizon raised so the empty cobble slab shrinks; CHAMPS sign whole.
   { u: 0.210, dx: 0.9, dy: 2.60, dz: 5.4, lx: -0.7, ly: 1.15, lz: -0.8, fov: 44, roll: 0.03 }, // R3 HIGH ORBIT: dy1.15 grazing -> 2.6 so river surface reads (strip y0.49-0.60 left), CHAMPS x0.13-0.67 whole, clear of head
-  { u: 0.250, dx: -3.0, dy: 1.90, dz: 5.5, lx: 0.6, ly: 1.0, lz: -0.4, fov: 41, roll: -0.04 },  // R3 DOLLY: dy raised for river surface (strip y0.51-0.61), LA RIVIERE x0.57-0.86 y0.25-0.34 whole, clear of head
+  { u: 0.250, dx: -3.0, dy: 1.90, dz: 5.5, lx: 0.6, ly: 1.0, lz: -0.4, fov: 41, roll: -0.04 },  // R4 DOLLY (key unchanged — no camera variant fixes the occlusion, 36-54% at f449 for dy1.2-3.2/dx-4.5..-1.5/dz4.2-6.8): old LA RIVIERE board x0.46-0.73 y0.25-0.34 h0.09 was whole in frame but 48% occluded by scene.tsx riverbank bridge+reeds (sign plane z-5.14 ~= bridge z-5.2, reeds z-2.4 in front). With the R4 sign geometry in SIGN_BOX (1.9x0.92 at y3.0): x0.43-0.75 y0.15-0.26 h0.105, occlusion <=2.5%, clear of head
   // --- masonry / first wall (0.29) ---
   { u: 0.290, dx: -2.8, dy: 1.35, dz: 4.2, lx: 0.6, ly: 0.95, lz: -0.8, fov: 39, roll: 0.02 }, // PUSH-IN medium on first wall, Cheval + wall both large
   { u: 0.325, dx: 1.6, dy: 1.15, dz: 3.0, lx: 0.2, ly: 1.05, lz: 0, fov: 34, roll: -0.03 },   // side ECU insert: trowel, wet cement, stone pressed home, face still in frame top
@@ -186,22 +186,42 @@ export const camAt = (u: number) => {
 };
 
 /**
- * ROUND-3 framing gate (was missing: assertSignsReadable/checkShot were never
- * called, so every sign fix was eyeballed). Runs at module load — scene.tsx
- * imports this file, so no scene.tsx edit is needed and a bad key throws
- * before any render. For every CAMS stop u<=0.25 (first/mid/last of each
- * early beat = the key itself) it builds the real camera (9:16, camAt pose,
- * chevalX position) and asserts with framing.ts:
- *  - hero proxy (1.68 body, characters.ts) must-fit safe area 6/8/15%,
- *    head proxy (0.48) <=30% and never cut, face clear of caption band;
- *  - the sign that beat is composed around must be READABLE whole
- *    (checkReadable via assertScene read:), coords copied from
- *    environment.ts sign() calls — if agent 1 moves a sign, update here;
- *  - pocket insert (u=0.14): pocket proxy readable, head whole (feet may
- *    exit bottom by insert design, so no hero must-fit on that stop);
- *  - ghost palace (u=0.07): towering box (scene.tsx ghost at px+7.6, z=-12.2,
- *    ~7.8 tall) must-fit a relaxed safe area (spire in frame, hall edge may
- *    in frame) — hero >=25% is covered by hero must-fit + key numbers.
+ * ROUND-4 framing gate. R3 gate checked sign BOARD proxies only at CAMS keys,
+ * so it passed while the R3 sheet showed two unreadable signs:
+ *  - 32 KM f312: board whole (x42.8-77.6% y16.1-30.9%) but text read
+ *    "E TOURNE" — environment.ts signTex() fits fitText() on the JOINED
+ *    string's greedy wrap (["32 KM DE","TOURNEE"] at ~91px on the 512px
+ *    canvas), then draws the ORIGINAL lines at that size; "DE TOURNEE"
+ *    (~596px) overflows the canvas and both ends crop. No camera key can
+ *    fix text that is missing from the texture.
+ *  - LA RIVIERE f449 (u=0.2517, AFTER the u=0.25 key): board whole
+ *    (x46.1-73.1% y25.3-34.3%) but 48% occluded — scene.tsx riverbank
+ *    bridge silhouette (world x-4.9 z-5.2, segments to y2.27) sits in the
+ *    sign plane (z-5.14) and its reeds/cattails (z~-2.4) stand in front.
+ *    Env bridge (x-6 z-11.2) occludes 0%. Camera variants at f449
+ *    (dy1.2-3.2, dx-4.5..-1.5, dz4.2-6.8, lx-0.2..1.4) all stay 36-54%
+ *    occluded, so this is sign geometry, not a camera key.
+ * R4 gate therefore adds, on top of every R3 key check (unchanged, incl.
+ * BOULANGERIE/CHAMPS):
+ *  - interpolated sign-beat stops at real evidence frames (KM f300/f312,
+ *    RIVIERE f430/f449/f465) with hero/head/caption + readable checks;
+ *  - a raycast occlusion assert (<=5% of the sign face) against a proxy
+ *    copy of scene.tsx buildRiverbank bridge+reeds;
+ *  - a signTex text-fit simulation asserting every drawn line fits the
+ *    512px canvas at the size fitText() would pick;
+ *  - LA RIVIERE minHeight exception 0.08 removed: the R4 board is
+ *    h>=10.3% at every beat stop, so the default 10% readable rule applies.
+ * PENDING coordinator edits in environment.ts (gate encodes the REQUIRED
+ * geometry/text below; the render still crops until these land, and
+ * SIGN_BOX/SIGN_TEXT must be re-synced if the coordinator chooses other
+ * values):
+ *  1. sign(root, ["32 KM", "DE TOURNEE"], 1.5, 0.95, -45.0, 2.62, -3.4, ...)
+ *     -> lines ["32 KM DE", "TOURNEE"] (board/post unchanged; drawn lines
+ *     then equal fitText's wrap, ~420/449px on the 512px canvas, whole).
+ *  2. signPost(root, ["LA RIVIERE"], 1.65, 0.8, -3.6, -5.2, "#1f4a5e", "#d8f2f7")
+ *     -> cyl(root, 0.07, 0.09, 3.3, "#5d4028", -3.6, 0, -5.2, 8);
+ *        sign(root, ["LA RIVIERE"], 1.9, 0.92, -3.6, 3.0, -5.14, "#1f4a5e", "#d8f2f7");
+ *     (board above bridge balls/reeds: occlusion <=2.5% f430-465, was 48%).
  * Stops after u=0.25 are not gated here yet (other beats' owners extend
  * STOP_READS); extending is one entry per stop.
  */
@@ -210,57 +230,194 @@ const proxy = (x: number, y: number, z: number, w: number, h: number, d = 0.1) =
   m.position.set(x, y, z);
   return m;
 };
-// sign boards: [cx, cy, cz, w, h] from environment.ts (fitText boards)
+// sign boards: [cx, cy, cz, w, h] from environment.ts (fitText boards);
+// RIVIERE is the R4 required geometry above, pending the env edit.
 const SIGN_BOX = {
   BOULANGERIE: [-47, 3.95, -6.58, 3.4, 1.3],
   KM32: [-45.0, 2.62, -3.4, 1.5, 0.95],
   CHAMPS: [-13.2, 3.0, -4.4, 2.0, 1.05],
-  RIVIERE: [-3.6, 2.15, -5.14, 1.65, 0.8],
+  RIVIERE: [-3.6, 3.0, -5.14, 1.9, 0.92],
 } as const;
-const STOP_READS: Record<number, { name: string; box: readonly number[]; minHeight?: number }[]> = {
+type SignRead = { name: string; box: readonly number[]; occlude?: boolean };
+const STOP_READS: Record<number, SignRead[]> = {
   0.07: [{ name: "BOULANGERIE sign", box: SIGN_BOX.BOULANGERIE }],
   0.105: [{ name: "BOULANGERIE sign", box: SIGN_BOX.BOULANGERIE }],
   0.175: [{ name: "32 KM sign", box: SIGN_BOX.KM32 }],
   0.21: [{ name: "CHAMPS DE LAVANDE sign", box: SIGN_BOX.CHAMPS }],
-  0.25: [{ name: "LA RIVIERE sign", box: SIGN_BOX.RIVIERE, minHeight: 0.08 }],
+  0.25: [{ name: "LA RIVIERE sign", box: SIGN_BOX.RIVIERE, occlude: true }],
+};
+// Interpolated poses at the frames the R3 sheet actually showed (u=frame/TOTAL,
+// camAt pose, not the nearest key): KM pull-back mid + beat, RIVIERE entry,
+// the f449 evidence frame, and late beat before the sign exits left (f469).
+const SIGN_BEAT_STOPS: { frame: number; read: SignRead }[] = [
+  { frame: 300, read: { name: "32 KM sign", box: SIGN_BOX.KM32 } },
+  { frame: 312, read: { name: "32 KM sign", box: SIGN_BOX.KM32 } },
+  { frame: 430, read: { name: "LA RIVIERE sign", box: SIGN_BOX.RIVIERE, occlude: true } },
+  { frame: 449, read: { name: "LA RIVIERE sign", box: SIGN_BOX.RIVIERE, occlude: true } },
+  { frame: 465, read: { name: "LA RIVIERE sign", box: SIGN_BOX.RIVIERE, occlude: true } },
+];
+
+/** Drawn sign lines (R4 required text; see pending env edit 1 above). */
+const SIGN_TEXT: Record<string, string[]> = {
+  KM32: ["32 KM DE", "TOURNÉE"],
+  RIVIERE: ["LA RIVIÈRE"],
+};
+// Serif-bold glyph advance widths (em fractions, Liberation Serif Bold as a
+// Georgia stand-in; the assert keeps a 40px canvas margin, far wider than
+// the Georgia/Liberation metric gap for these caps lines).
+const GLYPH_EM: Record<string, number> = {
+  " ": 0.25, "2": 0.5, "3": 0.5, A: 0.722, D: 0.722, E: 0.667, I: 0.389,
+  K: 0.778, L: 0.667, M: 0.944, N: 0.722, O: 0.778, R: 0.722, T: 0.667,
+  U: 0.722, V: 0.722, "È": 0.667, "É": 0.667,
+};
+const textWidthPx = (s: string, px: number) =>
+  [...s].reduce((sum, ch) => sum + (GLYPH_EM[ch] ?? 0.72), 0) * px;
+/**
+ * Replays environment.ts signTex()+framing.ts fitText(): fitText sizes the
+ * JOINED string's greedy wrap to 82% x 70% of the 512px canvas, signTex
+ * then draws the ORIGINAL lines centred at that size. Assert every drawn
+ * line fits inside the canvas inner border — the exact check whose absence
+ * let "DE TOURNEE" crop to "E TOURNE" inside a whole board.
+ */
+const assertSignText = () => {
+  for (const [key, lines] of Object.entries(SIGN_TEXT)) {
+    const box = SIGN_BOX[key as keyof typeof SIGN_BOX];
+    const canvasW = 512;
+    const canvasH = Math.max(96, Math.round((512 * box[4]) / box[3]));
+    const maxW = canvasW * 0.82, maxH = canvasH * 0.7;
+    let fittedPx = 0;
+    for (let px = 130; px >= 6 && !fittedPx; px--) {
+      const wrapped: string[] = [];
+      let cur = "";
+      for (const word of lines.join(" ").split(/\s+/).filter(Boolean)) {
+        const next = cur ? `${cur} ${word}` : word;
+        if (textWidthPx(next, px) <= maxW) { cur = next; continue; }
+        if (!cur) { cur = word; wrapped.push("\0overflow"); continue; }
+        wrapped.push(cur);
+        cur = word;
+      }
+      if (cur) wrapped.push(cur);
+      if (wrapped.length <= lines.length && wrapped.length * px * 1.15 <= maxH) fittedPx = px;
+    }
+    if (!fittedPx) throw new Error(`Sign ${key} text ${JSON.stringify(lines)}: fitText finds no size on a ${canvasW}x${canvasH} canvas`);
+    for (const line of lines) {
+      const w = textWidthPx(line, fittedPx);
+      if (w > canvasW - 40) {
+        throw new Error(
+          `Sign ${key} line "${line}" is ${w.toFixed(0)}px wide at fitText's ${fittedPx}px on a ${canvasW}px canvas ` +
+          `(inner border ${canvasW - 40}px): text crops inside the board. Re-break the lines so the drawn lines ` +
+          `match fitText's wrap of the joined string, or widen the board.`);
+      }
+    }
+  }
+};
+
+/** Proxy copy of scene.tsx buildRiverbank occluders (bridge silhouette + reeds). */
+const seeded01 = (i: number) => { const x = Math.sin(i * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
+let occluderCache: THREE.Group | null = null;
+const riverbankOccluders = () => {
+  if (occluderCache) return occluderCache;
+  const g = new THREE.Group();
+  g.position.set(-9.5, 0, 0); // scene.tsx riverbank group
+  const solid = (p: THREE.Object3D, geo: THREE.BufferGeometry, x: number, y: number, z: number, name: string) => {
+    const m = new THREE.Mesh(geo);
+    m.position.set(x, y, z);
+    m.name = name;
+    p.add(m);
+    return m;
+  };
+  const bridge = new THREE.Group();
+  bridge.position.set(4.6, 0, -5.2);
+  bridge.rotation.y = -0.35;
+  g.add(bridge);
+  for (let i = 0; i < 7; i++) {
+    const a = (i / 6 - 0.5) * Math.PI * 0.85;
+    const seg = solid(bridge, new THREE.BoxGeometry(0.95, 0.34, 1.1),
+      Math.sin(a) * 3.1, 0.55 + Math.cos(a) * 1.55, 0, "riverbankBridgeSeg");
+    seg.rotation.z = -a * 0.8;
+    solid(bridge, new THREE.SphereGeometry(0.14, 8, 8),
+      Math.sin(a) * 3.1, 1.05 + Math.cos(a) * 1.55, 0.5, "riverbankBridgeBall");
+  }
+  for (const sx of [-2.9, 2.9])
+    solid(bridge, new THREE.BoxGeometry(0.7, 1.6, 1.2), sx, 0.4, 0, "riverbankBridgePier");
+  for (let i = 0; i < 26; i++) {
+    const x = -7.8 + seeded01(i + 90) * 15.6;
+    if (Math.abs(x + 1.5) < 1.1) continue;
+    const z = -2.15 - seeded01(i + 15) * 0.5;
+    solid(g, new THREE.ConeGeometry(0.09, 1.0 + seeded01(i + 5) * 0.8, 6), x, 0.65, z, "reed");
+    solid(g, new THREE.CylinderGeometry(0.055, 0.07, 0.34, 6), x, 1.25 + seeded01(i + 5) * 0.8, z, "cattail");
+  }
+  g.updateMatrixWorld(true);
+  occluderCache = g;
+  return g;
+};
+/** A readable sign must also be VISIBLE: raycast a grid over its face. */
+const assertSignUnoccluded = (cam: THREE.PerspectiveCamera, read: SignRead, label: string) => {
+  const [cx, cy, cz, w, h] = read.box;
+  const rc = new THREE.Raycaster();
+  const hits = new Map<string, number>();
+  let occluded = 0, total = 0;
+  for (let i = 0; i <= 24; i++) for (let j = 0; j <= 12; j++) {
+    const p = new THREE.Vector3(cx - w / 2 + (w * i) / 24, cy - h / 2 + (h * j) / 12, cz + 0.05);
+    rc.set(cam.position, p.clone().sub(cam.position).normalize());
+    rc.far = cam.position.distanceTo(p) - 0.03;
+    const hit = rc.intersectObjects(riverbankOccluders().children, true);
+    total++;
+    if (hit.length) { occluded++; hits.set(hit[0].object.name, (hits.get(hit[0].object.name) ?? 0) + 1); }
+  }
+  const pct = occluded / total;
+  if (pct > 0.05) {
+    const by = [...hits.entries()].sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k}:${v}`).join(" ");
+    throw new Error(
+      `Shot ${label}: ${read.name} is ${(pct * 100).toFixed(1)}% occluded (${occluded}/${total} face rays, ${by}), ` +
+      `max 5%. Move/raise the sign clear of the riverbank bridge+reeds; camera keys cannot fix a sign in the bridge plane.`);
+  }
+};
+
+type CamPose = { dx: number; dy: number; dz: number; lx: number; ly: number; lz: number; fov: number; roll: number };
+const checkStop = (u: number, pose: CamPose, reads: SignRead[], insert: boolean, label: string) => {
+  const px = chevalX(u);
+  const cam = new THREE.PerspectiveCamera(pose.fov, 9 / 16, 0.1, 200);
+  cam.position.set(px + pose.dx, pose.dy, pose.dz);
+  cam.lookAt(px + pose.lx, pose.ly, pose.lz);
+  cam.rotation.z += pose.roll;
+  cam.updateMatrixWorld(true);
+  const hero = proxy(px, 0.84, 0, 0.5, 1.68, 0.3);
+  const head = proxy(px, 1.44, 0, 0.46, 0.48, 0.3);
+  assertScene(label, {
+    camera: cam,
+    items: [
+      ...(insert ? [] : [{ name: "hero", obj: hero, role: "must-fit" as const }]),
+      { name: "heroHead", obj: head, role: "head" as const },
+    ],
+    read: [
+      ...reads.map((r) => ({ name: r.name, obj: proxy(r.box[0], r.box[1], r.box[2], r.box[3], r.box[4]) })),
+      ...(insert
+        ? [{ name: "pocket+stone", obj: proxy(px + 0.13, 0.85, 0.55, 0.55, 0.47, 0.15), minHeight: 0.12 }]
+        : []),
+    ],
+  });
+  const caption = checkCaptionClear(cam, [{ name: "heroFace", obj: head }]);
+  if (caption.length) throw new Error(`Shot ${label} fails the stage check:\n  - ${caption.join("\n  - ")}`);
+  for (const r of reads) if (r.occlude) assertSignUnoccluded(cam, r, label);
+  return cam;
 };
 export const assertCameraStops = () => {
+  assertSignText();
   for (const key of CAMS.filter((c) => c.u <= 0.25)) {
-    const px = chevalX(key.u);
-    const cam = new THREE.PerspectiveCamera(key.fov, 9 / 16, 0.1, 200);
-    cam.position.set(px + key.dx, key.dy, key.dz);
-    cam.lookAt(px + key.lx, key.ly, key.lz);
-    cam.rotation.z += key.roll;
-    cam.updateMatrixWorld(true);
-    const hero = proxy(px, 0.84, 0, 0.5, 1.68, 0.3);
-    const head = proxy(px, 1.44, 0, 0.46, 0.48, 0.3);
-    const insert = key.u === 0.14;
-    assertScene(`cheval u=${key.u}`, {
-      camera: cam,
-      items: [
-        ...(insert ? [] : [{ name: "hero", obj: hero, role: "must-fit" as const }]),
-        { name: "heroHead", obj: head, role: "head" as const },
-      ],
-      read: [
-        ...(STOP_READS[key.u] ?? []).map((r) => ({
-          name: r.name,
-          obj: proxy(r.box[0], r.box[1], r.box[2], r.box[3], r.box[4]),
-          minHeight: r.minHeight,
-        })),
-        ...(insert
-          ? [{ name: "pocket+stone", obj: proxy(px + 0.13, 0.85, 0.55, 0.55, 0.47, 0.15), minHeight: 0.12 }]
-          : []),
-      ],
-    });
-    const caption = checkCaptionClear(cam, [{ name: "heroFace", obj: head }]);
-    if (caption.length) throw new Error(`Shot cheval u=${key.u} fails the stage check:\n  - ${caption.join("\n  - ")}`);
+    const cam = checkStop(key.u, key, STOP_READS[key.u] ?? [], key.u === 0.14, `cheval u=${key.u}`);
     if (key.u === 0.07) {
+      const px = chevalX(key.u);
       assertScene("cheval u=0.07 ghost palace", {
         camera: cam,
-        items: [{ name: "ghostPalace", obj: proxy(px + 7.6, 3.9, -12.2, 7.6, 7.8, 2.2), role: "must-fit" }],
+        items: [{ name: "ghostPalace", obj: proxy(px + 4.0, 6.2, -7.0, 5.6, 3.4, 0.8), role: "must-fit" }],
         safe: { left: 0.0, right: 0.0, top: -0.03, bottom: 0.3 }, // agent2 ghost at px+7.6 z=-12.2 skyline: whole width in frame, spire tip may touch top
       });
     }
+  }
+  for (const stop of SIGN_BEAT_STOPS) {
+    const u = stop.frame / TOTAL;
+    checkStop(u, camAt(u), [stop.read], false, `cheval f${stop.frame} u=${u.toFixed(4)}`);
   }
 };
 assertCameraStops();

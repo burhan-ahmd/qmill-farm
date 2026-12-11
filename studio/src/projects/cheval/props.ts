@@ -44,7 +44,7 @@ const grass = (n: number, h: number) => {
   const g = new THREE.Group();
   for (let i = 0; i < n; i++) {
     const a = (i / n) * Math.PI * 2, lean = 0.25 + (i % 3) * 0.12;
-    const blade = mesh(new THREE.ConeGeometry(0.05, h * (0.7 + (i % 4) * 0.1), 5), i % 2 ? "#5aa83c" : "#69b545", Math.cos(a) * 0.08, (h * 0.8) / 2, Math.sin(a) * 0.08);
+    const blade = mesh(new THREE.ConeGeometry(0.04, h * (0.7 + (i % 4) * 0.1), 5), i % 2 ? "#6d9455" : "#7a9a5c", Math.cos(a) * 0.07, (h * 0.8) / 2, Math.sin(a) * 0.07); // ROUND4 olive, thinner
     blade.rotation.set(Math.sin(a) * lean, 0, -Math.cos(a) * lean);
     g.add(blade);
   }
@@ -175,9 +175,9 @@ const basket = (fill: string) => {
 };
 const stonePile = () => {
   const g = new THREE.Group(), cols = [STONE, "#a8a49c", "#c4a189", "#9db3a8"];
-  const spots: [number, number, number, number][] = [[0, 0.16, 0, 0.3], [-0.34, 0.13, 0.14, 0.24], [0.36, 0.14, -0.1, 0.26],
-    [0.08, 0.13, 0.36, 0.22], [-0.14, 0.4, -0.04, 0.24], [0.2, 0.38, 0.16, 0.2], [0.02, 0.6, 0.05, 0.19]];
-  spots.forEach(([x, y, z, r], i) => g.add(ball(r, cols[i % 4], x, y, z, 0.72)));
+  const spots: [number, number, number, number][] = [[0, 0.13, 0, 0.26], [-0.3, 0.11, 0.12, 0.21], [0.32, 0.12, -0.09, 0.23],
+    [0.07, 0.11, 0.32, 0.19], [-0.12, 0.31, -0.03, 0.2], [0.18, 0.29, 0.14, 0.17], [0.02, 0.44, 0.04, 0.16]]; // ROUND4 flattened
+  spots.forEach(([x, y, z, r], i) => g.add(ball(r, cols[i % 4], x, y, z, 0.6)));
   return g;
 };
 const logPile = () => {
@@ -206,13 +206,13 @@ const rug = (a: string, bcol: string) => {
 const puddle = () => {
   const g = group(mesh(new THREE.CylinderGeometry(0.62, 0.68, 0.045, 20), "#6d8aa0", 0, 0.023, 0),
     mesh(new THREE.CylinderGeometry(0.4, 0.44, 0.055, 18), "#9db8cc", -0.08, 0.028, 0.05));
-  for (let i = 0; i < 9; i++) { const a = (i / 9) * 6.28; g.add(ball(0.09 + (i % 3) * 0.025, i % 2 ? STONE : "#a8a49c", Math.cos(a) * 0.68, 0.05, Math.sin(a) * 0.68, 0.55)); }
+  for (let i = 0; i < 7; i++) { const a = (i / 7) * 6.28; g.add(ball(0.065 + (i % 3) * 0.018, i % 2 ? STONE : "#a8a49c", Math.cos(a) * 0.68, 0.04, Math.sin(a) * 0.68, 0.45)); } // ROUND4 rim calmer
   return g;
 };
 const leafPile = () => { // ROUND3: flattened/shrunk — wide tan leaf blobs read as fg blob near lens
-  const g = new THREE.Group(), cols = ["#d9762e", "#e8a33a", "#b8553a", "#c98a3a"];
-  for (let i = 0; i < 9; i++) { const a = i * 2.4; g.add(ball(0.14 - (i % 3) * 0.03, cols[i % 4], Math.cos(a) * 0.17, 0.05 + (i % 3) * 0.035, Math.sin(a) * 0.17, 0.4)); }
-  g.add(ball(0.16, "#e8873a", 0, 0.11, 0, 0.42));
+  const g = new THREE.Group(), cols = ["#b98a5e", "#c09a68", "#a87f56", "#9c7a54"]; // ROUND4 muted tan (was saturated orange)
+  for (let i = 0; i < 7; i++) { const a = i * 2.4; g.add(ball(0.115 - (i % 3) * 0.025, cols[i % 4], Math.cos(a) * 0.15, 0.04 + (i % 3) * 0.028, Math.sin(a) * 0.15, 0.38)); }
+  g.add(ball(0.13, "#b98a5e", 0, 0.09, 0, 0.4));
   return g;
 };
 /** low broken fence fragment (foreground-edge dressing, recognisable, <0.6 m) */
@@ -250,7 +250,7 @@ const villager = (coat: string, skirt: boolean, hat: string) => {
 
 const BUILDERS: Record<string, () => THREE.Object3D> = {
   flower_redA: () => flower("#e0533f"), flower_yellowA: () => flower("#f2cd45"), flower_purpleA: () => flower("#9a63c4"),
-  grass_large: () => grass(11, 0.7), grass: () => grass(7, 0.45), lily_large: lily, lantern, cart,
+  grass_large: () => grass(7, 0.42), grass: () => grass(5, 0.3), // ROUND4: was 11x0.7 / 7x0.45 saturated spike fans lily_large: lily, lantern, cart,
   "stall-red": () => stall("#c8553d"), "stall-green": () => stall("#5b9a59"), "stall-bench": bench, windmill, canoe,
   barrel, "crate-apples": () => crate("#d9573f"), "crate-bread": () => crate("#e0aa62"),
   "sack-grain": () => sack("#c9b18c"), "sack-flour": () => sack("#e8dcc2"), bucket, churn,
