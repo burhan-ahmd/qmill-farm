@@ -15,11 +15,11 @@ export type LightPreset = {
 export const LIGHTS: Record<"day" | "golden" | "interior" | "night" | "lamp", LightPreset> = {
   day: {
     az: 75, el: 48,
-    lit: [1.58, 1.5, 1.33], shade: [0.3, 0.29, 0.36], lift: [0.05, 0.06, 0.11], lambert: 0.35, sideK: 0.84, term: 0.2,
-    charTint: [1.0, 0.94, 0.92], charShade: 0.86, charGrad: 0.07, bodyGrad: 0.2, sideTint: [0.92, 0.90, 0.96],
+    lit: [1.52, 1.47, 1.36], shade: [0.28, 0.29, 0.37], lift: [0.05, 0.06, 0.11], lambert: 0.35, sideK: 0.84, term: 0.2,
+    charTint: [1.0, 0.95, 0.94], charShade: 0.86, charGrad: 0.07, bodyGrad: 0.2, sideTint: [0.92, 0.90, 0.96],
     blob: [0.62, 0.58, 0.58], actorShadow: false,
     top: "#3e7fd2", hor: "#b8d0ec", skyCurve: [0.0, 0.5, 0.6], fog: "#b8d0ec", fogNear: 25, fogFar: 300, sunDisc: "#000000",
-    sunCol: "#fff3e0", sunI: 2.8, sky: "#dcecff", ground: "#b49a78", hemiI: 0.55,
+    sunCol: "#fff3e0", sunI: 2.8, sky: "#dcecff", ground: "#a99a84", hemiI: 0.55,
     bias: -0.00025, normalBias: 0.015,
   },
   // Room with one window or a high lamp: warm key, cool shade, dark ceiling. (toonfacts v3.12 starting values — tune on real renders)
@@ -48,11 +48,11 @@ export const LIGHTS: Record<"day" | "golden" | "interior" | "night" | "lamp", Li
   // peach horizon #ffd08a, violet-blue shade/lift, warm-but-not-orange lit.
   golden: {
     az: 6, el: 7,
-    lit: [1.45, 0.95, 0.62], shade: [0.16, 0.16, 0.32], lift: [0.04, 0.06, 0.18], lambert: 0.35, sideK: 0.82, term: 0.07,
-    charTint: [1.0, 0.87, 0.72], charShade: 0.88, charGrad: 0.1, bodyGrad: 0.25, sideTint: [0.82, 0.80, 0.98],
+    lit: [1.34, 1.02, 0.80], shade: [0.14, 0.15, 0.31], lift: [0.03, 0.04, 0.12], lambert: 0.35, sideK: 0.82, term: 0.07,
+    charTint: [1.0, 0.90, 0.80], charShade: 0.88, charGrad: 0.1, bodyGrad: 0.25, sideTint: [0.82, 0.80, 0.98],
     blob: [0.75, 0.74, 0.9], actorShadow: true,
-    top: "#6a5f9e", hor: "#ffd08a", skyCurve: [0.05, 0.6, 1.0], fog: "#eac9a3", fogNear: 50, fogFar: 380, sunDisc: "#ffd9a8",
-    sunCol: "#ffc98a", sunI: 4.6, sky: "#c3c8ec", ground: "#77687a", hemiI: 0.5,
+    top: "#8a6f8a", hor: "#ffd08a", skyCurve: [0.05, 0.6, 1.0], fog: "#e3c29e", fogNear: 50, fogFar: 380, sunDisc: "#ffd9a8",
+    sunCol: "#ffb36b", sunI: 3.8, sky: "#b9bde0", ground: "#77687a", hemiI: 0.5,
     bias: -0.0006, normalBias: 0.03,
   },
   // night (the Yakhchal short, 2026-11-14): MOONLIGHT, not a dimmed day. Blue key about #5b7fd6 raking the pools
@@ -85,7 +85,7 @@ export const LOOK: Record<"day" | "golden" | "interior" | "night" | "lamp", Worl
     water: { near: "#22a7b6", mid: "#167fb2", far: "#1a5596", crest: "#7ddfe8", trough: "#0e4a80", glint: "#ffffff", shade: [0.5, 0.56, 0.72] },
     cloud: { lit: "#fbf8f1", mid: "#e1e5f3", shade: "#c3cbe9" },
     bounce: [0, 0, 0],
-    sat: 1.08,
+    sat: 0.94,
   },
   // interior (toonfacts v3.12 starting values): warm practical-lit room — brown-amber sky dome, cool water, warm clouds.
   interior: {
@@ -93,17 +93,17 @@ export const LOOK: Record<"day" | "golden" | "interior" | "night" | "lamp", Worl
     water: { near: "#3a4f66", mid: "#2b3d53", far: "#22303f", crest: "#6d8aa6", trough: "#182331", glint: "#ffe6bd", shade: [0.42, 0.44, 0.60] },
     cloud: { lit: "#f0dcc0", mid: "#c9ab94", shade: "#8a7080" },
     bounce: [0.05, 0.03, 0.01],
-    sat: 1.22,
+    sat: 1.08,
   },
   golden: {
     // dawn/golden, not orange dusk (ROUND-2): peach #ffd08a horizon, soft peach
     // through ~10 deg, rose at 20, violet-blue (not brown/mauve) at the top so
     // the shade side of the frame reads cool against the warm lit side.
-    sky: { c: ["#ffd08a", "#f6c48f", "#e8a88e", "#b08bb4", "#776fae"], e: [0, 4, 10, 20, 40] },
-    water: { near: "#1e3a6e", mid: "#355f96", far: "#d4a48e", crest: "#d9a088", trough: "#16294f", glint: "#ffe2b0", shade: [0.42, 0.46, 0.72] },
-    cloud: { lit: "#ffd2a8", mid: "#eab0a4", shade: "#9d8fd0" },
-    bounce: [0.03, 0.02, 0.02],
-    sat: 1.06,
+    sky: { c: ["#ffd08a", "#f2c491", "#e0aa8c", "#ac8a94", "#8a6f8a"], e: [0, 4, 10, 20, 40] },
+    water: { near: "#1e3a6e", mid: "#355f96", far: "#c9a28e", crest: "#cfa08c", trough: "#16294f", glint: "#ffe2b0", shade: [0.42, 0.46, 0.72] },
+    cloud: { lit: "#f7cfa4", mid: "#dfa894", shade: "#94849e" },
+    bounce: [0.02, 0.015, 0.02],
+    sat: 0.88,
   },
   // night (the Yakhchal short): deep blue -> near-black top, sat 1.0 (the grade adds the cool shadow tint);
   // water is a DARK sheet with a pale moon-glint channel, sand cools to blue-grey.
@@ -120,6 +120,6 @@ export const LOOK: Record<"day" | "golden" | "interior" | "night" | "lamp", Worl
     water: { near: "#4a3324", mid: "#38261e", far: "#281c18", crest: "#c08a52", trough: "#1a1210", glint: "#ffd79a", shade: [0.40, 0.36, 0.44] },
     cloud: { lit: "#ffc894", mid: "#c08a64", shade: "#6e5058" },
     bounce: [0.07, 0.04, 0.0],
-    sat: 1.24,
+    sat: 1.10,
   },
 };

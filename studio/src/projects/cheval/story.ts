@@ -18,6 +18,8 @@
 // on close shots, which pushes the face up-frame, away from the captions. The only
 // deliberate exceptions are the two inserts (stone ECU u=0, pocket u=0.14) where
 // the face is out of frame by design and the SUBJECT is centred above the band.
+import * as THREE from "three";
+import { assertScene, checkCaptionClear } from "./framing";
 export const FPS = 30;
 // Initial value per COORDINATION.md; coordinator adjusts to the measured soundtrack.
 export const TOTAL = 1784; // measured soundtrack 59.455s x 30 (voice agent)
@@ -121,23 +123,23 @@ export const CAMS: CamKey[] = [
   // --- hook: the stone (0.00) --- ROUND-2 QA: pulled back + look lowered so the
   // whole head (top y~0.15, head ~17%) and feet (y~0.73) sit in frame, face clear
   // of the caption band; low tracking still reads the trip, no ground ECU crop.
-  { u: 0.000, dx: -2.0, dy: 1.05, dz: 3.7, lx: 0.1, ly: 0.68, lz: 0, fov: 38, roll: -0.04 }, // LOW TRACKING full-body hook: Cheval ~58%, stone at his feet, head whole
-  { u: 0.035, dx: -2.1, dy: 1.45, dz: 3.6, lx: 0.0, ly: 0.82, lz: 0, fov: 36, roll: 0.04 },  // orbit UP to stumbling face, medium full-body ~61%, feet y~0.79
+  { u: 0.000, dx: -2.0, dy: 1.30, dz: 4.0, lx: 0.1, ly: 0.92, lz: 0, fov: 38, roll: -0.04 }, // R3 LOW TRACKING hook: dy/ly raised, ground slab shrinks, hero y0.25-0.82, head whole
+  { u: 0.035, dx: -2.1, dy: 1.45, dz: 4.2, lx: 0.0, ly: 1.02, lz: 0, fov: 38, roll: 0.04 },  // R3 orbit UP to stumbling face, hero y0.29-0.83, head 16% whole
   // --- dream palace ghost (0.07) --- ROUND-2 QA: was ~24% body (eyeballed ~15%);
   // closer + narrower fov = ~31% fg-left (heroX~0.36), look past him so the ghost
   // palace (scene agent: close behind him) owns the upper-right of frame.
-  { u: 0.070, dx: -3.3, dy: 2.55, dz: 5.9, lx: 1.8, ly: 1.15, lz: -2.0, fov: 43, roll: 0 },  // CRANE-UP reveal, TRUE WIDE 1/2: Cheval ~31% fg-left, ghost palace behind-right
-  { u: 0.105, dx: -2.4, dy: 1.75, dz: 4.1, lx: 1.0, ly: 0.88, lz: -1.3, fov: 38, roll: -0.03 }, // OVER-SHOULDER push ~50%: face upper, feet y~0.82, ghost spires in his eyeline
+  { u: 0.070, dx: -3.4, dy: 2.30, dz: 7.6, lx: 1.2, ly: 2.05, lz: -1.8, fov: 45, roll: 0 },  // R3 CRANE-UP ghost reveal: hero 26% (1.68 body), ghost x0.23-0.97 y0.14-0.61 skyline, BOULANGERIE x0.34-0.94 whole
+  { u: 0.105, dx: -2.9, dy: 2.10, dz: 5.7, lx: 0.7, ly: 1.45, lz: -1.3, fov: 41, roll: -0.03 }, // R3 OVER-SHOULDER push: hero 37%, BOULANGERIE x0.13-0.94 y0.10-0.25 whole
   // --- stone in pocket (0.14) --- ROUND-2 QA: true MACRO insert, not a medium.
   // Lens 1.7 from the torso, aimed at pocket height (ly 0.60): hand/stone/pocket
   // land centre-upper (x~0.52, y~0.30), torso fills frame, head exits top by
   // design (insert exception), cobble gone. Push-in/out either side is continuous.
-  { u: 0.140, dx: -0.55, dy: 1.45, dz: 1.65, lx: 0.18, ly: 0.60, lz: 0, fov: 33, roll: 0.04 }, // TOP-DOWN MACRO insert: hand + stone into coat pocket, torso fills frame
-  { u: 0.175, dx: -2.3, dy: 1.50, dz: 3.9, lx: 0.9, ly: 0.82, lz: -0.6, fov: 36, roll: -0.02 }, // pull back to wonder face ~56% left; lx aims past him so 32 KM sign sits WHOLE (x 0.40-0.93), never cropped
+  { u: 0.140, dx: -0.7, dy: 1.30, dz: 2.9, lx: 0.25, ly: 0.92, lz: 0, fov: 38, roll: 0.04 }, // R3 pocket insert pulled back (dz1.65 blank slab): agent2 insert scale 0.60, panel ~56% frame, hand/stone/pocket + head whole
+  { u: 0.175, dx: -2.9, dy: 1.70, dz: 4.9, lx: 0.2, ly: 1.14, lz: -0.6, fov: 39, roll: -0.02 }, // R3 wonder pull-back: lx 0.9->0.2 (was aiming past both sign groups), 32 KM x0.39-0.81 y0.09-0.27 whole, above head
   // --- riverbank stones (0.21) --- ROUND-2 QA: closer + lower (dy 2.0->1.15) =
   // ~47% hero, horizon raised so the empty cobble slab shrinks; CHAMPS sign whole.
-  { u: 0.210, dx: 2.65, dy: 1.15, dz: 4.05, lx: -0.2, ly: 0.82, lz: -0.5, fov: 41, roll: 0.03 }, // LOW ORBIT medium ~47%: river + sculpted stones behind full-body Cheval
-  { u: 0.250, dx: -2.7, dy: 0.95, dz: 4.1, lx: 0.25, ly: 0.88, lz: -0.3, fov: 39, roll: -0.04 },  // LOW DOLLY ~48%: LA RIVIERE sign WHOLE right of him (x 0.50-0.94), fg rocks at edges
+  { u: 0.210, dx: 0.9, dy: 2.60, dz: 5.4, lx: -0.7, ly: 1.15, lz: -0.8, fov: 44, roll: 0.03 }, // R3 HIGH ORBIT: dy1.15 grazing -> 2.6 so river surface reads (strip y0.49-0.60 left), CHAMPS x0.13-0.67 whole, clear of head
+  { u: 0.250, dx: -3.0, dy: 1.90, dz: 5.5, lx: 0.6, ly: 1.0, lz: -0.4, fov: 41, roll: -0.04 },  // R3 DOLLY: dy raised for river surface (strip y0.51-0.61), LA RIVIERE x0.57-0.86 y0.25-0.34 whole, clear of head
   // --- masonry / first wall (0.29) ---
   { u: 0.290, dx: -2.8, dy: 1.35, dz: 4.2, lx: 0.6, ly: 0.95, lz: -0.8, fov: 39, roll: 0.02 }, // PUSH-IN medium on first wall, Cheval + wall both large
   { u: 0.325, dx: 1.6, dy: 1.15, dz: 3.0, lx: 0.2, ly: 1.05, lz: 0, fov: 34, roll: -0.03 },   // side ECU insert: trowel, wet cement, stone pressed home, face still in frame top
@@ -182,6 +184,86 @@ export const camAt = (u: number) => {
     fov: lerp(a.fov, b.fov, k), roll: lerp(a.roll, b.roll, k),
   };
 };
+
+/**
+ * ROUND-3 framing gate (was missing: assertSignsReadable/checkShot were never
+ * called, so every sign fix was eyeballed). Runs at module load — scene.tsx
+ * imports this file, so no scene.tsx edit is needed and a bad key throws
+ * before any render. For every CAMS stop u<=0.25 (first/mid/last of each
+ * early beat = the key itself) it builds the real camera (9:16, camAt pose,
+ * chevalX position) and asserts with framing.ts:
+ *  - hero proxy (1.68 body, characters.ts) must-fit safe area 6/8/15%,
+ *    head proxy (0.48) <=30% and never cut, face clear of caption band;
+ *  - the sign that beat is composed around must be READABLE whole
+ *    (checkReadable via assertScene read:), coords copied from
+ *    environment.ts sign() calls — if agent 1 moves a sign, update here;
+ *  - pocket insert (u=0.14): pocket proxy readable, head whole (feet may
+ *    exit bottom by insert design, so no hero must-fit on that stop);
+ *  - ghost palace (u=0.07): towering box (scene.tsx ghost at px+7.6, z=-12.2,
+ *    ~7.8 tall) must-fit a relaxed safe area (spire in frame, hall edge may
+ *    in frame) — hero >=25% is covered by hero must-fit + key numbers.
+ * Stops after u=0.25 are not gated here yet (other beats' owners extend
+ * STOP_READS); extending is one entry per stop.
+ */
+const proxy = (x: number, y: number, z: number, w: number, h: number, d = 0.1) => {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d));
+  m.position.set(x, y, z);
+  return m;
+};
+// sign boards: [cx, cy, cz, w, h] from environment.ts (fitText boards)
+const SIGN_BOX = {
+  BOULANGERIE: [-47, 3.95, -6.58, 3.4, 0.92],
+  KM32: [-45.0, 2.62, -3.4, 1.5, 0.95],
+  CHAMPS: [-13.2, 3.0, -4.4, 2.0, 1.05],
+  RIVIERE: [-3.6, 2.15, -5.14, 1.65, 0.8],
+} as const;
+const STOP_READS: Record<number, { name: string; box: readonly number[]; minHeight?: number }[]> = {
+  0.07: [{ name: "BOULANGERIE sign", box: SIGN_BOX.BOULANGERIE }],
+  0.105: [{ name: "BOULANGERIE sign", box: SIGN_BOX.BOULANGERIE }],
+  0.175: [{ name: "32 KM sign", box: SIGN_BOX.KM32 }],
+  0.21: [{ name: "CHAMPS DE LAVANDE sign", box: SIGN_BOX.CHAMPS }],
+  0.25: [{ name: "LA RIVIERE sign", box: SIGN_BOX.RIVIERE, minHeight: 0.08 }],
+};
+export const assertCameraStops = () => {
+  for (const key of CAMS.filter((c) => c.u <= 0.25)) {
+    const px = chevalX(key.u);
+    const cam = new THREE.PerspectiveCamera(key.fov, 9 / 16, 0.1, 200);
+    cam.position.set(px + key.dx, key.dy, key.dz);
+    cam.lookAt(px + key.lx, key.ly, key.lz);
+    cam.rotation.z += key.roll;
+    cam.updateMatrixWorld(true);
+    const hero = proxy(px, 0.84, 0, 0.5, 1.68, 0.3);
+    const head = proxy(px, 1.44, 0, 0.46, 0.48, 0.3);
+    const insert = key.u === 0.14;
+    assertScene(`cheval u=${key.u}`, {
+      camera: cam,
+      items: [
+        ...(insert ? [] : [{ name: "hero", obj: hero, role: "must-fit" as const }]),
+        { name: "heroHead", obj: head, role: "head" as const },
+      ],
+      read: [
+        ...(STOP_READS[key.u] ?? []).map((r) => ({
+          name: r.name,
+          obj: proxy(r.box[0], r.box[1], r.box[2], r.box[3], r.box[4]),
+          minHeight: r.minHeight,
+        })),
+        ...(insert
+          ? [{ name: "pocket+stone", obj: proxy(px + 0.13, 0.85, 0.55, 0.55, 0.47, 0.15), minHeight: 0.12 }]
+          : []),
+      ],
+    });
+    const caption = checkCaptionClear(cam, [{ name: "heroFace", obj: head }]);
+    if (caption.length) throw new Error(`Shot cheval u=${key.u} fails the stage check:\n  - ${caption.join("\n  - ")}`);
+    if (key.u === 0.07) {
+      assertScene("cheval u=0.07 ghost palace", {
+        camera: cam,
+        items: [{ name: "ghostPalace", obj: proxy(px + 7.6, 3.9, -12.2, 7.6, 7.8, 2.2), role: "must-fit" }],
+        safe: { left: 0.0, right: 0.0, top: -0.03, bottom: 0.3 }, // agent2 ghost at px+7.6 z=-12.2 skyline: whole width in frame, spire tip may touch top
+      });
+    }
+  }
+};
+assertCameraStops();
 
 /**
  * Sky / mood by fraction: 1879 dawn -> dream violet -> morning -> riverbank teal-day

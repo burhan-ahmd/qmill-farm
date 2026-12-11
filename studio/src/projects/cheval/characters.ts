@@ -751,21 +751,22 @@ function overlay(p: Pen, e: CastEntry, s: CharSpec, L: LM, phase = 0) {
     p.dot(px0 + pw / 2, py0 + 5 * u, 4.2 * u, "#e8c45a"); // brass flap button
     const mouth: P2 = [px0 + pw / 2, py0 + 2 * u];
     if (k >= 0.85) { // stone deposited: swirl top peeking out of the pocket
-      blob(p, mouth[0], mouth[1] - 4 * u, 13 * u, 9 * u, "#a89a86", 4.5 * u);
-      p.arc(mouth[0] - 2 * u, mouth[1] - 6 * u, 7 * u, 4.5 * u, 180, 330, 2.6 * u, "#7a6e5a");
+      blob(p, mouth[0], mouth[1] - 5 * u, 16 * u, 11 * u, "#cfe3d2", 5 * u);
+      p.arc(mouth[0] - 2 * u, mouth[1] - 7 * u, 9 * u, 5.5 * u, 180, 330, 3 * u, "#5f8a70");
     }
     if (k > 0.03) {
       const sm = k * k * (3 - 2 * k);
       const hand: P2 = [handR[0] + (mouth[0] - handR[0]) * sm, handR[1] + (mouth[1] - 6 * u - handR[1]) * sm];
       const sh: P2 = side ? [300 + 6 * u, chin + 0.14 * HH] : [300 + 40 * u, chin + 0.2 * HH];
       const el: P2 = [(sh[0] + hand[0]) / 2 + (side ? 16 : 22) * u, (sh[1] + hand[1]) / 2 + 10 * u];
-      p.stroke([sh, el, hand], 13 * u); // plum ink sleeve outline (Pen default ink)
-      p.stroke([sh, el, hand], 8 * u, shade(coat, 0.72));
-      if (k < 0.85) { // the strange stone, big in the hand on its way in
-        blob(p, hand[0] + 8 * u, hand[1] - 8 * u, 15 * u, 11.5 * u, "#a89a86", 4.5 * u);
-        p.arc(hand[0] + 6 * u, hand[1] - 10 * u, 8 * u, 5.5 * u, 180, 330, 2.6 * u, "#7a6e5a");
+      p.stroke([sh, el, hand], 15 * u); // plum ink sleeve outline (Pen default ink)
+      p.stroke([sh, el, hand], 9.5 * u, shade(coat, 0.72));
+      if (k < 0.85) { // the strange stone, big + pale-green in the hand on its way in
+        p.g.save(); p.g.globalAlpha = 0.35; p.dot(hand[0] + 9 * u, hand[1] - 9 * u, 24 * u, "#ffd98a"); p.g.restore();
+        blob(p, hand[0] + 9 * u, hand[1] - 9 * u, 18 * u, 14 * u, "#cfe3d2", 5 * u);
+        p.arc(hand[0] + 7 * u, hand[1] - 11 * u, 10 * u, 6.5 * u, 180, 330, 3 * u, "#5f8a70");
       }
-      p.dot(hand[0], hand[1], 6 * u); // ink-dot hand on the stone / pocket mouth
+      p.dot(hand[0], hand[1], 7.5 * u); // ink-dot hand on the stone / pocket mouth
     }
   }
 

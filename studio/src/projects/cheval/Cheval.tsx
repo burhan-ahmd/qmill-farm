@@ -72,44 +72,54 @@ const protectCards = (scene: THREE.Scene) => {
 };
 
 /** DOF strength (CoC radius px at 1080x1920 for infinity) by film fraction,
- *  repo bands (bridge/story.ts DOF): hook/CU 15-16, close-ups 12-14, MS 10-12,
- *  wides/aerials 0. ROUND-2 fix: the old 5-12 table was the bug — village
- *  fronts sit only ~2x the focus distance away, so CoC = cInf*(1-focus/depth)
- *  came out ~5 px and the background read deep-focus sharp on the test sheet.
- *  Keys sit on the story.ts CAMS beats (shot size per key); track()
- *  smoothersteps between them, so blur ramps with the camera glide and the
- *  two true wides hold a sharp plateau. Lensblur scales px by height/1920. */
+ *  repo bands (QA.md / bridge/story.ts DOF): hook/insert CU 15-16, CU 12-14,
+ *  MS 10-12, true wides 0. ROUND-3 fix (test15 sheet, DOF 5/10): wiring was
+ *  alive (fg rocks + f335 bg blur) but weak for THIS set — the readable bg
+ *  layer (signs z-3.4..-6.6, stalls, fronts) sits only ~1.7-2.2x the focus
+ *  distance, so CoC = cInf*(1-focus/depth) lands at 0.35-0.55 x cInf, and
+ *  the old table sat mid-band (CU 13, MS/med-wide 10-11) with smootherstep
+ *  ramps that ate ~125 frames around the dream wide (cInf <6 from u0.05 to
+ *  u0.12: f90/f150 read fully sharp). Now: band tops everywhere (insert 16,
+ *  CU 14, MS and med-wide 12 — med-wide is not a true wide), and the two
+ *  sharp plateaus are tight (dream u0.064-0.076, finale u0.990-1.000) with
+ *  the blur back at full strength within ~0.015u (~27 f) of each wide.
+ *  Predicted bg CoC radius @1920: MS signs/fronts 5.5-7 px, CU 7-9 px,
+ *  med-wide fronts ~6.5 px, fg (z+2, nearScale 1.2) 7-15 px. Lensblur
+ *  scales px by height/1920, so this holds at any output scale. */
 const cInfAt = (u: number) => track([
   [0.000, 16], // hook ECU: stone/boot, lane + fronts fall off hard
   [0.035, 15], // hook close face
-  [0.062, 0],  // crane-up into the dream reveal: sharp plateau...
-  [0.078, 0],  // ...TRUE WIDE u0.070 all sharp (ghost palace readable)
-  [0.105, 13], // over-shoulder close: spires soft behind him
-  [0.140, 14], // pocket insert CU
+  [0.050, 15], // hold through the crane-up start...
+  [0.064, 0],  // ...sharp plateau into the dream reveal...
+  [0.076, 0],  // ...TRUE WIDE u0.070 all sharp (ghost palace readable)
+  [0.090, 14], // blur back as the camera pushes in
+  [0.105, 14], // over-shoulder close: spires soft behind him
+  [0.140, 16], // pocket insert CU (insert band top)
   [0.175, 14], // wonder-face close
-  [0.210, 11], // riverbank orbit MS
+  [0.210, 12], // riverbank orbit MS
   [0.250, 12], // low dolly MS-close, fg rocks defocus
-  [0.290, 11], // first-wall push-in MS
-  [0.325, 14], // trowel ECU insert
-  [0.370, 11], // mail-route low tracking MS
-  [0.405, 10], // seasons crane med-wide
-  [0.435, 10], // time-lapse orbit med-wide
-  [0.460, 10], // neighbours MS (faces behind stay readable-soft)
-  [0.500, 11], // lateral track MS
+  [0.290, 12], // first-wall push-in MS
+  [0.325, 16], // trowel ECU insert
+  [0.370, 12], // mail-route low tracking MS
+  [0.405, 12], // seasons crane med-wide (not a true wide: MS band top)
+  [0.435, 12], // time-lapse orbit med-wide
+  [0.460, 12], // neighbours MS (faces z-2.5: CoC ~3.7 px, readable-soft)
+  [0.500, 12], // lateral track MS
   [0.540, 14], // lantern-night close: lantern bokeh
-  [0.575, 11], // night orbit MS
-  [0.605, 14], // magazine top-down insert CU
-  [0.630, 13], // Alice dawn close dolly
-  [0.670, 10], // crane med-wide
-  [0.710, 12], // inscription ECU
-  [0.745, 10], // pull-back med-wide
-  [0.790, 10], // mayor two-shot MS
+  [0.575, 12], // night orbit MS
+  [0.605, 16], // magazine top-down insert CU
+  [0.630, 14], // Alice dawn close dolly
+  [0.670, 12], // crane med-wide
+  [0.710, 15], // inscription ECU insert (numbers stay large/readable-soft)
+  [0.745, 12], // pull-back med-wide
+  [0.790, 12], // mayor two-shot MS
   [0.825, 14], // refusal reaction close
-  [0.860, 10], // tomb crane med-wide
-  [0.895, 11], // tomb low orbit MS
-  [0.920, 10], // monument med-wide
-  [0.955, 11], // over-shoulder MS
-  [0.985, 0],  // final sunset crane: sharp plateau...
+  [0.860, 12], // tomb crane med-wide
+  [0.895, 12], // tomb low orbit MS
+  [0.920, 12], // monument med-wide
+  [0.955, 12], // over-shoulder MS
+  [0.972, 12], // hold through the sunset crane start...
+  [0.990, 0],  // ...sharp plateau...
   [1.000, 0],  // ...TRUE WIDE finale all sharp
 ], u);
 
@@ -170,16 +180,26 @@ const Inner: React.FC = () => {
   useFrame(() => {
     const u = clamp01(f / TOTAL);
     protectCards(scene);
-    // thin-lens focus: distance along the view axis to Cheval's own plane
-    // (x from story, z=0 lane), at eye height on face beats and at the
-    // hands/prop height on inserts (camAt ly + 0.35, clamped to the eyes).
-    // NOT the look target: lz<0 beats aim past him at the palace, which put
-    // the focus plane behind him and halved the background CoC. He stays
-    // sharp; fronts/palace/neighbours sit off his plane and take the blur.
+    // thin-lens focus: distance along the view axis to Cheval's FRONT
+    // surface (x from story, z=+0.30: eyes/chest front, mailbag, pocket and
+    // trowel props all sit z+0.3..+0.45; the card plane itself is z=0), at
+    // eye height on face beats and at the hands/prop height on inserts
+    // (camAt ly + 0.35, clamped to the eyes). Repo rule: focus on the eyes
+    // of the front subject. NOT the look target: lz<0 beats aim past him at
+    // the palace, which put the focus plane behind him and halved the
+    // background CoC. His card takes CoC ~1 px (invisible), fronts/palace/
+    // neighbours sit off his plane and take the full blur.
     // If scene.tsx moves Cheval off z=0, update hero.z here (INTEGRATION.md).
     const cam = camera as THREE.PerspectiveCamera;
+    // ROUND-3 bug: scene.tsx poses the camera (position/lookAt) in its
+    // render body but never updates matrixWorld, and getWorldDirection
+    // reads matrixWorld — so focus used last frame's view axis, and on a
+    // chunk's first frame the identity matrix (focus = dz only, ~15-20%
+    // short). Bridge world.ts calls cam.updateMatrixWorld() after posing;
+    // do the same here so focus is exact for this frame.
+    cam.updateMatrixWorld();
     cam.getWorldDirection(fwd);
-    hero.set(chevalX(u), Math.min(1.65, Math.max(0.35, camAt(u).ly + 0.35)), 0);
+    hero.set(chevalX(u), Math.min(1.65, Math.max(0.35, camAt(u).ly + 0.35)), 0.3);
     fx.lens.focus = Math.max(0.3, hero.sub(cam.position).dot(fwd));
     fx.lens.cInf = cInfAt(u);
     gradeAt(fx.grade, u);

@@ -209,10 +209,10 @@ const puddle = () => {
   for (let i = 0; i < 9; i++) { const a = (i / 9) * 6.28; g.add(ball(0.09 + (i % 3) * 0.025, i % 2 ? STONE : "#a8a49c", Math.cos(a) * 0.68, 0.05, Math.sin(a) * 0.68, 0.55)); }
   return g;
 };
-const leafPile = () => {
+const leafPile = () => { // ROUND3: flattened/shrunk — wide tan leaf blobs read as fg blob near lens
   const g = new THREE.Group(), cols = ["#d9762e", "#e8a33a", "#b8553a", "#c98a3a"];
-  for (let i = 0; i < 9; i++) { const a = i * 2.4; g.add(ball(0.2 - (i % 3) * 0.04, cols[i % 4], Math.cos(a) * 0.24, 0.07 + (i % 3) * 0.05, Math.sin(a) * 0.24, 0.42)); }
-  g.add(ball(0.24, "#e8873a", 0, 0.16, 0, 0.45));
+  for (let i = 0; i < 9; i++) { const a = i * 2.4; g.add(ball(0.14 - (i % 3) * 0.03, cols[i % 4], Math.cos(a) * 0.17, 0.05 + (i % 3) * 0.035, Math.sin(a) * 0.17, 0.4)); }
+  g.add(ball(0.16, "#e8873a", 0, 0.11, 0, 0.42));
   return g;
 };
 /** low broken fence fragment (foreground-edge dressing, recognisable, <0.6 m) */

@@ -876,18 +876,36 @@ export function buildEnvironment(): { root: THREE.Group; dyn: EnvDyn } {
   const lane = add(root, mesh(new THREE.BoxGeometry(168, 0.09, 4.7),
     texMat("laneCobble", () => rep(cobbleHD(), 42, 1.2)), 0, 0.03, 0));
   lane.castShadow = false;
-  for (const sz of [-1, 1]) { // pale stone kerbs + dirt verge strips
-    box(root, 168, 0.14, 0.34, SC3, 0, 0, sz * 2.52);
-    const verge = box(root, 168, 0.05, 1.1, "#c9b18c", 0, 0, sz * 3.25);
+  // ROUND 3 (agent 1/6) GROUND SLAB: f0 bottom ~25% was the plain #c9b18c verge
+  // strip (168 m untextured box) washed orange by the dawn grade. Kerb + verge +
+  // meadow + forecourt now carry the template HD textures (cobble/grass) so no
+  // blank slab >8% of frame can form at the low travelling lens; transverse sett
+  // bands across the fg verge (below, instanced) break the last long lines.
+  for (const sz of [-1, 1]) { // stone kerbs + cobbled verge strips (textured, not plain)
+    const kerb = add(root, mesh(geo("kerb168", () => new THREE.BoxGeometry(168, 0.14, 0.34)),
+      texMat("kerbStone", () => rep(stoneHD("chevalStone"), 84, 0.2)), 0, 0.07, sz * 2.52));
+    kerb.castShadow = false;
+    const verge = add(root, mesh(geo("verge168", () => new THREE.BoxGeometry(168, 0.05, 1.1)),
+      twoTone(new THREE.MeshLambertMaterial({ // muted tint, not orange slab (agent5 note)
+        map: rep(cobbleHD(), 42, 0.28), color: new THREE.Color("#d9cdb4") })), 0, 0.025, sz * 3.25));
     verge.castShadow = false;
   }
   // worn cart-wheel ruts down the lane
   for (const dz of [-0.85, 0.85]) box(root, 168, 0.02, 0.3, "#a8916e", 0, 0.085, dz).castShadow = false;
   // DEPTH BANDS (fg darker/richer -> bg hazier, so the eye reads z layers, not one lime plane)
-  const fgMeadow = box(root, 172, 0.05, 5.6, "#4e8438", 0, -0.01, 5.9); fgMeadow.castShadow = false; // rich dark fg strip z 3.1..8.7
-  for (let i = 0; i < 21; i++) // mowing stripes running away from camera = ground perspective
-    box(root, 3.9, 0.055, 5.6, i % 2 ? "#578f3e" : "#487c34", -80 + i * 8, -0.008, 5.9).castShadow = false;
-  const forecourt = box(root, 172, 0.04, 3.1, "#c3ab82", 0, -0.01, -6.55); forecourt.castShadow = false; // sandy strip before buildings
+  const fgMeadow = add(root, mesh(geo("meadow172", () => new THREE.BoxGeometry(172, 0.05, 5.6)),
+    texMat("fgMeadowGrass", () => rep(grassHD(), 43, 1.4)), 0, 0.015, 5.9));
+  fgMeadow.castShadow = false; // textured fg strip z 3.1..8.7 (was plain #4e8438 slab)
+  for (let i = 0; i < 21; i++) { // mowing stripes = ground perspective, grass-textured + tinted
+    const stripe = add(root, mesh(geo("mowStripe", () => new THREE.BoxGeometry(3.9, 0.055, 5.6)),
+      twoTone(new THREE.MeshLambertMaterial({
+        map: rep(grassHD(), 1, 1.4), color: new THREE.Color(i % 2 ? "#b9d69a" : "#8fb873") })),
+      -80 + i * 8, 0.02, 5.9));
+    stripe.castShadow = false;
+  }
+  const forecourt = add(root, mesh(geo("forecourt172", () => new THREE.BoxGeometry(172, 0.04, 3.1)),
+    texMat("forecourtCobble", () => rep(cobbleHD(), 43, 0.8)), 0, 0.01, -6.55));
+  forecourt.castShadow = false; // cobbled strip before buildings (was plain #c3ab82)
   box(root, 172, 0.035, 0.32, "#8a7350", 0, -0.005, -5.05).castShadow = false; // ink-dark edge of forecourt
   const farBand = box(root, 182, 0.04, 9, "#8fae76", 0, -0.012, -17.5); farBand.castShadow = false; // hazy far field
   box(root, 182, 0.035, 10, "#a4ba8c", 0, -0.014, -26).castShadow = false;
@@ -945,7 +963,8 @@ export function buildEnvironment(): { root: THREE.Group; dyn: EnvDyn } {
     const bb = new Batch();
     backRow.forEach(([hx, hw, hh], i) =>
       buildHouse(bb, hx, -20.5 - (i % 3) * 1.6, 0, hw, 5, hh, i, 0));
-    bb.build(root, false);
+    bb.build(root, false); // also attaches build.ts ground dressing (ROUND3: its fg
+    // props + pigeons were moved lane-side z<0 in build.ts, out of the lens lane)
   }
   const patchCols = ["#e8c96a", "#9a7fc4", "#8fbf6a", "#d9a84a", "#7fb856", "#c9d97a"];
   for (let i = 0; i < 14; i++) { // cultivated patchwork fields on the far slope
@@ -1000,7 +1019,7 @@ export function buildEnvironment(): { root: THREE.Group; dyn: EnvDyn } {
   signPost(root, ["1879"], 1.7, 0.85, -59.6, -3.4, "#f4e8c8", "#7a3b2e");
   // CAFÉ DE LA PLACE
   frenchHouse(root, { x: -55, z: -9.5, w: 8, h: 5.6, d: 5.4, wall: "#f0dcae", roofC: "#a8503c", shutter: "#7a3b2e", dormers: 3, vineSeed: 21 });
-  sign(root, ["CAFÉ", "DE LA PLACE"], 4.9, 1.65, -55, 4.55, -6.68, "#7a3b2e", "#f7e8c8");
+  sign(root, ["CAFÉ", "DE LA PLACE"], 3.6, 1.3, -55, 4.15, -6.68, "#7a3b2e", "#f7e8c8"); // ROUND3: was w4.9 y4.55, wider than frame at that depth
   awning(root, -55, 3.15, -6.15, 6.6, "#a8433a");
   shopWindow(root, -57.1, -6.72, 2.7, "#5d3a24"); shopWindow(root, -52.9, -6.72, 2.7, "#5d3a24");
   for (const [tx, tz] of [[-57.6, -4.6], [-54.6, -4.35], [-51.8, -4.65]] as const) { // café tables + chairs + cups
@@ -1022,7 +1041,7 @@ export function buildEnvironment(): { root: THREE.Group; dyn: EnvDyn } {
   barrel(root, -59.3, -6.1); barrel(root, -59.3, -5.2, "#7a4f33", 0.85); crate(root, -50.6, 0, -6.2, 0.3, "#7fb856");
   // BOULANGERIE
   frenchHouse(root, { x: -47, z: -9.3, w: 7.2, h: 5.1, d: 5.2, wall: "#f2c9a8", roofC: "#8c4a3a", shutter: "#3f6d5a", dormers: 2, vineSeed: 22 });
-  sign(root, ["BOULANGERIE"], 5.2, 1.25, -47, 4.25, -6.58, "#3f5a3a", "#f7e8c8");
+  sign(root, ["BOULANGERIE"], 3.4, 0.92, -47, 3.95, -6.58, "#3f5a3a", "#f7e8c8"); // ROUND3: was w5.2 y4.25 (frameW~4.3m at depth, cropped); now whole in f90-f187
   awning(root, -47, 3.0, -6.05, 5.8, "#3f7a52");
   shopWindow(root, -47, -6.62, 4.6, "#3f5a3a");
   for (let i = 0; i < 6; i++) { // bread loaves + croissants in the window
@@ -1112,9 +1131,10 @@ export function buildEnvironment(): { root: THREE.Group; dyn: EnvDyn } {
   crate(root, -42.2, 0, -6.3, -0.2, "#f2e3c8"); crate(root, -42.2, 0.48, -6.3, 0.15);
   // QA f312: was x-43.6 cropped "32/E TO" at pocket-pause (hero -47.3, cam dx-1.8 dz3.2).
   // Tall post, board y3.0 x-45.0 w1.8 z-3.4: fully inside that frame, text above hero head.
-  cyl(root, 0.07, 0.09, 3.0, "#5d4028", -45.0, 0, -3.46, 8);
-  ball(root, 0.1, "#c8a13a", -45.0, 3.68, -3.46);
-  sign(root, ["32 KM", "DE TOURNÉE"], 1.8, 1.1, -45.0, 3.0, -3.4, "#f4e8c8", "#2e4a8a");
+  cyl(root, 0.07, 0.09, 3.2, "#5d4028", -45.0, 0, -3.46, 8);
+  ball(root, 0.1, "#c8a13a", -45.0, 3.3, -3.46);
+  // ROUND3: was w1.8 y3.0, top cropped at f312 (centre y~0.03 of frame)
+  sign(root, ["32 KM", "DE TOURNÉE"], 1.5, 0.95, -45.0, 2.62, -3.4, "#f4e8c8", "#2e4a8a");
 
   // ===== CHURCH (x -30.5): spire, clock, rose window, buttresses =====
   const church = grp(root, -30.5, 0, -11.5);
@@ -1233,7 +1253,10 @@ export function buildEnvironment(): { root: THREE.Group; dyn: EnvDyn } {
   ball(scarecrow, 0.14, "#3a3f52", 0.72, 2.28, 0.1, 0.9, 1.4, 0.9); // crow on his arm, unimpressed
   cone(scarecrow, 0.05, 0.18, "#e8a33a", 0.94, 2.24, 0.1, 7).rotation.z = -1.4;
   railFence(root, -26, -13.4, -5.6);
-  signPost(root, ["CHAMPS", "DE LAVANDE"], 2.5, 1.3, -13.2, -4.4, "#4a3a6a", "#e8dcf7");
+  cyl(root, 0.07, 0.09, 3.5, "#5d4028", -13.2, 0, -4.46, 8);
+  ball(root, 0.1, "#c8a13a", -13.2, 3.6, -4.46);
+  // ROUND3: was signPost w2.5 y2.15, board behind hero's head at f374; now w2.0 y3.0, whole + above head
+  sign(root, ["CHAMPS", "DE LAVANDE"], 2.0, 1.05, -13.2, 3.0, -4.4, "#4a3a6a", "#e8dcf7");
 
   // ===== RIVERBANK (x -13..1): river, arched bridge, strange sculpted stones =====
   const riverTex = rep(waterNear(), 5, 2.2); // HD water marks (paint.ts), scrolled by scene
@@ -1288,7 +1311,7 @@ export function buildEnvironment(): { root: THREE.Group; dyn: EnvDyn } {
   handLantern(root, -7.9, 2.6, -6.6); handLantern(root, -4.1, 2.6, -6.6);
   // QA f449: was x-3.4 w2.5 z-4.7, cropped + hero-occluded at low-dolly (hero ~-8.3,
   // cam dx-2.6 dz3.8). Now x-2.8 w1.9 z-5.2: fully in frame, clear of hero projection.
-  signPost(root, ["LA RIVIÈRE"], 1.9, 0.85, -2.8, -5.2, "#1f4a5e", "#d8f2f7");
+  signPost(root, ["LA RIVIÈRE"], 1.65, 0.8, -3.6, -5.2, "#1f4a5e", "#d8f2f7"); // ROUND3: was w1.9 x-2.8, half-hidden at f449
   // stepping stones + duck family
   for (let i = 0; i < 6; i++) ball(root, 0.55 - i * 0.03, [SC, SC2, SC3][i % 3], -11.5 + i * 0.4, 0.12, -7.4 - i * 1.35, 0.42, 1.2, 1);
   const duck = (x: number, z: number, s: number, c: string) => {
@@ -1332,14 +1355,21 @@ export function buildEnvironment(): { root: THREE.Group; dyn: EnvDyn } {
     strange[i % strange.length](g);
     ball(root, 0.5 * ss, "#a8916e", sx, 0.04, sz, 0.22, 1.5, 1.2).castShadow = false; // sandy bed
   });
-  // THE hero stone on the lane (hook beat) + highlight ring for coordinator
-  const heroStone = grp(root, -52, 0.06, 0.9, 0.5);
-  ball(heroStone, 0.34, SC3, 0, 0.26, 0, 0.92, 1.15, 0.9);
-  torus(heroStone, 0.2, 0.085, SC2, 0.05, 0.3, 0.27);
-  torus(heroStone, 0.11, 0.06, "#9db3a8", 0.05, 0.3, 0.33);
-  ball(heroStone, 0.07, SC_D, 0.05, 0.3, 0.37);
-  ball(heroStone, 0.09, "#c4a189", -0.26, 0.42, 0.18); ball(heroStone, 0.07, "#f2e3c8", 0.3, 0.16, 0.22);
-  const heroStoneRing = torus(root, 0.62, 0.045, "#ffd98a", -52, 0.14, 0.9, Math.PI / 2);
+  // THE hero stone on the lane (hook beat) + highlight ring for coordinator.
+  // ROUND 3 (agent 1/6) THE TAN BLOB: this stone WAS the f62/f90/f150/f187 fg
+  // blob — r0.34 (0.78 m wide) at z+0.9, i.e. 3.5 m from the low lens where the
+  // 9:16 frame is only ~1.3 m wide, so it filled ~45% of frame width as a
+  // cropped tan ball + peach satellite. Now a recognisable trip stone at his
+  // feet: r0.17 (0.37 m wide, ~22% of frame at f62), z+0.35 on the walking
+  // line, spiral ammonite face toward camera, pebble satellites kept small.
+  const heroStone = grp(root, -52, 0.06, 0.35, 0.5);
+  ball(heroStone, 0.17, SC3, 0, 0.14, 0, 0.92, 1.15, 0.9);
+  torus(heroStone, 0.1, 0.045, SC2, 0.03, 0.16, 0.14);
+  torus(heroStone, 0.055, 0.032, "#9db3a8", 0.03, 0.16, 0.17);
+  ball(heroStone, 0.035, SC_D, 0.03, 0.16, 0.19);
+  ball(heroStone, 0.045, "#c4a189", -0.14, 0.22, 0.09); ball(heroStone, 0.035, "#f2e3c8", 0.16, 0.08, 0.11);
+  ball(root, 0.09, SC2, -52.32, 0.1, 0.55, 0.7); ball(root, 0.07, "#9db3a8", -51.7, 0.09, 0.18, 0.7);
+  const heroStoneRing = torus(root, 0.34, 0.03, "#ffd98a", -52, 0.12, 0.35, Math.PI / 2);
   (heroStoneRing as THREE.Mesh).material = new THREE.MeshBasicMaterial({
     color: new THREE.Color("#ffd98a"), transparent: true, opacity: 0.0, depthWrite: false });
   heroStoneRing.castShadow = false;
@@ -1357,12 +1387,12 @@ export function buildEnvironment(): { root: THREE.Group; dyn: EnvDyn } {
     arms.forEach(([label, dir], i) => {
       // QA f312 blank brown slab: dir<0 arms were ry=PI, showing the unpainted board back
       // to camera. All arms now face +z (readable, fitText); the cone tip shows direction.
-      sign(g, [label], 1.85, 0.42, dir * 0.95, 2.68 - i * 0.52, 0.05, "#f4e8c8", INK, 0);
-      cone(g, 0.16, 0.42, WOOD_D, dir * 2.05, 2.48 - i * 0.52, 0.05, 4).rotation.z = dir * -Math.PI / 2;
+      sign(g, [label], 1.55, 0.42, dir * 0.82, 2.68 - i * 0.52, 0.05, "#f4e8c8", INK, 0); // ROUND3: arm w1.85->1.55, spread 4.4->3.6m
+      cone(g, 0.16, 0.42, WOOD_D, dir * 1.78, 2.48 - i * 0.52, 0.05, 4).rotation.z = dir * -Math.PI / 2;
     });
     return g;
   };
-  fingerPost(-41.5, -3.6, [["POSTE", -1], ["RIVIÈRE", 1], ["ÉGLISE", -1]]); // QA f312: was -44.2, arms cropped/blank in pocket frame; now fully out of it
+  fingerPost(-38.2, -3.6, [["POSTE", -1], ["RIVIÈRE", 1], ["ÉGLISE", -1]]); // ROUND3: was -41.5, arms cropped right at f312; now whole-out of pocket frame, by the post office
   fingerPost(2.2, -3.6, [["RIVIÈRE", -1], ["JARDIN", 1], ["PALAIS", 1]]);
   fingerPost(38.6, -3.6, [["PALAIS", -1], ["MAIRIE", 1], ["CIMETIÈRE", 1]]);
   // cottage gardens in front of village houses: hedges, roses, fences, birdbath
@@ -1391,20 +1421,26 @@ export function buildEnvironment(): { root: THREE.Group; dyn: EnvDyn } {
   ball(birdbath, 0.13, "#7a9ab8", 0.42, 1.18, 0.1, 0.9, 1.3, 0.9);
   cone(birdbath, 0.045, 0.16, "#e8a33a", 0.62, 1.12, 0.1, 7).rotation.z = -1.4;
 
-  // ===== FOREGROUND (z +3.5, LOW only): broken half-height fences with 4-unit sightline
-  // gaps, muted colours (bright white pickets at lens distance blew out the frame) =====
-  for (const [a, b] of [[-66, -58], [-54, -46], [-42, -34], [-8, 0], [4, 12], [40, 48], [52, 60]] as const)
-    picketFence(root, a, b, 3.55, "#cdbb98", 0.52);
-  for (const [a, b] of [[-30, -23], [-19, -12], [16, 24], [28, 36]] as const)
-    railFence(root, a, b, 3.65, 0.55);
+  // ===== FOREGROUND (ROUND 3, agent 1/6): NO fence lines in the lens lane.
+  // Audited vs story.ts CAMS u0-0.25: picket/rail fences at z3.55/3.65 sat
+  // 1.0-1.4 m from the travelling lens (dz 3.6-4.1 in the hero beats) and
+  // BEHIND it in the pocket macro (dz1.65) — cropped picket tops, never a
+  // recognisable fence. Fg depth now = textured kerb/verge/meadow bands +
+  // transverse sett bands + tiny flower/grass dots on the verge edge
+  // (z2.6-3.0, h<=0.28, always in front of the lens, recognisable as ground
+  // dressing, no prop >0.3 m tall within 2 m of the lens path). =====
+  const settBands: Inst[] = [];
+  for (let x = -66; x <= 66; x += 2.2) // transverse bands break the verge slab (f0)
+    settBands.push({ x, y: 0.055, z: 3.25, s: 1, sy: 1, c: Math.floor(x / 2.2) % 2 ? "#a8916e" : "#8a7350" });
+  instanced(root, geo("settBand", () => new THREE.BoxGeometry(0.32, 0.03, 1.14)), "#ffffff", settBands);
   const fgFlowers: Inst[] = [], fgGrass: Inst[] = [], poppies: Inst[] = [];
-  for (let i = 0; i < 340; i++) { // tiny ground-level flower dots (was r0.10-0.18 balls at z up to 6.1 = giant spheres on the lens)
-    const fx = -67 + R() * 134, fz = 3.15 + R() * 1.75;
-    fgFlowers.push({ x: fx, y: 0.1 + R() * 0.09, z: fz, s: 0.04 + R() * 0.035, sy: 0.035 + R() * 0.03, c: ["#e0536a", "#f2cd45", "#ffffff", "#e88bb0", "#9a63c4"][i % 5] });
-    if (i % 3 === 0) poppies.push({ x: fx + 0.4, y: 0.2, z: fz - 0.25, s: 0.065, sy: 0.045, c: "#d93a2e" });
+  for (let i = 0; i < 340; i++) { // tiny ground-level flower dots on the verge edge
+    const fx = -67 + R() * 134, fz = 2.62 + R() * 0.38;
+    fgFlowers.push({ x: fx, y: 0.09 + R() * 0.06, z: fz, s: 0.035 + R() * 0.03, sy: 0.03 + R() * 0.025, c: ["#e0536a", "#f2cd45", "#ffffff", "#e88bb0", "#9a63c4"][i % 5] });
+    if (i % 3 === 0) poppies.push({ x: fx + 0.4, y: 0.15, z: fz - 0.18, s: 0.055, sy: 0.04, c: "#d93a2e" });
   }
   for (let i = 0; i < 300; i++)
-    fgGrass.push({ x: -67 + R() * 134, y: 0.13, z: 3.1 + R() * 2.1, s: 0.07, sy: 0.3 + R() * 0.22, rz: (R() - 0.5) * 0.4, c: ["#3f7a2e", "#4c8a36", "#356b28"][i % 3] });
+    fgGrass.push({ x: -67 + R() * 134, y: 0.1, z: 2.6 + R() * 0.42, s: 0.06, sy: 0.16 + R() * 0.12, rz: (R() - 0.5) * 0.4, c: ["#3f7a2e", "#4c8a36", "#356b28"][i % 3] });
   instanced(root, geo("fgFlower", () => new THREE.SphereGeometry(1, 8, 6)), "#ffffff", fgFlowers);
   instanced(root, geo("poppy", () => new THREE.SphereGeometry(1, 9, 7)), "#ffffff", poppies);
   instanced(root, geo("fgGrass", () => new THREE.ConeGeometry(0.34, 1.0, 6)), "#ffffff", fgGrass);
@@ -1416,11 +1452,9 @@ export function buildEnvironment(): { root: THREE.Group; dyn: EnvDyn } {
   // lens (dz 2.4-5.6) and read as giant green balls. Foreground depth now comes from
   // the low fences, flower drifts, grass tufts and stone piles below — all recognisable,
   // all under 0.55 m, none covering the lane sightline.
-  // QA f62 orange blob = stonePile at (-49.5, z+3.3): lens dz~3.4 rode straight past it,
-  // merged stones filled bottom-right unrecognisable. ALL piles moved lane-side z-3.35
-  // (>=5.7 m from lens at dz>=2.4, recognisable graded stones); fg depth = fences/flowers.
-  // Checked u0-0.26 fg: fences z3.55/3.65 h<=0.52 recognisable pickets/rails, flower/
-  // grass/poppy dots s<=0.075 at ground level — no other blob trap on the camera path.
+  // Stone piles lane-side z-3.35 (>=5.7 m from lens, recognisable graded stones).
+  // ROUND 3 recheck u0-0.25: no env prop >0.3 m tall within 2 m of the lens path;
+  // fg = kerb/verge/meadow texture bands + sett bands + verge-edge dots (above).
   stonePile(root, -52.8, -3.35, 0.52, 401); stonePile(root, 2.9, -3.35, 0.58, 402);
   stonePile(root, 31.5, -3.35, 0.55, 403); stonePile(root, 48.5, -3.35, 0.5, 404);
   basket(root, -20.5, 0, -3.45); basket(root, 17.8, 0, -3.45); sack(root, 44.5, -3.5);
