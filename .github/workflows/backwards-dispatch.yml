@@ -1,0 +1,50 @@
+# One-shot launcher for the "Backwards" film (Plennie Wingo).
+# The soundtrack travels as base64 text (soundtrack.mp3.b64) because the authoring
+# agent's GitHub connector pushes UTF-8 text only. This workflow decodes it to the
+# real MP3 the composition references, commits that MP3, then dispatches the
+# 20-machine coldframe render. Safe to re-run: decode is idempotent and the commit
+# step no-ops when the MP3 is unchanged.
+name: backwards-dispatch
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "studio/public/backwards/soundtrack.mp3.b64"
+      - ".github/workflows/backwards-dispatch.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  prepare-and-dispatch:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Decode soundtrack
+        run: |
+          base64 -d studio/public/backwards/soundtrack.mp3.b64 > studio/public/backwards/soundtrack.mp3
+          ls -lh studio/public/backwards/soundtrack.mp3
+      - name: Commit decoded soundtrack (if changed)
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add studio/public/backwards/soundtrack.mp3
+          if git diff --cached --quiet; then
+            echo "soundtrack.mp3 unchanged"
+          else
+            git commit -m "backwards: decode soundtrack.mp3 for cloud render"
+            git push origin main
+          fi
+      - name: Dispatch 20-machine coldframe render
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh workflow run coldframe.yml --repo "$GITHUB_REPOSITORY" --ref main \
+            -f composition=Backwards -f chunks=20 -f min-frames-per-chunk=20 \
+            -f output-name=backwards.mp4
+          echo "coldframe dispatched: composition=Backwards chunks=20"
