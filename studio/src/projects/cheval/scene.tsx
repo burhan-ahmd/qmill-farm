@@ -11,7 +11,8 @@ import { buildEnvironment, PALACE_REVEAL } from "./environment";
 import { makeChar, poseChar } from "./characters";
 import type { CharId, PropKind } from "./characters";
 import { TOTAL, FPS, clamp01, smooth, lerp, track, chevalX, camAt, SKY } from "./story";
-import type { Expr } from "../../videos/bridge/toon";
+import type { Expr } from "./toon";
+import { presetForU } from "./world";
 
 type Actor = { m: THREE.Mesh; id: CharId; x: number; z: number; y?: number;
   from: number; to: number; expr: Expr; prop?: PropKind; side?: boolean; wave?: boolean; bob?: number };
@@ -182,50 +183,40 @@ export const ChevalWorld: React.FC = () => {
     if (m && m.color) m.color.copy(crownCol);
   });
 
-  // --- sky, fog, sun follow the journey; night drops the light ---
-  const sky = skyAt(u);
-  scene.background = sky;
-  scene.fog = new THREE.Fog(sky, 36, 110);
+  // --- per-place lighting preset (template rig): preset owns sky dome, fog,
+  // two-tone/char uniforms, sun+hemi colour/intensity. Scene only animates
+  // sun position/disc. Grade crossfades in Cheval.tsx around the same beats.
+  scene.fog = d.setLightPreset(presetForU(u));
+  scene.background = null; // sky dome mesh is the background
   const golden = smooth((u - 0.93) / 0.07);
   d.sun.position.set(px + lerp(14, -22, golden), lerp(24, 7, golden), 16);
   d.sun.target.position.set(px, 0, -2);
-  d.sun.color.set("#fff1d8").lerp(new THREE.Color("#ffb070"), golden);
-  d.sun.intensity = lerp(2.6, 2.0, golden) * (1 - night * 0.55);
-  d.hemi.intensity = lerp(0.95, 0.72, golden) * (1 - night * 0.35) + night * 0.25;
   d.sunDisc.position.set(px + lerp(46, 28, golden), lerp(17, 6.5, golden), -58);
 
-  // --- camera: Agent 4's 29-key rhythm (fov/roll) on coordinator anchor path ---
-  // Stills QA showed offset-tracking put the lens inside trees/kiosk/swans, so the
-  // camera now travels a surveyed anchor path (always moving, glide between keys)
-  // that keeps every beat readable: stone, ghost, river, palace growth, night
-  // giants, Alice, inscription, mayor, tomb, monument, final wide.
-  const ANCH: [number, number, number, number, number, number, number][] = [
-    [0.000, -56.5, 0.7, 6.0, -52.0, 0.7, 0.0],
-    [0.035, -57.0, 2.0, 7.5, -52.0, 1.3, 0.0],
-    [0.070, -58.0, 5.2, 11.5, -47.0, 3.2, -4.0],
-    [0.140, -51.0, 3.0, 6.5, -47.5, 1.0, 0.0],
-    [0.210, -17.0, 3.2, 10.5, -8.0, 1.0, -4.0],
-    [0.290, 11.0, 2.8, 10.5, 21.0, 1.8, -5.0],
-    [0.370, -3.0, 1.6, 9.5, 7.0, 1.0, -1.0],
-    [0.460, 9.0, 3.6, 12.5, 22.0, 2.8, -6.0],
-    [0.540, 12.0, 3.0, 10.5, 25.0, 3.6, -7.0],
-    [0.630, 12.5, 2.8, 10.5, 21.0, 2.0, -5.0],
-    [0.710, 15.5, 2.6, 8.5, 23.5, 2.0, -5.5],
-    [0.790, 34.0, 2.8, 9.5, 42.0, 1.8, -4.5],
-    [0.860, 44.0, 5.2, 11.5, 54.0, 1.6, -7.0],
-    [0.920, 13.0, 4.8, 15.5, 26.0, 3.8, -7.0],
-    [1.000, 16.0, 6.8, 19.5, 26.5, 4.2, -7.0],
-  ];
-  let ai = 1;
-  while (ai < ANCH.length - 1 && u > ANCH[ai][0]) ai++;
-  const A = ANCH[ai - 1], B = ANCH[ai];
-  const ak = smooth((u - A[0]) / Math.max(0.0001, B[0] - A[0]));
+  // --- camera: HERO-SIZE offset tracking (fix 2026-12-11) ---
+  // The old surveyed ANCH path sat 6-19 units away looking at scenery, so
+  // Cheval was tiny and foreground blocked the centre. Camera now rides
+  // story.ts CAMS offsets relative to chevalX(u): distance to Cheval is
+  // 3.5-5.8 in close/medium beats (body 45-85% of frame height), 6.1-7.4
+  // in med-wide context beats (~33-43%), and only the dream reveal (0.070)
+  // and final sunset (1.000) open to true wides (~27-30%, still findable).
+  // Lens stays on the open lane (z = dz, 2.4-5.6; wides 7.0/7.5) with a side
+  // dx for 3/4 depth, look target ON Cheval (lz<0 only to include palace /
+  // mayor / inscription behind him), face in the upper ~65% clear of the
+  // caption band. A tiny deterministic drift (pure function of t) keeps the
+  // lens breathing between keys so it never sits still; amplitude 6cm is
+  // far too small to break the hero-size framing. fov/roll used as authored
+  // (no fov floor widening the close shots).
   const cam = camera as THREE.PerspectiveCamera;
   const k = camAt(u);
-  cam.position.set(lerp(A[1], B[1], ak), lerp(A[2], B[2], ak), lerp(A[3], B[3], ak));
-  cam.fov = Math.max(40, k.fov); cam.updateProjectionMatrix();
-  cam.lookAt(lerp(A[4], B[4], ak), lerp(A[5], B[5], ak), lerp(A[6], B[6], ak));
-  cam.rotation.z += k.roll * 0.6;
+  cam.position.set(
+    px + k.dx + Math.sin(t * 0.9) * 0.06,
+    k.dy + Math.sin(t * 1.3 + 1.7) * 0.04,
+    k.dz,
+  );
+  cam.fov = k.fov; cam.updateProjectionMatrix();
+  cam.lookAt(px + k.lx, k.ly, k.lz);
+  cam.rotation.z += k.roll;
 
   return <primitive object={built.root} dispose={null} />;
 };

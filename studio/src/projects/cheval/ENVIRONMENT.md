@@ -5,9 +5,35 @@ plus `SET_X`, `PALACE_REVEAL`, `ENVIRONMENT_INVENTORY`, types `EnvDyn / LanternR
 One continuous storybook set, camera travels **+x** along the cobble lane (**z = 0**,
 buildings z ≈ −9, foreground parallax z ≈ +4…+6.5, hills/clouds z ≈ −27…−58).
 Deterministic (seeded rng only), nothing animates itself — coordinator drives `dyn`.
-Signs use `fitText` from `./framing` (backwards pattern); textures from `bridge/paint.ts`
-(+ custom pebble/shell/fossil palace skin), a few props from `bridge/props.ts` kit.
-Everything else is new code-built geometry. **201 unique named element types**
+Signs use `fitText` from `./framing`; sign faces are unlit (readable at night beats).
+
+## Template look (2026-12-11 redirect — bridge files copied into this folder)
+- `paint.ts` / `lights.ts` / `shade.ts` / `props.ts`: verbatim copies. `build.ts`: verbatim
+  except `D0 = 0` (Cheval ground plane; bridge bank height was 6). `world.ts`: adapted —
+  bridge `world.ts` is bridge-story posing (cast/story/ink) and cannot copy verbatim; the
+  look machinery (5-stop sky shader, `untone`, preset rig, NOINK) is ported 1:1.
+- **Two-tone everywhere**: every world material (env factories, instanced, kit props,
+  clock/rose, river) goes through `shade.twoTone` — warm lit / cool shade from
+  `lights.ts` presets. Only emissive lantern bulbs, sign faces, glow/ghost stay plain.
+- **HD painted textures**: `grassHD/cobbleHD/facadeHD/roofHD/stoneHD/planksHD/waterNear`.
+- **Template builders**: second house row (z≈−20) is `build.house` merged via `Batch`
+  (facadeHD + plinth/cornice/sills/door-hood relief); kit props from `props.ts`.
+- **Sky**: `world.makeSkyDome()` in root (NOINK, renderOrder −1) — scene.background is
+  now behind the dome. **scene.tsx must call `dyn.setLightPreset(presetForU(u))`**
+  (from `./world`) on beat change and assign its returned fog to `scene.fog`, else the
+  sky/shade stay on the default `day` preset through the lamp-night and golden beats.
+  Windows: golden <0.14, day <0.29, golden <0.37, day <0.505, **lamp** <0.62 (lantern
+  night), golden <0.70 (Alice dawn), day <0.826, golden <0.92 (tomb dusk), day <0.965,
+  golden to end. Sun position/intensity animation in scene.tsx is untouched (preset
+  sets colour/shadow bias + two-tone uniforms; scene overwrites intensity per frame —
+  if that fights the preset, drop the intensity line and let the preset own it).
+- **Foreground trap removed**: overhanging fg branches deleted (z+5.4 sat on the lens);
+  fg is low (<0.55 m) broken fences with sightline gaps, flower drifts, grass tufts,
+  stone piles. Trees/lamps all behind the lane (z<0).
+- **Physical truth**: `dyn.signs[]` collects every sign board;
+  `assertSignsReadable(shot, camera, dyn.signs)` (environment.ts) runs
+  `checkReadable`/`assertScene` from framing.ts. Fix geometry, never shrink text.
+- Clouds/sun disc/halo + contact shadows are on the NOINK layer (3). **201 unique named element types**
 (`ENVIRONMENT_INVENTORY.length`, listed in code), 5,270 meshes of which the repeated
 dressing is instanced (3,257 instances: fences, flowers, grass, lavender, wheat, reeds,
 shell studs, balusters, iron cemetery fence…), ≈1.14M triangles incl. instances,
@@ -34,7 +60,7 @@ Materials + geometries are cached/shared. Build time ≈0.9 s (node stub test).
 
 Whole way: plane trees (pollarded), lamp posts, picket/rail fences, hedges, rose bushes,
 washing lines, finger signposts; foreground fences/flower drifts/poppies/grass tufts/
-overhanging branches/stone piles for parallax; background hills, patchwork fields,
+stone piles for parallax (no fg branches — lens trap, see template notes); background hills, patchwork fields,
 distant hamlet, windmill, clouds, sun disc, birds.
 
 ## Palace growth (`dyn.palaceStages[0..4]`, cumulative, origin at palace ground)

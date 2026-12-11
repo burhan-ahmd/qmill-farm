@@ -97,57 +97,70 @@ export const chevalX = (u: number) => track([
   [1.000, 17.5],   // callback: small figure before the full palace, sunset
 ], u);
 
-export type CamKey = { u: number; dx: number; dy: number; dz: number; lx: number; ly: number; fov: number; roll: number };
-// Camera offset from Cheval (dx, dy, dz; dz toward viewer) + look offset (lx, ly).
-// Interpolated with smootherstep: one continuous travelling move, no cuts.
-// dz >= 3.1 everywhere except inserts, so the head stays <= ~30 % of frame height
-// (framing.ts MAX_HEAD_HEIGHT); close keys use fov 33-38 (long-lens compression,
-// shallow-depth feel), wides fov 43-46. roll is radians, |roll| <= 0.06 (~3.5 deg
-// dutch, inside the skill's 4-5 deg limit), alternating sign so it never reads static.
+export type CamKey = { u: number; dx: number; dy: number; dz: number; lx: number; ly: number; lz: number; fov: number; roll: number };
+// HERO-SIZE CAMERA (fix 2026-12-11, Ustad Ji: characters were tiny / camera far
+// too distant). Camera offset from Cheval (dx, dy, dz; dz toward viewer) + look
+// offset (lx, ly, lz; lz<0 aims past him at palace/mayor/inscription behind).
+// Cheval's card is ~2.0 units tall, head ~0.55. At fov 35-41 the frame height
+// at distance d is ~0.63-0.75*d, so:
+//   close  d 3.5-4.5  -> body 60-85 % of frame height (upper-body, face big)
+//   medium d 4.7-5.8  -> body 45-60 % (full body, face clearly readable)
+//   med-wide d 6.1-7.4 -> body 33-43 % (palace/seasons context, still hero)
+//   TRUE WIDE only twice: dream reveal u=0.070 and final sunset u=1.000
+//   (d ~8.3 / ~9.8, body ~27-30 %, foreground-left and findable, never a dot).
+// Because offsets are relative to chevalX(u), hero size is guaranteed by
+// construction in every beat, including the fast travel runs. dz stays
+// 2.4-5.6 (wides 7.0/7.5) and dx is side-offset for 3/4 views, so the lens
+// rides the open lane (z>0) and foreground passes at the frame edges, never
+// parked in the centre. Look ly 0.85-1.35 keeps the face (y~1.65) in the
+// upper ~65 % of frame, clear of the caption band; only the stone/pocket/
+// trowel/magazine inserts aim at hands/props by design. Interpolated with
+// smootherstep: one continuous travelling move, no cuts, a new named move
+// every key (1.5-2.7 s). roll |.| <= 0.05 rad, alternating sign.
 export const CAMS: CamKey[] = [
   // --- hook: the stone (0.00) ---
-  { u: 0.000, dx: -1.6, dy: 0.32, dz: 3.1, lx: 0.2, ly: 0.18, fov: 36, roll: -0.05 }, // GROUND-LEVEL ECU insert: strange stone huge in fg, boot + mailbag swing in above it; face out of frame on purpose
-  { u: 0.035, dx: -2.8, dy: 1.50, dz: 4.8, lx: 0.0, ly: 1.30, fov: 38, roll: 0.06 },  // whip-orbit UP from the stone to his stumbling face (reaction lands on "tripped")
+  { u: 0.000, dx: -1.3, dy: 0.35, dz: 2.6, lx: 0.3, ly: 0.35, lz: 0, fov: 38, roll: -0.05 }, // GROUND-LEVEL ECU insert: stone huge in fg, boot + mailbag swing in above it
+  { u: 0.035, dx: -2.0, dy: 1.55, dz: 3.4, lx: 0.0, ly: 1.15, lz: 0, fov: 36, roll: 0.05 },  // whip-orbit UP from stone to stumbling face, CLOSE (d~3.9)
   // --- dream palace ghost (0.07) ---
-  { u: 0.070, dx: -6.0, dy: 5.20, dz: 10.5, lx: 3.0, ly: 2.20, fov: 44, roll: 0 },     // CRANE-UP reveal: tiny Cheval, translucent ghost palace towering ahead-right
-  { u: 0.105, dx: -2.2, dy: 1.90, dz: 2.9, lx: 4.0, ly: 1.90, fov: 36, roll: -0.03 },  // OVER-SHOULDER push: his silhouette edge-left, ghost spires fill the frame he is staring at
+  { u: 0.070, dx: -4.0, dy: 3.00, dz: 7.0, lx: 1.5, ly: 1.60, lz: -2.0, fov: 44, roll: 0 },  // CRANE-UP reveal, TRUE WIDE 1/2: Cheval ~30% fg-left, ghost palace towering behind
+  { u: 0.105, dx: -1.9, dy: 1.80, dz: 3.0, lx: 1.2, ly: 1.50, lz: -1.5, fov: 38, roll: -0.03 }, // OVER-SHOULDER push: Cheval big edge-left, ghost spires fill what he stares at
   // --- stone in pocket (0.14) ---
-  { u: 0.140, dx: -1.4, dy: 2.60, dz: 3.0, lx: 0.1, ly: 0.85, fov: 34, roll: 0.04 },   // TOP-DOWN insert: hand sliding the stone into the coat pocket, mailbag letters at frame edge
-  { u: 0.175, dx: -2.4, dy: 1.65, dz: 4.2, lx: 0.0, ly: 1.40, fov: 35, roll: -0.02 },  // rack/push from pocket up to the wonder face, held in upper third
+  { u: 0.140, dx: -1.1, dy: 2.70, dz: 2.4, lx: 0.0, ly: 0.90, lz: 0, fov: 34, roll: 0.04 },  // TOP-DOWN insert: hand + stone into coat pocket, torso fills frame
+  { u: 0.175, dx: -1.8, dy: 1.60, dz: 3.2, lx: 0.0, ly: 1.18, lz: 0, fov: 35, roll: -0.02 }, // push from pocket up to wonder face, CLOSE (d~3.7)
   // --- riverbank stones (0.21) ---
-  { u: 0.210, dx: 5.5, dy: 2.20, dz: 8.5, lx: -0.5, ly: 0.90, fov: 43, roll: 0.03 },    // ORBIT wide: river behind, sculpted stones scattered to the horizon
-  { u: 0.250, dx: -3.2, dy: 0.55, dz: 5.0, lx: 0.8, ly: 0.55, fov: 40, roll: -0.04 },   // LOW DOLLY through the stones: foreground rocks slide past the lens (parallax), Cheval gathering mid-frame
+  { u: 0.210, dx: 3.2, dy: 2.00, dz: 4.6, lx: -0.3, ly: 0.90, lz: -0.5, fov: 42, roll: 0.03 }, // ORBIT medium: river + sculpted stones behind a full-body Cheval
+  { u: 0.250, dx: -2.6, dy: 0.55, dz: 3.8, lx: 0.4, ly: 0.85, lz: 0, fov: 40, roll: -0.04 },  // LOW DOLLY: fg rocks slide past frame edges, Cheval gathering large mid-frame
   // --- masonry / first wall (0.29) ---
-  { u: 0.290, dx: -3.6, dy: 1.40, dz: 6.2, lx: 1.2, ly: 1.00, fov: 39, roll: 0.02 },    // PUSH-IN on the first wall going up in the vegetable garden, cabbages in fg
-  { u: 0.325, dx: 1.8, dy: 1.15, dz: 3.4, lx: 0.4, ly: 0.95, fov: 34, roll: -0.03 },    // side ECU insert: trowel, wet cement, stone pressed home (hands above caption band)
+  { u: 0.290, dx: -2.8, dy: 1.35, dz: 4.2, lx: 0.6, ly: 0.95, lz: -0.8, fov: 39, roll: 0.02 }, // PUSH-IN medium on first wall, Cheval + wall both large
+  { u: 0.325, dx: 1.6, dy: 1.15, dz: 3.0, lx: 0.2, ly: 1.05, lz: 0, fov: 34, roll: -0.03 },   // side ECU insert: trowel, wet cement, stone pressed home, face still in frame top
   // --- mail route, wheelbarrow, seasons (0.37) ---
-  { u: 0.370, dx: -4.8, dy: 0.70, dz: 7.0, lx: 0.5, ly: 0.80, fov: 42, roll: 0.04 },    // LOW TRACKING beside the wheelbarrow, wheel + stones big in fg, road posts whipping past
-  { u: 0.405, dx: 6.5, dy: 4.60, dz: 10.0, lx: 0.0, ly: 1.60, fov: 44, roll: 0 },       // CRANE + orbit start: seasons begin turning around the growing palace
-  { u: 0.435, dx: -7.0, dy: 6.50, dz: 9.0, lx: 0.5, ly: 1.20, fov: 45, roll: -0.02 },   // TIME-LAPSE ORBIT, high three-quarter: palace visibly taller, snow/leaves cycling
+  { u: 0.370, dx: -3.0, dy: 0.75, dz: 4.0, lx: 0.3, ly: 0.90, lz: 0, fov: 41, roll: 0.04 },   // LOW TRACKING beside wheelbarrow, road posts whipping past edges
+  { u: 0.405, dx: 3.2, dy: 2.60, dz: 4.6, lx: 0.0, ly: 1.00, lz: -1.0, fov: 43, roll: 0 },     // CRANE + orbit start, med-wide: seasons turning, palace growing behind him
+  { u: 0.435, dx: -3.8, dy: 3.20, dz: 5.0, lx: 0.3, ly: 1.00, lz: -1.0, fov: 44, roll: -0.02 }, // TIME-LAPSE ORBIT med-wide: palace taller, Cheval still ~36% of frame
   // --- garden walls, neighbours (0.46) ---
-  { u: 0.460, dx: 4.2, dy: 1.60, dz: 6.8, lx: -1.2, ly: 1.35, fov: 38, roll: 0.03 },    // RACK to neighbours over the fence (fg heads soft), Cheval + wall sharp behind
-  { u: 0.500, dx: -5.5, dy: 1.80, dz: 8.8, lx: 1.0, ly: 1.50, fov: 42, roll: -0.03 },   // LATERAL TRACK along the fence: palings parallax past, walls + towers rising behind
+  { u: 0.460, dx: 2.4, dy: 1.60, dz: 4.2, lx: -1.5, ly: 1.10, lz: -2.4, fov: 38, roll: 0.03 }, // Cheval big fg-right, neighbours over the fence behind-left in same shot
+  { u: 0.500, dx: -3.4, dy: 1.70, dz: 4.4, lx: 0.5, ly: 0.95, lz: -0.8, fov: 41, roll: -0.03 }, // LATERAL TRACK medium along fence: palings parallax at edges, towers behind
   // --- lantern giants (0.54) ---
-  { u: 0.540, dx: -3.0, dy: 1.20, dz: 5.4, lx: 1.8, ly: 2.00, fov: 37, roll: 0.02 },    // LOW HERO night: lantern glow fg-left, cement giants tower over tiny Cheval
-  { u: 0.575, dx: 4.6, dy: 2.60, dz: 7.4, lx: -0.8, ly: 1.70, fov: 41, roll: -0.04 },   // night ORBIT past swans + temple fronts, lantern light raking the stonework
-  { u: 0.605, dx: -2.0, dy: 3.00, dz: 4.6, lx: 0.6, ly: 0.90, fov: 36, roll: 0.03 },    // TOP-DOWN insert: delivered magazine page -> the carved animal copied from it
+  { u: 0.540, dx: -2.4, dy: 0.85, dz: 3.6, lx: 0.7, ly: 1.25, lz: -1.2, fov: 38, roll: 0.02 }, // LOW HERO night close: lantern glow fg edge, giants tower behind big Cheval
+  { u: 0.575, dx: 3.0, dy: 2.20, dz: 4.2, lx: -0.4, ly: 1.05, lz: -1.0, fov: 40, roll: -0.04 }, // night ORBIT medium past swans + temple fronts
+  { u: 0.605, dx: -1.5, dy: 2.90, dz: 2.8, lx: 0.3, ly: 0.85, lz: 0, fov: 35, roll: 0.03 },   // TOP-DOWN insert: magazine page -> carved animal, Cheval's torso/hands large
   // --- Alice loss, palace rising (0.63) ---
-  { u: 0.630, dx: -3.4, dy: 1.55, dz: 5.6, lx: 0.9, ly: 1.35, fov: 36, roll: 0 },       // SLOW DOLLY, dawn grief: Cheval composed left, deliberate empty space beside him; roll 0 = stillness
-  { u: 0.670, dx: 5.8, dy: 4.80, dz: 9.5, lx: -0.5, ly: 2.00, fov: 43, roll: -0.02 },   // CRANE UP away from grief: palace still rising, towers against pale dawn
+  { u: 0.630, dx: -2.5, dy: 1.55, dz: 3.7, lx: 0.5, ly: 1.10, lz: 0, fov: 36, roll: 0 },       // SLOW DOLLY close, dawn grief: face large, empty space beside him; roll 0 = stillness
+  { u: 0.670, dx: 3.6, dy: 3.20, dz: 5.0, lx: -0.3, ly: 1.20, lz: -1.5, fov: 43, roll: -0.02 }, // CRANE UP med-wide: palace still rising behind, Cheval ~38%
   // --- inscription numbers (0.71) ---
-  { u: 0.710, dx: -1.8, dy: 1.50, dz: 3.3, lx: 0.7, ly: 1.45, fov: 33, roll: 0.02 },    // ECU insert: chisel finishing "93,000" — carved numbers readable, centred ABOVE captions
-  { u: 0.745, dx: -6.2, dy: 2.80, dz: 10.0, lx: 1.0, ly: 1.80, fov: 43, roll: -0.02 },  // PULL-BACK reveal: numbers -> whole facade, Cheval small before 33 years of work
+  { u: 0.710, dx: -1.6, dy: 1.50, dz: 3.1, lx: 0.6, ly: 1.35, lz: -1.2, fov: 34, roll: 0.02 }, // ECU: Cheval big left, chisel + carved numbers behind-right above captions
+  { u: 0.745, dx: -3.8, dy: 2.20, dz: 5.6, lx: 0.8, ly: 1.30, lz: -1.8, fov: 43, roll: -0.02 }, // PULL-BACK med-wide: numbers -> facade, Cheval still ~38% before his work
   // --- burial refused, mayor (0.79) ---
-  { u: 0.790, dx: 3.8, dy: 1.70, dz: 6.4, lx: -0.6, ly: 1.35, fov: 38, roll: -0.05 },   // TWO-SHOT dutch angle: mayor high on the hall steps, Cheval below looking up
-  { u: 0.825, dx: -2.6, dy: 1.60, dz: 4.4, lx: 0.0, ly: 1.45, fov: 35, roll: 0.03 },    // PUSH-IN reaction: refusal lands, face upper third, hall door closing behind
+  { u: 0.790, dx: -2.2, dy: 1.50, dz: 4.4, lx: 1.4, ly: 1.20, lz: -2.2, fov: 39, roll: -0.05 }, // TWO-SHOT dutch: Cheval big fg-left below, mayor on hall steps behind-right
+  { u: 0.825, dx: -2.0, dy: 1.55, dz: 3.3, lx: 0.0, ly: 1.18, lz: 0, fov: 35, roll: 0.03 },   // PUSH-IN reaction CLOSE: refusal lands, face upper third
   // --- tomb, old Cheval (0.86) ---
-  { u: 0.860, dx: -6.8, dy: 5.40, dz: 10.5, lx: 1.5, ly: 1.40, fov: 44, roll: 0 },       // CRANE over the cemetery: old Cheval + his miniature palace-tomb among plain graves
-  { u: 0.895, dx: 4.8, dy: 0.90, dz: 7.6, lx: -0.5, ly: 1.10, fov: 41, roll: -0.03 },   // LOW ORBIT around the tomb, gravestones parallaxing in fg, dusk light
+  { u: 0.860, dx: -3.6, dy: 3.00, dz: 5.2, lx: 0.8, ly: 1.00, lz: -1.5, fov: 43, roll: 0 },     // CRANE med-wide over cemetery: old Cheval + miniature palace-tomb large
+  { u: 0.895, dx: 2.8, dy: 0.90, dz: 4.0, lx: -0.4, ly: 1.00, lz: -0.8, fov: 40, roll: -0.03 }, // LOW ORBIT medium around tomb, gravestones parallax at edges, dusk
   // --- monument today, visitors (0.92) ---
-  { u: 0.920, dx: 7.5, dy: 3.40, dz: 12.0, lx: -1.5, ly: 1.90, fov: 45, roll: 0.02 },   // PULL-BACK: visitor silhouettes fg, protected palace revealed in full daylight
-  { u: 0.955, dx: -4.4, dy: 1.90, dz: 7.2, lx: 1.8, ly: 2.00, fov: 40, roll: -0.02 },   // OVER-SHOULDER of visitors looking UP the facade (camera tilts with their gaze)
+  { u: 0.920, dx: -3.4, dy: 2.40, dz: 5.4, lx: 1.0, ly: 1.30, lz: -2.0, fov: 43, roll: 0.02 }, // med-wide: Cheval + visitors large fg, protected palace behind
+  { u: 0.955, dx: -2.6, dy: 1.80, dz: 4.0, lx: 1.2, ly: 1.60, lz: -2.0, fov: 40, roll: -0.02 }, // OVER-SHOULDER medium: visitors/Cheval big, gaze tilts up the facade
   // --- callback final wide sunset (0.97-1.00) ---
-  { u: 1.000, dx: -9.0, dy: 7.00, dz: 15.0, lx: 4.5, ly: 2.40, fov: 46, roll: 0 },       // FINAL SUNSET CRANE REVEAL: whole Palais idéal, tiny postman, long shadows; held payoff
+  { u: 1.000, dx: -5.0, dy: 3.60, dz: 7.5, lx: 3.0, ly: 1.80, lz: -3.0, fov: 45, roll: 0 },     // FINAL SUNSET CRANE, TRUE WIDE 2/2: whole palace, Cheval ~27% fg-left, long shadows
 ];
 
 export const camAt = (u: number) => {
@@ -157,7 +170,7 @@ export const camAt = (u: number) => {
   const k = glide((u - a.u) / (b.u - a.u));
   return {
     dx: lerp(a.dx, b.dx, k), dy: lerp(a.dy, b.dy, k), dz: lerp(a.dz, b.dz, k),
-    lx: lerp(a.lx, b.lx, k), ly: lerp(a.ly, b.ly, k),
+    lx: lerp(a.lx, b.lx, k), ly: lerp(a.ly, b.ly, k), lz: lerp(a.lz, b.lz, k),
     fov: lerp(a.fov, b.fov, k), roll: lerp(a.roll, b.roll, k),
   };
 };

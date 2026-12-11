@@ -40,11 +40,11 @@ jobs:
             git commit -m "cheval: decode soundtrack.mp3 for cloud render"
             git push origin main
           fi
-      - name: Dispatch 20-machine coldframe render
+      - name: Dispatch 15s test clip coldframe render (quality gate before full)
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh workflow run coldframe.yml --repo "$GITHUB_REPOSITORY" --ref main \
-            -f composition=Cheval -f chunks=20 -f min-frames-per-chunk=20 \
-            -f output-name=cheval.mp4
-          echo "coldframe dispatched: composition=Cheval chunks=20"
+            -f composition=ChevalTest15 -f chunks=10 -f min-frames-per-chunk=20 \
+            -f output-name=cheval-test15.mp4
+          echo "coldframe dispatched: composition=ChevalTest15 chunks=10 (full Cheval only after quality gate)"

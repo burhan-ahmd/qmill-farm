@@ -19,6 +19,8 @@ export const Root: React.FC = () => (
     {/* >>> PROJECT REGISTRATIONS — sync_project.ps1 appends here; wipe_project.ps1 resets the file <<< */}
     <Composition id="Backwards" component={Backwards} durationInFrames={BACKWARDS_FRAMES} fps={30} width={1080} height={1920} />
     <Composition id="Cheval" component={Cheval} durationInFrames={CHEVAL_FRAMES} fps={30} width={1080} height={1920} />
+    {/* Golden Rule test clip: first 450 frames (15 s hook + 3 shots) for cloud quality gate before full render */}
+    <Composition id="ChevalTest15" component={Cheval} durationInFrames={450} fps={30} width={1080} height={1920} />
     {/* <<< END PROJECT REGISTRATIONS — wipe_project.ps1 resets the file <<< */}
   </>
 );
