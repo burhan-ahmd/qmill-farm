@@ -250,7 +250,8 @@ const villager = (coat: string, skirt: boolean, hat: string) => {
 
 const BUILDERS: Record<string, () => THREE.Object3D> = {
   flower_redA: () => flower("#e0533f"), flower_yellowA: () => flower("#f2cd45"), flower_purpleA: () => flower("#9a63c4"),
-  grass_large: () => grass(7, 0.42), grass: () => grass(5, 0.3), // ROUND4: was 11x0.7 / 7x0.45 saturated spike fans lily_large: lily, lantern, cart,
+  grass_large: () => grass(7, 0.42), grass: () => grass(5, 0.3), // ROUND4: was 11x0.7 / 7x0.45 saturated spike fans
+  lily_large: lily, lantern, cart,
   "stall-red": () => stall("#c8553d"), "stall-green": () => stall("#5b9a59"), "stall-bench": bench, windmill, canoe,
   barrel, "crate-apples": () => crate("#d9573f"), "crate-bread": () => crate("#e0aa62"),
   "sack-grain": () => sack("#c9b18c"), "sack-flour": () => sack("#e8dcc2"), bucket, churn,

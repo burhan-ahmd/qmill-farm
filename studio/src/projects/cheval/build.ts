@@ -447,7 +447,7 @@ export const prop = (b: Batch, kit: Kit, name: string, x: number, y: number, z: 
     return;
   }
   const o = kit[name];
-  if (!o) return;
+  if (!o) throw new Error(`prop: unknown kit prop "${name}" (kit has: ${Object.keys(kit).sort().join(", ")})`);
   let box = boxes.get(o);
   if (!box) { box = new THREE.Box3().setFromObject(o); boxes.set(o, box); }
   const s = h / Math.max(0.01, box.max.y - box.min.y), r = Math.max(box.max.x - box.min.x, box.max.z - box.min.z) * s * 0.5;
