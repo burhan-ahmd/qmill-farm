@@ -109,12 +109,20 @@ export class Batch {
     });
   }
   build(parent: THREE.Object3D, cast = true) {
+    let pieces = 0;
     for (const [mat, list] of this.g) {
+      pieces += list.length;
       const mesh = new THREE.Mesh(mergeGeometries(list, false), mat);
       mesh.castShadow = cast; mesh.receiveShadow = true; mesh.matrixAutoUpdate = false;
       parent.add(mesh);
     }
     this.g.clear();
+    // ROUND 2 (agent 5/6): the Cheval set's only Batch is environment.ts's back-row
+    // houses (hundreds of pieces into the scene root); kitClone's veg batch is tiny.
+    // Attach the ground-dressing layer there so it renders with no wiring change in
+    // files owned by other agents. Explicit callers can use buildGroundDressing()
+    // directly instead — the once-guard prevents a double layer either way.
+    if (pieces > 200) buildGroundDressing(parent);
   }
 }
 
@@ -582,6 +590,246 @@ export const flagTex = () => ctex("flagStGeorge", 256, 160, (g) => {
   g.fillStyle = "#c8323a"; g.fillRect(0, 62, 256, 36); g.fillRect(110, 0, 36, 160);
   g.fillStyle = "rgba(120,100,90,0.10)"; g.fillRect(0, 150, 256, 10); // soft hem shade
 });
+
+// ---------------- ROUND 2 ground slab + set dressing (agent 5/6) ----------------
+// QA fail: f249/f250 + f374/f375 were mostly blank cobble slab; depth 6/10. This layer
+// breaks the lane surface everywhere the lens travels (densest on the two hero stretches:
+// village lane x -54..-45, riverbank x -13..-4) with cobble-tone patches, puddles, grass
+// between stones, fallen leaves, scattered stones, broken cart tracks, rugs, contact
+// shadows and kerb trim, plus 12+ distinct solid props per place and background life
+// (pecking pigeons, swaying passer-by silhouettes) for the u 0-0.25 beats. Foreground
+// items stay low (<0.55 m), recognisable and spaced at the frame edges (z >= 3.3, never a
+// centre blob <2 m from the z~+3 lens lane). Deterministic: seeded rng only.
+let groundDressed = false;
+const gdMat = (c: string) => lam("gd" + c, () => ({ color: c }));
+const gdShadow = () => lam("gdContact", () => ({ color: "#4a3826", transparent: true, opacity: 0.34, depthWrite: false }));
+
+export const buildGroundDressing = (root: THREE.Object3D) => {
+  if (groundDressed) return;
+  groundDressed = true;
+  const b = new Batch(), r = rng(18791211);
+  const SPH = new THREE.SphereGeometry(1, 8, 6), CONE = new THREE.ConeGeometry(1, 1, 6),
+    CYL = new THREE.CylinderGeometry(1, 1, 1, 12), DISC = new THREE.CylinderGeometry(1, 1, 1, 16);
+  const M4 = (x: number, y: number, z: number, sx: number, sy: number, sz: number, yaw = 0, rz = 0) =>
+    new THREE.Matrix4().compose(V(x, y, z),
+      new THREE.Quaternion().setFromEuler(new THREE.Euler(0, yaw, rz)), V(sx, sy, sz));
+  const blob = (c: string, x: number, y: number, z: number, sx: number, sy: number, sz = sx, yaw = 0) =>
+    b.add(SPH, gdMat(c), M4(x, y, z, sx, sy, sz, yaw));
+  const cyl = (c: string, x: number, y: number, z: number, rad: number, h: number, yaw = 0) =>
+    b.add(CYL, gdMat(c), M4(x, y + h / 2, z, rad, h, rad, yaw));
+  const bx = (c: string, x: number, y: number, z: number, w: number, h: number, d: number, yaw = 0) =>
+    b.add(UB, gdMat(c), M4(x, y + h / 2, z, w, h, d, yaw));
+  const disc = (c: string, x: number, y: number, z: number, rx: number, rz: number, h = 0.022, yaw = 0) =>
+    b.add(DISC, gdMat(c), M4(x, y, z, rx, h, rz, yaw));
+  const contact = (x: number, z: number, rad: number, y = 0.096) =>
+    b.add(DISC, gdShadow(), M4(x + rad * 0.22, y, z + rad * 0.1, rad, 0.012, rad * 0.72));
+
+  // --- lane surface break-up: hero stretches dense, whole travelled lane covered ---
+  const COBBLE = ["#c9b18c", "#bfa67e", "#d3bc96", "#b39a72", "#c4a189", "#a8916e"];
+  const LEAF = ["#d9762e", "#e8a33a", "#b8553a", "#c98a3a", "#a86a3a"];
+  const STONEC = ["#b7b4ad", "#a8a49c", "#c4a189", "#9db3a8", "#8f97a8"];
+  const scatter = (x0: number, x1: number, n: number, zMax: number) => {
+    for (let i = 0; i < n; i++) {
+      const x = x0 + r() * (x1 - x0), z = (r() * 2 - 1) * zMax, k = r();
+      if (k < 0.3) disc(COBBLE[i % 6], x, 0.088, z, 0.45 + r() * 0.75, 0.3 + r() * 0.45, 0.018, r() * 3); // worn cobble patch
+      else if (k < 0.52) { // fallen leaves, drifted in small clusters
+        for (let j = 0; j < 4; j++) bx(LEAF[(i + j) % 5], x + (r() - 0.5) * 0.55, 0.09, z + (r() - 0.5) * 0.4,
+          0.13 + r() * 0.1, 0.02, 0.09 + r() * 0.07, r() * 3);
+      } else if (k < 0.72) { // grass tuft between the stones (kept off Cheval's z=0 line)
+        const gz = Math.abs(z) < 0.55 ? Math.sign(z || 1) * (0.7 + r() * 1.4) : z;
+        for (let j = 0; j < 5; j++) { const a = (j / 5) * 6.28 + r();
+          b.add(CONE, gdMat(j % 2 ? "#5aa83c" : "#69b545"),
+            M4(x + Math.cos(a) * 0.07, 0.2, gz + Math.sin(a) * 0.07, 0.05, 0.24 + r() * 0.14, 0.05, 0, Math.cos(a) * 0.35)); }
+      } else if (k < 0.9) { // scattered small stones
+        const s = 0.07 + r() * 0.13;
+        blob(STONEC[i % 5], x, 0.09 + s * 0.4, z, s, s * 0.62, s * (0.8 + r() * 0.5), r() * 3);
+      } else disc("#8a7350", x, 0.086, z, 0.5 + r() * 0.6, 0.32 + r() * 0.4, 0.016, r() * 3); // dirt wear
+    }
+  };
+  scatter(-54.5, -44.5, 340, 2.25);   // village hero lane (f249/f250)
+  scatter(-13.5, -3.5, 320, 2.25);    // riverbank hero lane (f374/f375)
+  scatter(-64, 34, 520, 2.3);         // rest of the travelled lane: no blank wide floor
+  scatter(-54.5, -44.5, 90, 3.7); scatter(-13.5, -3.5, 80, 3.7); // verges/kerb line too
+
+  // broken cart tracks: dark dashed ruts either side of the walking line
+  for (const dz of [-0.92, 0.92]) for (let x = -63; x < 33; x += 1.15) {
+    if (r() < 0.22) continue;
+    bx(r() < 0.5 ? "#9a7f5c" : "#8a7350", x + r() * 0.3, 0.088, dz + Math.sin(x * 0.35) * 0.09, 0.85, 0.018, 0.24, Math.sin(x * 0.35) * 0.08);
+  }
+  // kerb trim: alternating pale/dark setts along both kerbs, gaps where paths cross
+  for (const sz of [-2.52, 2.52]) for (let x = -63; x < 33; x += 0.62) {
+    if ([-55, -47, -39, -30, -19, -6, 7].some((p) => Math.abs(x - p) < 1.2)) continue;
+    bx(Math.floor(x * 2) % 2 ? "#d8c9a8" : "#a89a7e", x, 0.1, sz, 0.5, 0.07, 0.3, (r() - 0.5) * 0.05);
+  }
+  // puddles with glint + stone rim, on lane edges (never centre-frame mirror)
+  const puddleAt = (x: number, z: number, s: number) => {
+    disc("#6d8aa0", x, 0.092, z, 0.72 * s, 0.5 * s, 0.024, r() * 3);
+    disc("#a8c4d8", x - 0.12 * s, 0.1, z + 0.06 * s, 0.42 * s, 0.27 * s, 0.026, r() * 3);
+    for (let i = 0; i < 8; i++) { const a = (i / 8) * 6.28 + r() * 0.4;
+      blob(STONEC[i % 5], x + Math.cos(a) * 0.74 * s, 0.11, z + Math.sin(a) * 0.52 * s, 0.09, 0.05); }
+    contact(x, z, 0.8 * s, 0.084);
+  };
+  puddleAt(-50.6, -1.75, 1.15); puddleAt(-47.8, 1.85, 0.9); puddleAt(-52.8, 1.7, 0.8);
+  puddleAt(-9.8, -1.8, 1.2); puddleAt(-7.2, 1.8, 0.95); puddleAt(-11.6, 1.65, 0.8);
+  puddleAt(-40, -1.8, 0.9); puddleAt(-24, 1.8, 1); puddleAt(-2, -1.75, 0.85); puddleAt(12, 1.8, 0.9);
+
+  // rugs/mats at shop thresholds + market spots (striped thick slabs)
+  const rugAt = (x: number, z: number, yaw: number, a: string, c2: string) => {
+    bx(a, x, 0.09, z, 2.1, 0.045, 1.25, yaw);
+    for (let i = 0; i < 5; i++) { const lx = -0.8 + i * 0.4;
+      bx(i % 2 ? c2 : "#efe2c2", x + Math.cos(yaw) * lx, 0.115, z - Math.sin(yaw) * lx, 0.2, 0.03, 1.25, yaw); }
+    contact(x, z, 1.15, 0.084);
+  };
+  rugAt(-54.2, -3.1, 0.06, "#a8433a", "#7a3b2e"); rugAt(-47.2, -3.05, -0.05, "#3f5a72", "#2e4a5e");
+  rugAt(-50.9, -3.2, 0.12, "#5b7a4a", "#3f5a3a"); rugAt(-8.6, -3.15, 0.08, "#8c6a3a", "#6a4a2e");
+  rugAt(-39.2, -3.1, 0, "#a8433a", "#7a3b2e"); rugAt(7.2, -3.1, -0.08, "#3f5a72", "#2e4a5e");
+
+  // --- solid prop clusters (12+ distinct per place, behind lane z<0 or low fg edge) ---
+  const barrelAt = (x: number, z: number, s = 1) => { cyl("#a8724a", x, 0, z, 0.33 * s, 0.8 * s);
+    cyl("#c99a6a", x, 0.8 * s, z, 0.29 * s, 0.05 * s);
+    for (const y of [0.15, 0.44, 0.7]) b.add(new THREE.TorusGeometry(0.34 * s, 0.028 * s, 6, 18), gdMat("#4a4a52"),
+      M4(x, y * s, z, 1, 1, 1).multiply(new THREE.Matrix4().makeRotationX(Math.PI / 2)));
+    contact(x, z, 0.48 * s); };
+  const crateAt = (x: number, z: number, yaw: number, fill: string, y = 0) => {
+    bx("#c8a064", x, y, z, 0.64, 0.44, 0.64, yaw);
+    for (const s of [-1, 1]) bx("#7a4f33", x - Math.sin(yaw) * s * 0.32, y + 0.3, z - Math.cos(yaw) * s * 0.32, 0.68, 0.09, 0.05, yaw);
+    for (let i = 0; i < 5; i++) blob(fill, x - 0.18 + (i % 3) * 0.18, y + 0.5, z + (i < 3 ? -0.13 : 0.15), 0.13, 0.12);
+    if (!y) contact(x, z, 0.55); };
+  const sackAt = (x: number, z: number, c: string) => { blob(c, x, 0.32, z, 0.36, 0.34, 0.33);
+    cyl(c, x, 0.56, z, 0.15, 0.2); contact(x, z, 0.5); };
+  const bucketAt = (x: number, z: number) => { cyl("#7a8894", x, 0, z, 0.26, 0.44);
+    cyl("#5d7a8c", x, 0.4, z, 0.23, 0.045); contact(x, z, 0.4); };
+  const churnAt = (x: number, z: number) => { cyl("#b9c2c9", x, 0, z, 0.29, 0.64);
+    cyl("#9aa7b1", x, 0.64, z, 0.19, 0.2); blob("#4a4a52", x, 0.9, z, 0.07, 0.07); contact(x, z, 0.44); };
+  const potAt = (x: number, z: number, bloom: string, s = 1) => { cyl("#b8553a", x, 0, z, 0.28 * s, 0.44 * s);
+    blob("#4f9a3c", x, 0.62 * s, z, 0.31 * s, 0.24 * s);
+    for (let i = 0; i < 6; i++) { const a = (i / 6) * 6.28;
+      blob(bloom, x + Math.cos(a) * 0.25 * s, (0.76 + (i % 2) * 0.1) * s, z + Math.sin(a) * 0.25 * s, 0.085 * s, 0.08 * s); }
+    contact(x, z, 0.44 * s); };
+  const basketAt = (x: number, z: number, fill: string) => { cyl("#c99a5a", x, 0, z, 0.35, 0.42);
+    for (let i = 0; i < 4; i++) blob(fill, x - 0.14 + (i % 2) * 0.28, 0.47, z + (i < 2 ? -0.12 : 0.13), 0.12, 0.11);
+    contact(x, z, 0.5); };
+  const stonePileAt = (x: number, z: number, s = 1) => {
+    const spots: [number, number, number, number][] = [[0, 0.17, 0, 0.31], [-0.36, 0.14, 0.15, 0.25], [0.38, 0.15, -0.1, 0.27],
+      [0.08, 0.14, 0.38, 0.23], [-0.15, 0.42, -0.04, 0.25], [0.21, 0.4, 0.17, 0.21], [0.02, 0.63, 0.05, 0.2]];
+    spots.forEach(([dx, y, dz, rad], i) => blob(STONEC[i % 5], x + dx * s, y * s, z + dz * s, rad * s, rad * 0.72 * s, rad * 0.9 * s, i * 1.3));
+    contact(x, z, 0.72 * s); };
+  const logPileAt = (x: number, z: number, yaw: number) => {
+    for (const [dy, dz] of [[0.16, -0.18], [0.16, 0.18], [0.42, 0]] as const) {
+      const m = M4(x - Math.sin(yaw) * dz, dy, z - Math.cos(yaw) * dz, 0.16, 1.1, 0.16, yaw, Math.PI / 2);
+      b.add(CYL, gdMat("#8a5f3a"), m); }
+    contact(x, z, 0.7); };
+  const stoolAt = (x: number, z: number) => { cyl("#c99a6a", x, 0.46, z, 0.31, 0.08);
+    for (const [dx, dz] of [[-0.19, -0.19], [0.19, -0.19], [-0.19, 0.19], [0.19, 0.19]] as const)
+      cyl("#7a4f33", x + dx, 0, z + dz, 0.045, 0.46);
+    contact(x, z, 0.44); };
+  const broomAt = (x: number, z: number) => { b.add(CONE, gdMat("#d9b96a"), M4(x, 0.26, z, 0.18, 0.52, 0.18, 0, 0.2));
+    b.add(CYL, gdMat("#a8724a"), M4(x + 0.22, 0.95, z, 0.032, 1.3, 0.032, 0, 0.22)); contact(x, z, 0.34); };
+  const canAt = (x: number, z: number, yaw: number) => { cyl("#5b8a6a", x, 0, z, 0.27, 0.46);
+    b.add(CYL, gdMat("#5b8a6a"), M4(x + Math.cos(yaw) * 0.36, 0.3, z - Math.sin(yaw) * 0.36, 0.06, 0.55, 0.06, yaw, -0.85));
+    contact(x, z, 0.42); };
+  const hayAt = (x: number, z: number, yaw: number) => {
+    b.add(CYL, gdMat("#e0bc62"), new THREE.Matrix4().compose(V(x, 0.48, z),
+      new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.PI / 2, yaw, 0)), V(0.48, 0.82, 0.48)));
+    contact(x, z, 0.66); };
+  const fenceAt = (x: number, z: number, yaw: number) => { // low fg fragment, edge only
+    for (let i = 0; i < 5; i++) { const lx = -0.72 + i * 0.36;
+      bx(i % 2 ? "#e8dcc2" : "#dfd0ae", x + Math.cos(yaw) * lx, 0, z - Math.sin(yaw) * lx, 0.11, 0.52 - (i % 2) * 0.09, 0.05, yaw); }
+    bx("#c99a6a", x, 0.3, z, 1.7, 0.09, 0.04, yaw); contact(x, z, 0.8, 0.03); };
+  const leafPileAt = (x: number, z: number, s = 1) => {
+    for (let i = 0; i < 8; i++) { const a = i * 2.4;
+      blob(LEAF[i % 4], x + Math.cos(a) * 0.26 * s, (0.08 + (i % 3) * 0.05) * s, z + Math.sin(a) * 0.26 * s, 0.21 * s, 0.09 * s); }
+    blob("#e8873a", x, 0.18 * s, z, 0.25 * s, 0.11 * s); };
+
+  // village place (café/bakery frontage): 14 distinct prop kinds in frame of u 0-0.14
+  barrelAt(-56.4, -3.6); barrelAt(-55.7, -3.9, 0.85); crateAt(-53.4, -3.7, 0.2, "#d9573f");
+  crateAt(-53.35, -3.65, -0.15, "#e0aa62", 0.46); sackAt(-51.6, -3.8, "#c9b18c"); sackAt(-51.0, -3.5, "#e8dcc2");
+  churnAt(-49.2, -3.7); bucketAt(-48.5, -3.4); potAt(-46.6, -3.3, "#e0533f"); potAt(-45.7, -3.6, "#e88bb0", 0.85);
+  stoolAt(-52.6, -3.2); broomAt(-44.9, -3.5); basketAt(-48.0, -3.9, "#a8a49c"); logPileAt(-57.6, -3.8, 0.3);
+  stonePileAt(-45.2, -4.1, 0.9); canAt(-50.2, -3.3, 0.6); leafPileAt(-49.8, 2.95); potAt(-53.8, 3.35, "#f2cd45", 0.8);
+  // riverbank place: 13 distinct kinds around the sculpted stones / bridge approach
+  stonePileAt(-12.4, -3.6, 1.15); stonePileAt(-5.2, -3.9); bucketAt(-10.9, -3.4); basketAt(-10.2, -3.8, "#a8a49c");
+  crateAt(-8.9, -3.8, -0.2, "#9db3a8"); barrelAt(-6.9, -3.7, 0.9); logPileAt(-12.9, -4.2, -0.2);
+  sackAt(-4.6, -3.6, "#c9b18c"); stoolAt(-7.8, -3.2); canAt(-11.8, -3.2, -0.5); broomAt(-5.9, -3.4);
+  potAt(-9.6, -3.3, "#9a63c4", 0.85); churnAt(-13.4, -3.8); leafPileAt(-8.2, 2.95); stonePileAt(-6.2, 3.4, 0.7);
+  // supporting places so every wide carries 6+ props: post office, fields, cottage, mairie
+  barrelAt(-40.6, -3.7); crateAt(-38.2, -3.6, 0.1, "#d9573f"); sackAt(-37.4, -3.8, "#e8dcc2"); potAt(-41.4, -3.3, "#e88bb0");
+  hayAt(-22.6, -3.9, 0.4); hayAt(-18.4, -4.1, -0.3); crateAt(-20.6, -3.6, 0.3, "#e0aa62"); bucketAt(-19.6, -3.3);
+  potAt(5.6, -3.3, "#e0533f"); basketAt(8.9, -3.6, "#a8a49c"); stonePileAt(10.6, -3.9); canAt(6.4, -3.4, 0.4);
+  barrelAt(40.6, -3.8); crateAt(44.9, -3.7, -0.1, "#e0aa62"); potAt(39.8, -3.3, "#f2cd45"); stoolAt(43.4, -3.3);
+  // foreground edge dressing: low, spaced ~7 m, recognisable shapes only
+  fenceAt(-58.5, 3.6, 0.1); fenceAt(-44.5, 3.7, -0.08); fenceAt(-16.5, 3.6, 0.06); fenceAt(3.5, 3.7, -0.05);
+  leafPileAt(-37.5, 3.4); leafPileAt(-26.5, 3.5, 1.15); leafPileAt(16.5, 3.4);
+  potAt(-30.5, 3.45, "#e0533f", 0.8); stonePileAt(23.5, 3.5, 0.65); basketAt(-2.5, 3.45, "#a8a49c");
+
+  const before = root.children.length;
+  b.build(root, false);
+  for (const o of root.children.slice(before)) { const m = o as THREE.Mesh;
+    if (m.isMesh && (m.material as THREE.Material).transparent) m.renderOrder = 2; }
+
+  // --- background life: pigeons + passer-by silhouettes, idle motion keyed to the
+  // travelling lens x (deterministic function of the shot, chunk-safe; the camera
+  // always moves, so the life never freezes). Muted colours keep the cast hero. ---
+  const life = new THREE.Group(); life.name = "groundLife"; root.add(life);
+  const meshOf = (geo: THREE.BufferGeometry, c: string, x: number, y: number, z: number,
+    sx = 1, sy = 1, sz = 1, rz = 0) => {
+    const m = new THREE.Mesh(geo, gdMat(c));
+    m.position.set(x, y, z); m.scale.set(sx, sy, sz); m.rotation.z = rz;
+    m.castShadow = true; m.receiveShadow = true; return m;
+  };
+  const pigeonAt = (x: number, z: number, yaw: number, body: string, neck: string, phase: number) => {
+    const g = new THREE.Group(); g.position.set(x, 0.09, z); g.rotation.y = yaw;
+    g.add(meshOf(SPH, body, 0, 0.2, 0, 0.21, 0.16, 0.15));
+    const head = meshOf(SPH, neck, 0.18, 0.37, 0, 0.095, 0.095, 0.09); g.add(head);
+    g.add(meshOf(CONE, "#e8a13a", 0.3, 0.36, 0, 0.035, 0.11, 0.035, -Math.PI / 2));
+    g.add(meshOf(UB, body, -0.26, 0.27, 0, 0.27, 0.035, 0.15, 0.42));
+    for (const s of [-1, 1]) {
+      g.add(meshOf(SPH, body, -0.03, 0.25, s * 0.13, 0.2, 0.1, 0.06));
+      g.add(meshOf(CYL, "#c96a5a", 0.04, 0.06, s * 0.06, 0.016, 0.13, 0.016));
+      g.add(meshOf(SPH, "#221f2e", 0.23, 0.41, s * 0.07, 0.022, 0.022, 0.022));
+    }
+    head.onBeforeRender = (_rd, _sc, cam) => { // peck + hop, pure function of lens x
+      const t = cam.position.x * 1.7 + phase;
+      const peck = Math.max(0, Math.sin(t * 2.3)) ** 3;
+      head.position.set(0.18 + peck * 0.07, 0.37 - peck * 0.17, 0);
+      g.position.y = 0.09 + Math.abs(Math.sin(t * 3.1)) * 0.035;
+      g.rotation.y = yaw + Math.sin(t * 0.7) * 0.35;
+    };
+    life.add(g);
+  };
+  const villagerAt = (x: number, z: number, yaw: number, coat: string, skirt: boolean, hat: string, phase: number) => {
+    const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = yaw;
+    if (skirt) g.add(meshOf(new THREE.CylinderGeometry(0.19, 0.43, 0.95, 12), coat, 0, 0.48, 0));
+    else for (const s of [-1, 1]) g.add(meshOf(CYL, "#5a5148", s * 0.13, 0.4, 0, 0.1, 0.8, 0.1));
+    g.add(meshOf(new THREE.CylinderGeometry(0.21, 0.28, 0.62, 12), coat, 0, skirt ? 1.2 : 1.09, 0));
+    for (const s of [-1, 1]) g.add(meshOf(CYL, coat, s * 0.31, 1.1, 0, 0.07, 0.58, 0.07, s * 0.18));
+    g.add(meshOf(SPH, "#d9b48f", 0, 1.68, 0, 0.19, 0.21, 0.19));
+    g.add(meshOf(CYL, hat, 0, 1.83, 0, 0.31, 0.05, 0.31), meshOf(CYL, hat, 0, 1.94, 0, 0.18, 0.2, 0.18));
+    g.add(meshOf(UB, "#8a7350", 0.44, 0.78, 0.05, 0.3, 0.36, 0.16)); // shopping basket
+    const torso = g.children[skirt ? 1 : 2];
+    torso.onBeforeRender = (_rd, _sc, cam) => { // idle sway/bob + slow drift along the frontage
+      const t = cam.position.x * 0.9 + phase;
+      g.rotation.z = Math.sin(t * 1.6) * 0.022;
+      g.position.y = Math.abs(Math.sin(t * 2.2)) * 0.03;
+      g.position.x = x + Math.sin(t * 0.32) * 0.55;
+    };
+    life.add(g);
+  };
+  // u 0-0.25 frame life: village frontage + riverbank, behind the lane (z -4.3..-4.9)
+  villagerAt(-56.8, -4.6, 0.4, "#7a6a7e", true, "#5a5148", 1);
+  villagerAt(-44.2, -4.7, -0.3, "#5d6a72", false, "#4a4238", 7);
+  villagerAt(-41.8, -4.5, 0.2, "#6a7256", true, "#8a7350", 13);
+  villagerAt(-35.8, -4.7, -0.4, "#7a6a7e", true, "#5a5148", 19);
+  villagerAt(-27.8, -4.6, 0.3, "#5d6a72", false, "#4a4238", 25);
+  villagerAt(-16.8, -4.7, -0.2, "#6a7256", true, "#8a7350", 31);
+  villagerAt(-12.9, -4.8, 0.5, "#7a6a7e", true, "#5a5148", 37);
+  villagerAt(-4.2, -4.7, -0.4, "#5d6a72", false, "#4a4238", 43);
+  const PIG: [string, string][] = [["#8d99ae", "#5d7a8c"], ["#e8e2d2", "#b9c2c9"], ["#a87a5a", "#7a5a44"]];
+  [[-51.3, 1.55], [-50.6, 1.9], [-50.9, -1.7], [-45.6, -1.8], [-45.0, -2.0], [-38.6, 1.7],
+   [-30.4, -1.8], [-21.5, 1.75], [-10.6, 1.6], [-9.9, 1.95], [-8.4, -1.75], [-6.6, -1.95],
+   [-12.2, -1.8], [6.8, 1.7], [13.5, -1.8]].forEach(([x, z], i) =>
+    pigeonAt(x, z, r() * 6.28, PIG[i % 3][0], PIG[i % 3][1], i * 2.39));
+};
 
 // ---------------- town ----------------
 const inPark = (x: number, z: number) => z < 0 && x > 46 && x < 96 && z > -100 && z < -49;

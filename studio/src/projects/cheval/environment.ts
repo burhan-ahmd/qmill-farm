@@ -19,7 +19,7 @@
 // world.ts (sky dome + preset rig, adapted from bridge/world.ts). Ink pass + DOF live in
 // Cheval.tsx. Signs use fitText from ./framing (text never hangs off its board; geometry
 // is fixed, never the text shrunk). Foreground rule: nothing recognisable-less within
-// ~2 m of the travelling lens — fg is low fences/flowers/stone piles only, no branches,
+// ~2 m of the travelling lens — fg is low fences/flowers only (stone piles lane-side), no branches,
 // no balls; trees/lamps behind the lane.
 import * as THREE from "three";
 import { makeKit } from "./props";
@@ -896,16 +896,44 @@ export function buildEnvironment(): { root: THREE.Group; dyn: EnvDyn } {
     box(root, 1.95, 0.055, 8.2, "#bfa67e", px, -0.004, -3.4).castShadow = false;
   }
 
-  // ===== background: layered hills, field patches, distant hamlet, windmill =====
-  const hillCols = ["#87a87e", "#7b9c84", "#97b28a", "#6f937c"]; // hazy blue-greens (aerial perspective)
-  for (let i = 0; i < 15; i++) {
-    const hx = -82 + i * 11.5 + R() * 5, hh = 7 + R() * 8;
-    const hill = cone(root, 9 + R() * 7, hh, hillCols[i % 4], hx, -0.4, -40 - R() * 14, 8);
-    hill.castShadow = false; hill.receiveShadow = false; hill.scale.z = 0.55;
+  // ===== background: THREE mountain depth layers (QA f449: flat triangles banned) =====
+  // L1 near ridge z~-31: dark saturated rounded hills + instanced pine texture on slopes.
+  // L2 mid peaks z~-44: warm-lit cone + cool-shade shoulder cone offset +x (two-tone ridge).
+  // L3 far ridge z~-66: palest blue peaks + snow caps. Haze ellipsoids between layers.
+  const hillPines: Inst[] = [];
+  for (let i = 0; i < 13; i++) {
+    const hx = -78 + i * 13 + R() * 4, hr = 6.5 + R() * 3, hz = -31 - R() * 3;
+    const hill = ball(root, hr, i % 2 ? "#5d8f57" : "#527f52", hx, -hr * 0.62, hz, 0.42, 1.25, 0.55);
+    hill.castShadow = false; hill.receiveShadow = false;
+    for (let k = 0; k < 16; k++) { // pine texture following the slope, darker than hill
+      const px = hx + (R() - 0.5) * hr * 1.7, t = Math.max(0, 1 - Math.abs(px - hx) / (hr * 1.25));
+      hillPines.push({ x: px, y: 0.4 + t * hr * 0.34 + R() * 0.5, z: hz + 2.6 + R() * 1.6,
+        s: 0.55 + R() * 0.5, sy: 1.1 + R() * 0.9, c: ["#33573a", "#3d6642", "#2c4f36"][k % 3] });
+    }
   }
-  for (let i = 0; i < 9; i++) { // far ridge, palest layer against the sky
-    const ridge = cone(root, 15 + R() * 8, 13 + R() * 7, i % 2 ? "#a9bfb2" : "#9db4ac", -84 + i * 20 + R() * 7, -0.5, -63 - R() * 8, 8);
-    ridge.castShadow = false; ridge.receiveShadow = false; ridge.scale.z = 0.5;
+  instanced(root, geo("hillPine", () => new THREE.ConeGeometry(0.55, 1.6, 7)), "#ffffff", hillPines);
+  const hillCols = ["#84a86e", "#6d9a86", "#93b078", "#5f8f7c"]; // warm lit / cool shade pairs
+  for (let i = 0; i < 15; i++) {
+    const hx = -82 + i * 11.5 + R() * 5, hh = 7.5 + R() * 7.5, hr = 9 + R() * 6, hz = -43 - R() * 9;
+    const hill = cone(root, hr, hh, hillCols[i % 4], hx, -0.4, hz, 9);
+    hill.castShadow = false; hill.receiveShadow = false; hill.scale.z = 0.55; hill.rotation.y = R() * 0.7;
+    const shadeSide = cone(root, hr * 0.62, hh * 0.82, shade(hillCols[i % 4], 0.62), hx + hr * 0.42, -0.4, hz + 1.2, 7);
+    shadeSide.castShadow = false; shadeSide.receiveShadow = false; shadeSide.scale.z = 0.5; // cool-shade shoulder = ridge facet
+    const spur = cone(root, hr * 0.45, hh * 0.5, shade(hillCols[i % 4], 1.18), hx - hr * 0.55, -0.4, hz + 2, 7);
+    spur.castShadow = false; spur.receiveShadow = false; spur.scale.z = 0.5; // warm-lit spur, breaks the triangle silhouette
+  }
+  for (let i = 0; i < 9; i++) { // far ridge, palest blue layer + snow caps against the sky
+    const hx = -84 + i * 20 + R() * 7, hh = 13 + R() * 7, hr = 15 + R() * 8, hz = -65 - R() * 8;
+    const ridge = cone(root, hr, hh, i % 2 ? "#a9bfd2" : "#9db2c6", hx, -0.5, hz, 8);
+    ridge.castShadow = false; ridge.receiveShadow = false; ridge.scale.z = 0.5; ridge.rotation.y = R() * 0.6;
+    const snow = cone(root, hr * 0.3, hh * 0.3, "#f4f8fc", hx, hh * 0.68, hz, 8);
+    snow.castShadow = false; snow.receiveShadow = false; snow.scale.z = 0.5; snow.rotation.y = ridge.rotation.y;
+  }
+  for (const [hy, hz, op] of [[4.2, -36, 0.13], [6.8, -52, 0.17]] as const) { // aerial haze bands between layers
+    const haze = ball(root, 10, "#dfeaf2", 0, hy, hz, 0.16, 9, 0.22);
+    haze.castShadow = false; haze.receiveShadow = false; haze.layers.set(NOINK);
+    (haze as THREE.Mesh).material = new THREE.MeshBasicMaterial({
+      color: new THREE.Color("#dfeaf2"), transparent: true, opacity: op, depthWrite: false });
   }
   // second house row (z~-20, muted/hazy) so gaps between front houses show depth, not empty grass
   const backRow: [number, number, number][] = [
@@ -1082,7 +1110,11 @@ export function buildEnvironment(): { root: THREE.Group; dyn: EnvDyn } {
   bicycle(root, -42.9, -5.9, 0.25);
   sack(root, -36.2, -6.15, "#a8b89a", false); sack(root, -35.5, -6.5, "#98a88a", false); // mail sacks
   crate(root, -42.2, 0, -6.3, -0.2, "#f2e3c8"); crate(root, -42.2, 0.48, -6.3, 0.15);
-  signPost(root, ["32 KM", "DE TOURNÉE"], 2.3, 1.35, -43.6, -3.5, "#f4e8c8", "#2e4a8a");
+  // QA f312: was x-43.6 cropped "32/E TO" at pocket-pause (hero -47.3, cam dx-1.8 dz3.2).
+  // Tall post, board y3.0 x-45.0 w1.8 z-3.4: fully inside that frame, text above hero head.
+  cyl(root, 0.07, 0.09, 3.0, "#5d4028", -45.0, 0, -3.46, 8);
+  ball(root, 0.1, "#c8a13a", -45.0, 3.68, -3.46);
+  sign(root, ["32 KM", "DE TOURNÉE"], 1.8, 1.1, -45.0, 3.0, -3.4, "#f4e8c8", "#2e4a8a");
 
   // ===== CHURCH (x -30.5): spire, clock, rose window, buttresses =====
   const church = grp(root, -30.5, 0, -11.5);
@@ -1254,7 +1286,9 @@ export function buildEnvironment(): { root: THREE.Group; dyn: EnvDyn } {
   }
   carvedFace(bridge, 1.78, 2.05, 0, 0.85, 77); // river-god face on the keystone
   handLantern(root, -7.9, 2.6, -6.6); handLantern(root, -4.1, 2.6, -6.6);
-  signPost(root, ["LA RIVIÈRE"], 2.5, 0.95, -3.4, -4.7, "#1f4a5e", "#d8f2f7");
+  // QA f449: was x-3.4 w2.5 z-4.7, cropped + hero-occluded at low-dolly (hero ~-8.3,
+  // cam dx-2.6 dz3.8). Now x-2.8 w1.9 z-5.2: fully in frame, clear of hero projection.
+  signPost(root, ["LA RIVIÈRE"], 1.9, 0.85, -2.8, -5.2, "#1f4a5e", "#d8f2f7");
   // stepping stones + duck family
   for (let i = 0; i < 6; i++) ball(root, 0.55 - i * 0.03, [SC, SC2, SC3][i % 3], -11.5 + i * 0.4, 0.12, -7.4 - i * 1.35, 0.42, 1.2, 1);
   const duck = (x: number, z: number, s: number, c: string) => {
@@ -1321,13 +1355,14 @@ export function buildEnvironment(): { root: THREE.Group; dyn: EnvDyn } {
     cyl(g, 0.07, 0.1, 3.0, WOOD_D, 0, 0, 0, 8);
     ball(g, 0.11, "#c8a13a", 0, 3.08, 0);
     arms.forEach(([label, dir], i) => {
-      const arm = sign(g, [label], 1.85, 0.42, dir * 0.95, 2.68 - i * 0.52, 0.05, "#f4e8c8", INK, dir > 0 ? 0 : Math.PI);
-      void arm;
+      // QA f312 blank brown slab: dir<0 arms were ry=PI, showing the unpainted board back
+      // to camera. All arms now face +z (readable, fitText); the cone tip shows direction.
+      sign(g, [label], 1.85, 0.42, dir * 0.95, 2.68 - i * 0.52, 0.05, "#f4e8c8", INK, 0);
       cone(g, 0.16, 0.42, WOOD_D, dir * 2.05, 2.48 - i * 0.52, 0.05, 4).rotation.z = dir * -Math.PI / 2;
     });
     return g;
   };
-  fingerPost(-44.2, -3.6, [["POSTE", -1], ["RIVIÈRE", 1], ["ÉGLISE", -1]]);
+  fingerPost(-41.5, -3.6, [["POSTE", -1], ["RIVIÈRE", 1], ["ÉGLISE", -1]]); // QA f312: was -44.2, arms cropped/blank in pocket frame; now fully out of it
   fingerPost(2.2, -3.6, [["RIVIÈRE", -1], ["JARDIN", 1], ["PALAIS", 1]]);
   fingerPost(38.6, -3.6, [["PALAIS", -1], ["MAIRIE", 1], ["CIMETIÈRE", 1]]);
   // cottage gardens in front of village houses: hedges, roses, fences, birdbath
@@ -1381,8 +1416,13 @@ export function buildEnvironment(): { root: THREE.Group; dyn: EnvDyn } {
   // lens (dz 2.4-5.6) and read as giant green balls. Foreground depth now comes from
   // the low fences, flower drifts, grass tufts and stone piles below — all recognisable,
   // all under 0.55 m, none covering the lane sightline.
-  stonePile(root, -49.5, 3.3, 0.52, 401); stonePile(root, 6.2, 3.3, 0.58, 402);
-  stonePile(root, 31.5, 3.3, 0.55, 403); stonePile(root, 48.5, 3.3, 0.5, 404);
+  // QA f62 orange blob = stonePile at (-49.5, z+3.3): lens dz~3.4 rode straight past it,
+  // merged stones filled bottom-right unrecognisable. ALL piles moved lane-side z-3.35
+  // (>=5.7 m from lens at dz>=2.4, recognisable graded stones); fg depth = fences/flowers.
+  // Checked u0-0.26 fg: fences z3.55/3.65 h<=0.52 recognisable pickets/rails, flower/
+  // grass/poppy dots s<=0.075 at ground level — no other blob trap on the camera path.
+  stonePile(root, -52.8, -3.35, 0.52, 401); stonePile(root, 2.9, -3.35, 0.58, 402);
+  stonePile(root, 31.5, -3.35, 0.55, 403); stonePile(root, 48.5, -3.35, 0.5, 404);
   basket(root, -20.5, 0, -3.45); basket(root, 17.8, 0, -3.45); sack(root, 44.5, -3.5);
 
   // ===== CHEVAL'S COTTAGE + VEGETABLE GARDEN (x 3..15) =====
@@ -2041,7 +2081,7 @@ export const ENVIRONMENT_INVENTORY: string[] = [
   "visitors gravel patch",
   // foreground parallax
   "foreground picket/rail fences", "foreground flower drifts", "poppies", "grass tufts",
-  "foreground stone piles", "foreground baskets + sacks",
+  "lane-side stone piles", "foreground baskets + sacks",
 ];
 
 /** Physical-truth gate (framing.ts): every sign board must be readable + inside safe
