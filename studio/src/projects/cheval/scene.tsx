@@ -79,6 +79,151 @@ const propAt = (u: number): PropKind =>
     : u < 0.52 ? "trowel" : u < 0.60 ? "lantern" : u < 0.63 ? "magazine"
     : u < 0.76 ? "trowel" : "none";
 
+// --- ROUND 2 scene-level beat props (agent 3/6) ---
+// Env dreamGhost sat at (-45.5,6.4,-17) pale-blue: invisible in shot2. Pocket
+// insert did not exist. River/bridge sit at z=-11.2: out of the riverbank
+// frame. These solid, ink-outlined props live in scene space at hero scale.
+type FadeMat = { m: THREE.Material & { opacity: number }; base: number };
+const fadeMats = (g: THREE.Group): FadeMat[] => {
+  const out: FadeMat[] = []; const seen = new Set<THREE.Material>();
+  g.traverse((o) => { const m = (o as THREE.Mesh).material as FadeMat["m"] | undefined;
+    if (m && "opacity" in m && !seen.has(m)) { seen.add(m); m.transparent = true; out.push({ m, base: m.opacity }); } });
+  return out;
+};
+const setFade = (list: FadeMat[], k: number) => list.forEach(({ m, base }) => { m.opacity = base * k; });
+// solid shape + plum ink silhouette shell (template ink look, not a flat card)
+function solid(parent: THREE.Group, geo: THREE.BufferGeometry, color: string,
+  x: number, y: number, z: number, opacity = 1, ink = true) {
+  const m = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({
+    color, transparent: opacity < 1, opacity, emissive: new THREE.Color(color), emissiveIntensity: 0.18 }));
+  m.position.set(x, y, z); parent.add(m);
+  if (ink) { const shell = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({
+      color: "#241726", side: THREE.BackSide, transparent: true, opacity: Math.min(1, opacity + 0.15) }));
+    shell.scale.setScalar(1.045); m.add(shell); }
+  return m;
+}
+const seeded = (i: number) => { const s = Math.sin(i * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
+
+function buildGhostPalace(root: THREE.Group) {
+  const g = new THREE.Group(); root.add(g);
+  const V = "#b678e8", P = "#f2a7d8", L = "#e6c8ff", D = "#7d4fc9";
+  solid(g, new THREE.BoxGeometry(7.6, 2.6, 2.2), V, 0, 1.3, 0, 0.62);            // main hall
+  solid(g, new THREE.BoxGeometry(6.0, 1.7, 2.0), P, 0, 3.4, -0.1, 0.62);         // upper tier
+  for (const dx of [-3.4, -1.7, 0, 1.7, 3.4])                                    // colonnade
+    solid(g, new THREE.CylinderGeometry(0.30, 0.38, 2.9, 10), L, dx, 1.45, 1.25, 0.7);
+  for (const dx of [-3.1, 3.1]) {                                                // spire towers
+    solid(g, new THREE.CylinderGeometry(0.62, 0.85, 4.6, 12), V, dx, 2.3, 0, 0.66);
+    solid(g, new THREE.ConeGeometry(0.95, 2.1, 12), D, dx, 5.6, 0, 0.72);
+    solid(g, new THREE.SphereGeometry(0.22, 10, 8), "#ffe9a8", dx, 6.85, 0, 0.95, false);
+  }
+  const dome = solid(g, new THREE.SphereGeometry(1.55, 18, 12), P, 0, 4.9, -0.1, 0.66);
+  dome.scale.y = 0.85;
+  solid(g, new THREE.ConeGeometry(0.42, 1.7, 10), D, 0, 6.7, -0.1, 0.72);       // central spire
+  solid(g, new THREE.SphereGeometry(0.26, 10, 8), "#ffe9a8", 0, 7.75, -0.1, 0.95, false);
+  for (const dx of [-1.55, 1.55]) {                                              // giant guardians
+    solid(g, new THREE.CylinderGeometry(0.34, 0.52, 2.6, 10), D, dx, 1.3, 1.15, 0.7);
+    solid(g, new THREE.SphereGeometry(0.42, 12, 10), P, dx, 2.95, 1.15, 0.75);
+    solid(g, new THREE.ConeGeometry(0.30, 0.9, 8), L, dx, 3.65, 1.15, 0.75);
+    for (const s of [-1, 1]) { const arm = solid(g, new THREE.CylinderGeometry(0.13, 0.16, 1.5, 8),
+      D, dx + s * 0.55, 1.9, 1.15, 0.7); arm.rotation.z = s * 0.7; }
+  }
+  for (let i = 0; i < 7; i++)                                                    // lit dream windows
+    solid(g, new THREE.BoxGeometry(0.34, 0.55, 0.1), "#ffe9a8", -2.7 + i * 0.9, 1.55, 1.16, 0.95, false);
+  const glow = solid(g, new THREE.SphereGeometry(4.6, 20, 14), "#d98ae8", 0, 3.4, -1.2, 0.16, false);
+  glow.scale.set(1.15, 0.95, 0.45);
+  const sparks: THREE.Mesh[] = [];
+  for (let i = 0; i < 22; i++) { const sp = solid(g, new THREE.OctahedronGeometry(0.09 + seeded(i) * 0.09),
+    i % 2 ? "#ffe9a8" : "#f2c8ff", -4.4 + seeded(i + 40) * 8.8, 0.4 + seeded(i + 80) * 7.2,
+    0.8 + seeded(i + 120) * 1.6, 0.95, false); sparks.push(sp); }
+  g.visible = false;
+  return { g, sparks, mats: fadeMats(g) };
+}
+
+function buildPocketInsert(root: THREE.Group) {
+  const g = new THREE.Group(); root.add(g);
+  // macro coat torso panel + pocket, centred on hero torso (camera macro beat)
+  const panel = solid(g, new THREE.BoxGeometry(1.55, 1.5, 0.34), "#27407c", 0, 0, 0);
+  panel.rotation.x = -0.12;
+  solid(g, new THREE.BoxGeometry(0.16, 1.5, 0.06), "#1b2c58", -0.55, 0, 0.19, 1, false); // placket
+  for (let i = 0; i < 3; i++) solid(g, new THREE.CylinderGeometry(0.075, 0.075, 0.05, 12),
+    "#e8b34a", -0.55, 0.48 - i * 0.42, 0.23, 1, false).rotation.x = Math.PI / 2;        // brass buttons
+  const strap = solid(g, new THREE.BoxGeometry(0.24, 1.9, 0.07), "#7a4a26", 0.28, 0.05, 0.2, 1, false);
+  strap.rotation.z = 0.55;                                                              // mailbag strap
+  solid(g, new THREE.BoxGeometry(0.92, 0.78, 0.16), "#2f4c92", 0.08, -0.28, 0.22);      // pocket body
+  const flap = solid(g, new THREE.BoxGeometry(0.98, 0.30, 0.10), "#1f3568", 0.08, 0.16, 0.30);
+  flap.rotation.x = -0.35;                                                               // pocket flap, open
+  solid(g, new THREE.BoxGeometry(0.84, 0.10, 0.05), "#0e1830", 0.08, 0.02, 0.31, 1, false); // pocket mouth
+  for (let i = 0; i < 6; i++) solid(g, new THREE.BoxGeometry(0.09, 0.025, 0.02), "#f2d492",
+    -0.28 + i * 0.145, -0.60, 0.31, 1, false);                                           // stitching
+  solid(g, new THREE.CylinderGeometry(0.07, 0.07, 0.05, 12), "#e8b34a", 0.08, -0.28, 0.32, 1, false)
+    .rotation.x = Math.PI / 2;
+  // hand gripping the stone (animated as one unit into the pocket)
+  const hand = new THREE.Group(); g.add(hand);
+  solid(hand, new THREE.SphereGeometry(0.21, 14, 10), "#f2c49b", 0.16, 0.10, 0.02).scale.set(1.15, 0.8, 0.9);
+  for (let i = 0; i < 4; i++) { const fg = solid(hand, new THREE.CylinderGeometry(0.045, 0.05, 0.30, 8),
+    "#f2c49b", -0.10 + i * 0.085, -0.06, 0.10); fg.rotation.z = 0.5 - i * 0.18; fg.rotation.x = 0.5; }
+  const thumb = solid(hand, new THREE.CylinderGeometry(0.05, 0.055, 0.26, 8), "#eab086", 0.30, -0.08, 0.10);
+  thumb.rotation.z = -0.8;
+  const cuff = solid(hand, new THREE.CylinderGeometry(0.17, 0.19, 0.30, 12), "#27407c", 0.42, 0.30, -0.05);
+  cuff.rotation.z = -0.9;                                                                // coat cuff / sleeve
+  const stone = solid(hand, new THREE.DodecahedronGeometry(0.19, 0), "#b9c8bd", -0.02, -0.10, 0.12);
+  stone.scale.set(1, 1.2, 0.85);
+  const spiral = solid(hand, new THREE.TorusGeometry(0.085, 0.032, 8, 20), "#7d9b8a", -0.02, -0.08, 0.27, 1, false);
+  const glow = solid(hand, new THREE.SphereGeometry(0.42, 16, 12), "#ffd98a", -0.02, -0.08, 0.10, 0.30, false);
+  const sparks: THREE.Mesh[] = [];
+  for (let i = 0; i < 12; i++) sparks.push(solid(hand, new THREE.OctahedronGeometry(0.035 + seeded(i + 7) * 0.04),
+    "#ffe9a8", -0.02 + Math.cos(i * 2.4) * 0.34, -0.08 + Math.sin(i * 2.4) * 0.30, 0.22, 0.95, false));
+  g.visible = false;
+  return { g, hand, stone, spiral, glow, sparks, mats: fadeMats(g) };
+}
+
+function buildRiverbank(root: THREE.Group) {
+  const g = new THREE.Group(); g.position.set(-9.5, 0, 0); root.add(g);
+  // near river band behind hero (env river at z=-11.2 never enters frame)
+  const water = solid(g, new THREE.BoxGeometry(17, 0.14, 3.4), "#3f9ec4", 0, 0.10, -3.6, 0.92, false);
+  solid(g, new THREE.BoxGeometry(17, 0.30, 0.7), "#c9b183", 0, 0.06, -1.75, 1, false);   // sandy bank lip
+  solid(g, new THREE.BoxGeometry(17, 0.42, 0.8), "#8fae6a", 0, 0.10, -5.55, 1, false);   // far grass bank
+  const lines: THREE.Mesh[] = [];
+  for (let i = 0; i < 16; i++) lines.push(solid(g, new THREE.BoxGeometry(0.7 + seeded(i) * 0.9, 0.045, 0.09),
+    i % 3 ? "#bfeaf7" : "#ffffff", -7.6 + seeded(i + 30) * 15.2, 0.20, -4.9 + seeded(i + 60) * 2.6, 0.85, false));
+  // sculpted strange stones flanking hero, each unique (spiral / face / stack)
+  const stones: THREE.Group[] = [];
+  const stoneAt = (x: number, z: number, s: number, kind: number, col: string) => {
+    const st = new THREE.Group(); st.position.set(x, 0, z); g.add(st); stones.push(st);
+    const b = solid(st, new THREE.DodecahedronGeometry(0.55 * s, 0), col, 0, 0.5 * s, 0);
+    b.scale.set(1, 1.25, 0.85); b.rotation.y = seeded(kind + 3) * 1.2;
+    if (kind % 3 === 0) solid(st, new THREE.TorusGeometry(0.24 * s, 0.07 * s, 8, 22), "#7d9b8a", 0, 0.55 * s, 0.42 * s, 1, false);
+    if (kind % 3 === 1) { for (const e of [-0.16, 0.16]) solid(st, new THREE.SphereGeometry(0.07 * s, 8, 8),
+        "#241726", e * s, 0.68 * s, 0.45 * s, 1, false);
+      solid(st, new THREE.TorusGeometry(0.15 * s, 0.04 * s, 6, 16, Math.PI), "#5d6b60", 0, 0.42 * s, 0.46 * s, 1, false)
+        .rotation.z = Math.PI; }
+    if (kind % 3 === 2) solid(st, new THREE.DodecahedronGeometry(0.34 * s, 0), "#c4a189", 0.12 * s, 1.25 * s, 0);
+    solid(st, new THREE.DodecahedronGeometry(0.22 * s, 0), "#9db3a8", 0.55 * s, 0.18 * s, 0.3 * s);
+  };
+  stoneAt(-3.4, -2.1, 1.25, 0, "#a8b8a4"); stoneAt(-2.1, -2.7, 0.95, 1, "#b9a88f");
+  stoneAt(1.9, -2.3, 1.15, 2, "#9db3a8"); stoneAt(3.3, -2.9, 0.9, 3, "#b9c8bd");
+  stoneAt(-5.2, -3.0, 1.0, 4, "#a89bb0"); stoneAt(5.4, -2.4, 1.05, 5, "#a8b8a4");
+  stoneAt(-1.2, 1.9, 0.55, 6, "#b9a88f"); stoneAt(2.6, 2.2, 0.5, 7, "#9db3a8");          // fg depth layer
+  // arched bridge silhouette, back-right of hero
+  const bridge = new THREE.Group(); bridge.position.set(4.6, 0, -5.2); bridge.rotation.y = -0.35; g.add(bridge);
+  for (let i = 0; i < 7; i++) { const a = (i / 6 - 0.5) * Math.PI * 0.85;
+    const seg = solid(bridge, new THREE.BoxGeometry(0.95, 0.34, 1.1), i % 2 ? "#c9b183" : "#b39b6e",
+      Math.sin(a) * 3.1, 0.55 + Math.cos(a) * 1.55, 0); seg.rotation.z = -a * 0.8;
+    solid(bridge, new THREE.SphereGeometry(0.14, 8, 8), "#e8dcc2", Math.sin(a) * 3.1, 1.05 + Math.cos(a) * 1.55, 0.5, 1, false); }
+  for (const sx of [-2.9, 2.9]) solid(bridge, new THREE.BoxGeometry(0.7, 1.6, 1.2), "#a68d5f", sx, 0.4, 0);
+  // reeds along the bank, swaying (idle motion)
+  const reeds: THREE.Mesh[] = [];
+  for (let i = 0; i < 26; i++) { const x = -7.8 + seeded(i + 90) * 15.6;
+    if (Math.abs(x + 1.5) < 1.1) continue;                                             // keep hero sightline clear
+    const r = solid(g, new THREE.ConeGeometry(0.09, 1.0 + seeded(i + 5) * 0.8, 6),
+      i % 4 ? "#4c8a4a" : "#7ab648", x, 0.65, -2.15 - seeded(i + 15) * 0.5);
+    solid(g, new THREE.CylinderGeometry(0.055, 0.07, 0.34, 6), "#7a4a26", x, 1.25 + seeded(i + 5) * 0.8,
+      -2.15 - seeded(i + 15) * 0.5, 1, false);                                          // cattail head
+    reeds.push(r); }
+  g.visible = false;
+  return { g, water, lines, reeds, mats: fadeMats(g) };
+}
+
 export const ChevalWorld: React.FC = () => {
   const f = useCurrentFrame();
   const { camera, scene } = useThree();
@@ -87,7 +232,10 @@ export const ChevalWorld: React.FC = () => {
     const cast = buildCast(env.root);
     const cloudBase = env.dyn.clouds.map((c) => c.position.x);
     const birdBase = env.dyn.birds.map((b) => b.group.position.clone());
-    return { ...env, ...cast, cloudBase, birdBase };
+    const ghost = buildGhostPalace(env.root);
+    const pocket = buildPocketInsert(env.root);
+    const riverbank = buildRiverbank(env.root);
+    return { ...env, ...cast, cloudBase, birdBase, ghost, pocket, riverbank };
   }, []);
   const u = clamp01(f / TOTAL);
   const t = f / FPS;
@@ -134,16 +282,53 @@ export const ChevalWorld: React.FC = () => {
   const tombK = clamp01((u - 0.826) / 0.05);
   d.tomb.visible = u >= 0.826;
   d.tomb.scale.y = 0.2 + 0.8 * smooth(tombK);
-  // dream ghost palace fades in/out around the dream beat
-  const ghostK = smooth((u - 0.055) / 0.03) * (1 - smooth((u - 0.14) / 0.035));
-  d.dreamGhost.visible = ghostK > 0.01;
-  if (d.dreamGhost.visible) {
-    d.dreamGhost.traverse((o) => {
-      const m = (o as THREE.Mesh).material as THREE.MeshBasicMaterial | undefined;
-      if (m && "opacity" in m) { m.transparent = true; m.opacity = 0.42 * ghostK; }
-    });
-    const s = 0.85 + 0.15 * ghostK;
-    d.dreamGhost.scale.set(s, s, s);
+  // dream ghost palace (ROUND 2): env ghost at z=-17 was invisible; scene
+  // ghost now towers ~7.5 units behind hero, violet-pink, u 0.055-0.125 only.
+  d.dreamGhost.visible = false;
+  const ghostK = smooth((u - 0.055) / 0.018) * (1 - smooth((u - 0.112) / 0.016));
+  const gh = built.ghost;
+  gh.g.visible = ghostK > 0.01;
+  if (gh.g.visible) {
+    setFade(gh.mats, ghostK);
+    const s = 0.82 + 0.18 * ghostK + Math.sin(t * 1.6) * 0.012;   // breathing dream
+    gh.g.scale.set(s, s, s);
+    gh.g.position.set(px + 3.3, 0.15 + Math.sin(t * 0.9) * 0.14, -7.5);
+    gh.g.rotation.y = -0.10 + Math.sin(t * 0.5) * 0.03;
+    gh.sparks.forEach((sp, i) => { sp.rotation.y = t * (1.5 + seeded(i));
+      const p = 0.7 + 0.5 * Math.sin(t * 4 + i * 1.7); sp.scale.setScalar(p); });
+  }
+  // pocket insert (ROUND 2) u 0.13-0.175: macro coat pocket on hero torso,
+  // hand lowers the glowing stone in, sparkles, then withdraws empty.
+  const pk = built.pocket;
+  const pkK = smooth((u - 0.128) / 0.010) * (1 - smooth((u - 0.166) / 0.010));
+  pk.g.visible = pkK > 0.01;
+  if (pk.g.visible) {
+    setFade(pk.mats, pkK);
+    pk.g.position.set(px + 0.08, 1.02 + Math.sin(t * 2.2) * 0.015, 0.42);
+    pk.g.rotation.y = -0.18; pk.g.rotation.x = 0.10;
+    const drop = smooth((u - 0.136) / 0.020);                      // stone descends
+    const lift = smooth((u - 0.158) / 0.010);                      // hand leaves, stone stays
+    pk.hand.position.set(0.10 - drop * 0.04, 0.78 - drop * 0.72 + lift * 0.55, 0.34 - drop * 0.10);
+    pk.hand.rotation.z = -0.25 + drop * 0.35 - lift * 0.2;
+    const stoneIn = drop > 0.92;
+    pk.stone.visible = !stoneIn || lift < 0.05;                    // swallowed by pocket mouth
+    pk.spiral.visible = pk.stone.visible; pk.glow.visible = pk.stone.visible;
+    pk.stone.rotation.y = t * 1.2; pk.stone.rotation.x = Math.sin(t * 2) * 0.2;
+    pk.glow.scale.setScalar(1 + 0.25 * Math.sin(t * 6));
+    pk.sparks.forEach((sp, i) => { sp.visible = pk.stone.visible;
+      sp.rotation.y = t * 3 + i; sp.scale.setScalar(0.7 + 0.6 * Math.abs(Math.sin(t * 5 + i * 2.1))); });
+  }
+  // riverbank (ROUND 2) u ~0.185-0.27: near river band, sculpted stones,
+  // bridge and reeds around hero (fixed world x=-9.5, hero passes through).
+  const rb = built.riverbank;
+  const rbK = smooth((u - 0.188) / 0.014) * (1 - smooth((u - 0.258) / 0.016));
+  rb.g.visible = rbK > 0.01;
+  if (rb.g.visible) {
+    setFade(rb.mats, rbK);
+    rb.lines.forEach((ln, i) => { ln.position.x = -7.6 + ((seeded(i + 30) * 15.2 + t * (0.35 + seeded(i) * 0.4)) % 15.2);
+      ln.scale.x = 1 + 0.3 * Math.sin(t * 3 + i * 1.9); });
+    rb.reeds.forEach((r, i) => { r.rotation.z = Math.sin(t * 1.8 + i * 1.3) * 0.09; });
+    rb.water.position.y = 0.10 + Math.sin(t * 2.4) * 0.015;
   }
   // hero stone ring pulse: hook + callback
   const ringK = (u < 0.06 ? 1 - u / 0.06 : 0) + (u > 0.95 ? (u - 0.95) / 0.05 : 0);

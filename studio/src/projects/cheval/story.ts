@@ -118,18 +118,26 @@ export type CamKey = { u: number; dx: number; dy: number; dz: number; lx: number
 // smootherstep: one continuous travelling move, no cuts, a new named move
 // every key (1.5-2.7 s). roll |.| <= 0.05 rad, alternating sign.
 export const CAMS: CamKey[] = [
-  // --- hook: the stone (0.00) ---
-  { u: 0.000, dx: -1.3, dy: 0.35, dz: 2.6, lx: 0.3, ly: 0.35, lz: 0, fov: 38, roll: -0.05 }, // GROUND-LEVEL ECU insert: stone huge in fg, boot + mailbag swing in above it
-  { u: 0.035, dx: -2.0, dy: 1.55, dz: 3.4, lx: 0.0, ly: 1.15, lz: 0, fov: 36, roll: 0.05 },  // whip-orbit UP from stone to stumbling face, CLOSE (d~3.9)
-  // --- dream palace ghost (0.07) ---
-  { u: 0.070, dx: -4.0, dy: 3.00, dz: 7.0, lx: 1.5, ly: 1.60, lz: -2.0, fov: 44, roll: 0 },  // CRANE-UP reveal, TRUE WIDE 1/2: Cheval ~30% fg-left, ghost palace towering behind
-  { u: 0.105, dx: -1.9, dy: 1.80, dz: 3.0, lx: 1.2, ly: 1.50, lz: -1.5, fov: 38, roll: -0.03 }, // OVER-SHOULDER push: Cheval big edge-left, ghost spires fill what he stares at
-  // --- stone in pocket (0.14) ---
-  { u: 0.140, dx: -1.1, dy: 2.70, dz: 2.4, lx: 0.0, ly: 0.90, lz: 0, fov: 34, roll: 0.04 },  // TOP-DOWN insert: hand + stone into coat pocket, torso fills frame
-  { u: 0.175, dx: -1.8, dy: 1.60, dz: 3.2, lx: 0.0, ly: 1.18, lz: 0, fov: 35, roll: -0.02 }, // push from pocket up to wonder face, CLOSE (d~3.7)
-  // --- riverbank stones (0.21) ---
-  { u: 0.210, dx: 3.2, dy: 2.00, dz: 4.6, lx: -0.3, ly: 0.90, lz: -0.5, fov: 42, roll: 0.03 }, // ORBIT medium: river + sculpted stones behind a full-body Cheval
-  { u: 0.250, dx: -2.6, dy: 0.55, dz: 3.8, lx: 0.4, ly: 0.85, lz: 0, fov: 40, roll: -0.04 },  // LOW DOLLY: fg rocks slide past frame edges, Cheval gathering large mid-frame
+  // --- hook: the stone (0.00) --- ROUND-2 QA: pulled back + look lowered so the
+  // whole head (top y~0.15, head ~17%) and feet (y~0.73) sit in frame, face clear
+  // of the caption band; low tracking still reads the trip, no ground ECU crop.
+  { u: 0.000, dx: -2.0, dy: 1.05, dz: 3.7, lx: 0.1, ly: 0.68, lz: 0, fov: 38, roll: -0.04 }, // LOW TRACKING full-body hook: Cheval ~58%, stone at his feet, head whole
+  { u: 0.035, dx: -2.1, dy: 1.45, dz: 3.6, lx: 0.0, ly: 0.82, lz: 0, fov: 36, roll: 0.04 },  // orbit UP to stumbling face, medium full-body ~61%, feet y~0.79
+  // --- dream palace ghost (0.07) --- ROUND-2 QA: was ~24% body (eyeballed ~15%);
+  // closer + narrower fov = ~31% fg-left (heroX~0.36), look past him so the ghost
+  // palace (scene agent: close behind him) owns the upper-right of frame.
+  { u: 0.070, dx: -3.3, dy: 2.55, dz: 5.9, lx: 1.8, ly: 1.15, lz: -2.0, fov: 43, roll: 0 },  // CRANE-UP reveal, TRUE WIDE 1/2: Cheval ~31% fg-left, ghost palace behind-right
+  { u: 0.105, dx: -2.4, dy: 1.75, dz: 4.1, lx: 1.0, ly: 0.88, lz: -1.3, fov: 38, roll: -0.03 }, // OVER-SHOULDER push ~50%: face upper, feet y~0.82, ghost spires in his eyeline
+  // --- stone in pocket (0.14) --- ROUND-2 QA: true MACRO insert, not a medium.
+  // Lens 1.7 from the torso, aimed at pocket height (ly 0.60): hand/stone/pocket
+  // land centre-upper (x~0.52, y~0.30), torso fills frame, head exits top by
+  // design (insert exception), cobble gone. Push-in/out either side is continuous.
+  { u: 0.140, dx: -0.55, dy: 1.45, dz: 1.65, lx: 0.18, ly: 0.60, lz: 0, fov: 33, roll: 0.04 }, // TOP-DOWN MACRO insert: hand + stone into coat pocket, torso fills frame
+  { u: 0.175, dx: -2.3, dy: 1.50, dz: 3.9, lx: 0.9, ly: 0.82, lz: -0.6, fov: 36, roll: -0.02 }, // pull back to wonder face ~56% left; lx aims past him so 32 KM sign sits WHOLE (x 0.40-0.93), never cropped
+  // --- riverbank stones (0.21) --- ROUND-2 QA: closer + lower (dy 2.0->1.15) =
+  // ~47% hero, horizon raised so the empty cobble slab shrinks; CHAMPS sign whole.
+  { u: 0.210, dx: 2.65, dy: 1.15, dz: 4.05, lx: -0.2, ly: 0.82, lz: -0.5, fov: 41, roll: 0.03 }, // LOW ORBIT medium ~47%: river + sculpted stones behind full-body Cheval
+  { u: 0.250, dx: -2.7, dy: 0.95, dz: 4.1, lx: 0.25, ly: 0.88, lz: -0.3, fov: 39, roll: -0.04 },  // LOW DOLLY ~48%: LA RIVIERE sign WHOLE right of him (x 0.50-0.94), fg rocks at edges
   // --- masonry / first wall (0.29) ---
   { u: 0.290, dx: -2.8, dy: 1.35, dz: 4.2, lx: 0.6, ly: 0.95, lz: -0.8, fov: 39, roll: 0.02 }, // PUSH-IN medium on first wall, Cheval + wall both large
   { u: 0.325, dx: 1.6, dy: 1.15, dz: 3.0, lx: 0.2, ly: 1.05, lz: 0, fov: 34, roll: -0.03 },   // side ECU insert: trowel, wet cement, stone pressed home, face still in frame top

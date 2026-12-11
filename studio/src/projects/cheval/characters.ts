@@ -34,7 +34,7 @@ export type Accessory =
   | "cane" | "caneThin" | "basketHip" | "toteBag" | "backpackStraps" | "cameraChest" | "phoneUp"
   | "headphones" | "hoodie" | "pufferQuilt" | "skirt" | "shorts" | "patches" | "flourDust"
   | "freckles" | "wrinkles" | "neckerchief" | "scarf" | "brooch" | "keysWaist" | "medalChain"
-  | "shirtTie" | "bookChest" | "dressHem" | "sneakerStripes" | "jeansCuffs" | "watchChain" | "scrollHand";
+  | "shirtTie" | "bookChest" | "dressHem" | "sneakerStripes" | "jeansCuffs" | "watchChain" | "scrollHand" | "coatPocket";
 
 export type CharId =
   | "chevalYoung" | "chevalMid" | "chevalOld" | "claire" | "aliceChild" | "aliceTeen"
@@ -62,7 +62,7 @@ export const CAST: Record<CharId, CastEntry> = {
     id: "chevalYoung", name: "Ferdinand Cheval (43)", role: "postman, the dreamer", age: "43",
     outfit: { jacket: "#27436e", pants: "#3a3f4a", boots: "#2a2018", hat: "cap", cap: "#1f3355", belt: null, buttons: "#e8c45a", skin: "#f0c297" },
     seed: 101, scaleX: 0.96, scaleY: 1.0, stoop: 0, defaultExpr: "neutral",
-    accessories: ["beardFull", "satchel", "neckerchief", "watchChain"],
+    accessories: ["beardFull", "satchel", "neckerchief", "watchChain", "coatPocket"],
     detail: { hair: "#3a2a1e", beard: "#3a2a1e", accent: "#8a5a34", accent2: "#c23b2e" },
     signature: "leather mail satchel stuffed with letters, brass-button navy uniform",
     silhouette: "lean postman, peaked cap, full dark beard, satchel bulge at left hip",
@@ -224,6 +224,11 @@ export type CharSpec = {
   /** multiplies the character's own scaleX/scaleY silhouette */
   scale?: number;
   prop?: PropKind;
+  /** 0..1 hand-to-coat-pocket reach (stone in hand -> pocket); auto-derived for the
+   *  young Cheval pocket beat u 0.13-0.175 when frame is given and this is unset */
+  pocket?: number;
+  /** internal: frame-derived expr/idle/pocket already resolved (effectiveSpec) */
+  resolved?: boolean;
   blink?: boolean | number;
   /** frame number -> automatic deterministic blink (every ~3 s, offset per character) */
   frame?: number;
@@ -726,6 +731,44 @@ function overlay(p: Pen, e: CastEntry, s: CharSpec, L: LM, phase = 0) {
     }
   }
 
+  // ---- coat pocket + reaching hand (macro-insert readable, QA f249/f250):
+  // big flap pocket on the near hip, cream stitching, brass button; the watch
+  // chain already arcs into it. When pocket>0 the near arm is redrawn as a
+  // thick outlined sleeve carrying the swirl stone to the pocket mouth, then
+  // the stone peeks out of the pocket. Plum ink outlines throughout. ----
+  if (e.accessories.includes("coatPocket")) {
+    const k = Math.max(0, Math.min(1, s.pocket ?? 0));
+    const px0 = side ? 300 + 3 * u : 300 + 15 * u, pw = (side ? 27 : 27) * u;
+    const py0 = torsoBot - 40 * u, ph = 58 * u;
+    const coat = (s.outfit ?? e.outfit).jacket;
+    p.poly([[px0, py0], [px0 + pw, py0 - 3 * u], [px0 + pw - 3 * u, py0 + ph], [px0 + 3 * u, py0 + ph]],
+      shade(coat, 1.45), 5.5 * u); // lighter than coat so it reads at macro distance
+    p.poly([[px0 - 2 * u, py0 - 4 * u], [px0 + pw + 2 * u, py0 - 7 * u], [px0 + pw - 1 * u, py0 + 13 * u],
+      [px0 + 1 * u, py0 + 15 * u]], shade(coat, 0.78), 5 * u); // flap
+    for (let i = 0; i < 5; i++) // cream stitch dashes down both seams
+      for (const sx of [px0 + 5 * u, px0 + pw - 5 * u])
+        p.stroke([[sx, py0 + (18 + i * 8) * u], [sx, py0 + (23 + i * 8) * u]], 2.6 * u, "#f0e4cc");
+    p.dot(px0 + pw / 2, py0 + 5 * u, 4.2 * u, "#e8c45a"); // brass flap button
+    const mouth: P2 = [px0 + pw / 2, py0 + 2 * u];
+    if (k >= 0.85) { // stone deposited: swirl top peeking out of the pocket
+      blob(p, mouth[0], mouth[1] - 4 * u, 13 * u, 9 * u, "#a89a86", 4.5 * u);
+      p.arc(mouth[0] - 2 * u, mouth[1] - 6 * u, 7 * u, 4.5 * u, 180, 330, 2.6 * u, "#7a6e5a");
+    }
+    if (k > 0.03) {
+      const sm = k * k * (3 - 2 * k);
+      const hand: P2 = [handR[0] + (mouth[0] - handR[0]) * sm, handR[1] + (mouth[1] - 6 * u - handR[1]) * sm];
+      const sh: P2 = side ? [300 + 6 * u, chin + 0.14 * HH] : [300 + 40 * u, chin + 0.2 * HH];
+      const el: P2 = [(sh[0] + hand[0]) / 2 + (side ? 16 : 22) * u, (sh[1] + hand[1]) / 2 + 10 * u];
+      p.stroke([sh, el, hand], 13 * u); // plum ink sleeve outline (Pen default ink)
+      p.stroke([sh, el, hand], 8 * u, shade(coat, 0.72));
+      if (k < 0.85) { // the strange stone, big in the hand on its way in
+        blob(p, hand[0] + 8 * u, hand[1] - 8 * u, 15 * u, 11.5 * u, "#a89a86", 4.5 * u);
+        p.arc(hand[0] + 6 * u, hand[1] - 10 * u, 8 * u, 5.5 * u, 180, 330, 2.6 * u, "#7a6e5a");
+      }
+      p.dot(hand[0], hand[1], 6 * u); // ink-dot hand on the stone / pocket mouth
+    }
+  }
+
   // ---- staged hand prop (beat dressing, template scale, grip on the drawn hand;
   // when the right hand is waving the prop moves to the free left hand) ----
   const prop = s.prop ?? "none";
@@ -801,12 +844,56 @@ function overlay(p: Pen, e: CastEntry, s: CharSpec, L: LM, phase = 0) {
 const blinkOf = (e: CastEntry, s: CharSpec): boolean | number => {
   if (s.blink !== undefined) return s.blink;
   if (s.frame === undefined) return false;
-  const cyc = ((s.frame + e.seed * 7) % 97 + 97) % 97; // ~every 3.2 s, offset per character
+  // QA: blinks every 0.5-2.3 s — per-character period 45-69 f (1.5-2.3 s at
+  // 30 fps), seed offset so no two neighbours blink together; 3 f closed + 1 f half.
+  const period = 45 + ((e.seed * 13) % 25);
+  const cyc = (((s.frame + e.seed * 29) % period) + period) % period;
   return cyc < 3 ? 1 : cyc === 3 ? 0.5 : false;
 };
 
+/** Hero reaction beats, frame-exact vs word-timings.json (face lands 2-3 f
+ *  BEFORE the word): trip shock f21 ("tripped" 23), dazed recovery, palace
+ *  grin f110 ("palace." 112), dream wonder f155 ("dreamed" 158) settling to
+ *  smile_closed, nervous f210 ("fearing" 212), foot-strike shock f282
+ *  ("struck" 284), pocket wonder grin f322 ("carried" 324), relief f370
+ *  ("Next" 372), riverbank wonder shock f418 ("riverbank" 421). Overrides the
+ *  coarse scene exprAt only inside f0-446 (u 0-0.25); template faces only. */
+const heroExprAt = (f: number): Expr | null =>
+  f < 21 ? "neutral" : f < 53 ? "shock" : f < 85 ? "dazed" : f < 110 ? "smile"
+  : f < 128 ? "grin" : f < 155 ? "smile" : f < 169 ? "shock" : f < 210 ? "smile_closed"
+  : f < 243 ? "nervous" : f < 282 ? "neutral" : f < 322 ? "shock" : f < 370 ? "grin"
+  : f < 418 ? "relief" : f <= 446 ? "shock" : null;
+
+/** Resolve frame-derived life into the spec: hero reactions + pocket reach,
+ *  standing idle sway/head-tilt/look drift (nothing frozen >0.5 s; scene mesh
+ *  bob adds translation). Quantized (tilt/headTilt 0.5 deg, look 0.25, pocket
+ *  0.05) so Pool cache keys stay small. Idempotent via s.resolved. */
+export const effectiveSpec = (s: CharSpec): CharSpec => {
+  if (s.resolved || s.frame === undefined) return s;
+  const e = CAST[s.id], f = s.frame, out: CharSpec = { ...s, resolved: true };
+  if (s.id === "chevalYoung") {
+    const ex = heroExprAt(f);
+    if (ex) out.expr = ex;
+    if (s.pocket === undefined) { // pocket beat u 0.13-0.175 (f232-312, TOTAL 1784)
+      const u = f / 1784, sm = (x: number) => { const c = Math.max(0, Math.min(1, x)); return c * c * (3 - 2 * c); };
+      out.pocket = Math.round((sm((u - 0.13) / 0.02) * (1 - sm((u - 0.165) / 0.01))) / 0.05) * 0.05;
+    }
+    if ((out.pocket ?? 0) > 0.03) out.prop = "none"; // stone is in the reaching hand, not floating
+  }
+  if ((s.mode ?? "stand") === "stand" && !s.side) {
+    const per = 66 + ((e.seed * 7) % 25); // 2.2-3.0 s sway, seed-offset per character
+    const ph = (2 * Math.PI * (f + e.seed * 11)) / per;
+    const q5 = (v: number) => Math.round(v / 0.5) * 0.5;
+    out.tilt = q5((s.tilt ?? e.stoop) + 1.1 * Math.sin(ph));
+    out.headTilt = q5((s.headTilt ?? 0) + 1.8 * Math.sin(ph * 0.83 + 1.3));
+    if (s.look === undefined) out.look = Math.round(Math.sin(ph * 0.57 + 0.6) / 0.25) * 0.25;
+  }
+  return out;
+};
+
 /** draw one character (template body + signature accessories) on a 600x1000 design canvas */
-export const drawChar = (p: Pen, s: CharSpec) => {
+export const drawChar = (p: Pen, s0: CharSpec) => {
+  const s = effectiveSpec(s0);
   const e = CAST[s.id], o = s.outfit ?? e.outfit;
   const phase = ((s.phase ?? 0) % 1 + 1) % 1, mode = s.mode ?? "stand";
   const common = { expr: s.expr ?? e.defaultExpr, seed: s.seed ?? e.seed, blink: blinkOf(e, s), light: s.light };
@@ -833,6 +920,13 @@ export const drawChar = (p: Pen, s: CharSpec) => {
  *  and the head 18-11% — large and readable, never a giant head. */
 export const CHAR_SU = SU;
 export const CHAR_BODY_H = 1.68, CHAR_HEAD_H = 0.48, CHAR_CARD_H = 1000 * SU, CHAR_CARD_W = 600 * SU;
+/** repo proportions, verified QA round 2: bean head h/w 0.94 (toon headBlob,
+ *  seed jitter +-0.04), adult = 1 + torso 1.1 + legs 1.4 = 3.5 head-heights,
+ *  head 222 design units x SU 0.00216 = 0.48 world. Card scale is correct —
+ *  f0/f18 head crop is camera distance, not card scale: head <=30% of frame
+ *  height at fov 42 needs dist >= CHAR_MEDIUM_MIN_DIST (2.08). */
+export const CHAR_HEAD_HW = 0.94, CHAR_ADULT_HEAD_HEIGHTS = 3.5;
+export const CHAR_MEDIUM_MIN_DIST = CHAR_HEAD_H / (2 * 0.3 * Math.tan((42 * Math.PI) / 360));
 export const headFrameFraction = (dist: number, fovDeg = 42, scaleY = 1) =>
   (CHAR_HEAD_H * scaleY) / (2 * dist * Math.tan((fovDeg * Math.PI) / 360));
 export const bodyFrameFraction = (dist: number, fovDeg = 42, scaleY = 1) =>
@@ -909,7 +1003,8 @@ export const faceCamera = (m: THREE.Mesh, camPos: { x: number; z: number }, mirr
  *  Pool cache keys stay small. Applies silhouette scaleX/scaleY times spec.scale. Texture
  *  resolution follows the cast.ts distance tiers when spec.dist (or spec.cam + position via
  *  dist) is given; default tier is the medium-shot 1080x1800. */
-export const poseChar = (m: THREE.Mesh, s: CharSpec) => {
+export const poseChar = (m: THREE.Mesh, s0: CharSpec) => {
+  const s = effectiveSpec(s0);
   const e = CAST[s.id];
   const a = actors.get(m);
   if (!a) throw new Error("poseChar: mesh was not created by makeChar()");
@@ -919,7 +1014,7 @@ export const poseChar = (m: THREE.Mesh, s: CharSpec) => {
   const q = (v: number | undefined, step: number) => (v === undefined ? "" : Math.round(v / step) * step);
   const key = [s.id, s.side ? "S" : "F", s.mode ?? "stand", s.expr ?? e.defaultExpr, ph,
     q(s.wave, 0.1), s.seed ?? e.seed, s.prop ?? "none", blinkOf(e, s),
-    q(s.look, 0.25), s.facing ?? 0, q(s.tilt, 1), q(s.headTilt, 1), q(s.stride, 0.05),
+    q(s.look, 0.25), s.facing ?? 0, q(s.tilt, 0.5), q(s.headTilt, 0.5), q(s.stride, 0.05), q(s.pocket, 0.05),
     s.outfit ? JSON.stringify(s.outfit) : "", s.light ?? ""].join("|");
   const [w, h, k] = s.dist !== undefined ? tier(s.dist / (s.scale ?? 1)) : [1080, 1800, 1.8] as [number, number, number];
   a.r = pool.req(key, w, h, k, (p) => drawChar(p, { ...s, phase: ph }));

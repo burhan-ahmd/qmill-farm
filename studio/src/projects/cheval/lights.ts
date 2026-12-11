@@ -42,13 +42,17 @@ export const LIGHTS: Record<"day" | "golden" | "interior" | "night" | "lamp", Li
     sunCol: "#ffc070", sunI: 4.2, sky: "#3a2e3c", ground: "#4a3024", hemiI: 0.22,
     bias: -0.0005, normalBias: 0.025,
   },
+  // ROUND-2: dawn/golden de-oranged. The bridge sunset values (lit blue 0.24,
+  // sun #ffab5e) crushed every blue channel on the village lane (test sheet
+  // u0-0.14 read solid orange). Same two-tone structure, repo anchors kept:
+  // peach horizon #ffd08a, violet-blue shade/lift, warm-but-not-orange lit.
   golden: {
     az: 6, el: 7,
-    lit: [1.5, 0.68, 0.24], shade: [0.15, 0.15, 0.3], lift: [0.04, 0.06, 0.17], lambert: 0.35, sideK: 0.82, term: 0.07,
-    charTint: [1.0, 0.78, 0.56], charShade: 0.88, charGrad: 0.1, bodyGrad: 0.25, sideTint: [0.85, 0.80, 0.95],
+    lit: [1.45, 0.95, 0.62], shade: [0.16, 0.16, 0.32], lift: [0.04, 0.06, 0.18], lambert: 0.35, sideK: 0.82, term: 0.07,
+    charTint: [1.0, 0.87, 0.72], charShade: 0.88, charGrad: 0.1, bodyGrad: 0.25, sideTint: [0.82, 0.80, 0.98],
     blob: [0.75, 0.74, 0.9], actorShadow: true,
-    top: "#6a4f8c", hor: "#ffd08a", skyCurve: [0.05, 0.6, 1.0], fog: "#efb489", fogNear: 50, fogFar: 380, sunDisc: "#ffcf9e",
-    sunCol: "#ffab5e", sunI: 5.5, sky: "#d8b0b8", ground: "#8a6a60", hemiI: 0.5,
+    top: "#6a5f9e", hor: "#ffd08a", skyCurve: [0.05, 0.6, 1.0], fog: "#eac9a3", fogNear: 50, fogFar: 380, sunDisc: "#ffd9a8",
+    sunCol: "#ffc98a", sunI: 4.6, sky: "#c3c8ec", ground: "#77687a", hemiI: 0.5,
     bias: -0.0006, normalBias: 0.03,
   },
   // night (the Yakhchal short, 2026-11-14): MOONLIGHT, not a dimmed day. Blue key about #5b7fd6 raking the pools
@@ -92,13 +96,14 @@ export const LOOK: Record<"day" | "golden" | "interior" | "night" | "lamp", Worl
     sat: 1.22,
   },
   golden: {
-    // sunset, not dusk: #ffd08a horizon, peach/orange through ~10 deg, warm rose at 20, muted warm mauve only near the top
-    // (the golden grade adds ~+11/255 blue to shadows/mids, so these lean warm)
-    sky: { c: ["#ffc47c", "#f7ae78", "#e8967c", "#c4848e", "#8a6f8a"], e: [0, 4, 10, 20, 40] },
+    // dawn/golden, not orange dusk (ROUND-2): peach #ffd08a horizon, soft peach
+    // through ~10 deg, rose at 20, violet-blue (not brown/mauve) at the top so
+    // the shade side of the frame reads cool against the warm lit side.
+    sky: { c: ["#ffd08a", "#f6c48f", "#e8a88e", "#b08bb4", "#776fae"], e: [0, 4, 10, 20, 40] },
     water: { near: "#1e3a6e", mid: "#355f96", far: "#d4a48e", crest: "#d9a088", trough: "#16294f", glint: "#ffe2b0", shade: [0.42, 0.46, 0.72] },
-    cloud: { lit: "#ffd2a8", mid: "#f2a08f", shade: "#a98fc4" },
-    bounce: [0.04, 0.02, 0.0],
-    sat: 1.1,
+    cloud: { lit: "#ffd2a8", mid: "#eab0a4", shade: "#9d8fd0" },
+    bounce: [0.03, 0.02, 0.02],
+    sat: 1.06,
   },
   // night (the Yakhchal short): deep blue -> near-black top, sat 1.0 (the grade adds the cool shadow tint);
   // water is a DARK sheet with a pale moon-glint channel, sand cools to blue-grey.

@@ -19,7 +19,7 @@ import { EffectComposer } from "@react-three/postprocessing";
 import { BlendFunction, BloomEffect, ToneMappingEffect, ToneMappingMode } from "postprocessing";
 import { ChevalWorld } from "./scene";
 import { WordCaptions } from "./captions";
-import { TOTAL, clamp01, smooth, track, chevalX } from "./story";
+import { TOTAL, clamp01, smooth, track, chevalX, camAt } from "./story";
 import { InkPass, NOINK, noInkFallback } from "../../videos/bridge/ink";
 import { LensBlur } from "../../videos/bridge/lensblur";
 import { GradeEffect, GRADES } from "../../videos/bridge/grade";
@@ -71,27 +71,46 @@ const protectCards = (scene: THREE.Scene) => {
   });
 };
 
-/** DOF strength (CoC radius px at 1080x1920 for infinity) by film fraction.
- *  Focus is always Cheval, so this only sets how soft the world behind/in front
- *  of him goes: strong on inserts + lantern night (foreground parallax, lantern
- *  bokeh), gentle on the wide reveals so the palace ink stays readable.
- *  track() smoothersteps between keys — no focus/blur popping, deterministic. */
+/** DOF strength (CoC radius px at 1080x1920 for infinity) by film fraction,
+ *  repo bands (bridge/story.ts DOF): hook/CU 15-16, close-ups 12-14, MS 10-12,
+ *  wides/aerials 0. ROUND-2 fix: the old 5-12 table was the bug — village
+ *  fronts sit only ~2x the focus distance away, so CoC = cInf*(1-focus/depth)
+ *  came out ~5 px and the background read deep-focus sharp on the test sheet.
+ *  Keys sit on the story.ts CAMS beats (shot size per key); track()
+ *  smoothersteps between them, so blur ramps with the camera glide and the
+ *  two true wides hold a sharp plateau. Lensblur scales px by height/1920. */
 const cInfAt = (u: number) => track([
-  [0.000, 10], // hook: stone ECU, lane falls off
-  [0.070, 8],  // dream crane: ghost palace soft behind him
-  [0.140, 12], // pocket insert
-  [0.210, 9],  // riverbank orbit
-  [0.290, 10], // first wall push-in, cabbages fg
-  [0.370, 7],  // mail route / seasons orbit: palace readable
-  [0.460, 10], // neighbours rack: fg heads soft
-  [0.540, 12], // lantern night giants
-  [0.630, 8],  // Alice dawn dolly
+  [0.000, 16], // hook ECU: stone/boot, lane + fronts fall off hard
+  [0.035, 15], // hook close face
+  [0.062, 0],  // crane-up into the dream reveal: sharp plateau...
+  [0.078, 0],  // ...TRUE WIDE u0.070 all sharp (ghost palace readable)
+  [0.105, 13], // over-shoulder close: spires soft behind him
+  [0.140, 14], // pocket insert CU
+  [0.175, 14], // wonder-face close
+  [0.210, 11], // riverbank orbit MS
+  [0.250, 12], // low dolly MS-close, fg rocks defocus
+  [0.290, 11], // first-wall push-in MS
+  [0.325, 14], // trowel ECU insert
+  [0.370, 11], // mail-route low tracking MS
+  [0.405, 10], // seasons crane med-wide
+  [0.435, 10], // time-lapse orbit med-wide
+  [0.460, 10], // neighbours MS (faces behind stay readable-soft)
+  [0.500, 11], // lateral track MS
+  [0.540, 14], // lantern-night close: lantern bokeh
+  [0.575, 11], // night orbit MS
+  [0.605, 14], // magazine top-down insert CU
+  [0.630, 13], // Alice dawn close dolly
+  [0.670, 10], // crane med-wide
   [0.710, 12], // inscription ECU
-  [0.745, 6],  // pull-back reveal
-  [0.790, 9],  // mayor two-shot
-  [0.860, 8],  // tomb crane / low orbit
-  [0.920, 6],  // monument pull-back
-  [1.000, 5],  // final sunset reveal: palace near-sharp
+  [0.745, 10], // pull-back med-wide
+  [0.790, 10], // mayor two-shot MS
+  [0.825, 14], // refusal reaction close
+  [0.860, 10], // tomb crane med-wide
+  [0.895, 11], // tomb low orbit MS
+  [0.920, 10], // monument med-wide
+  [0.955, 11], // over-shoulder MS
+  [0.985, 0],  // final sunset crane: sharp plateau...
+  [1.000, 0],  // ...TRUE WIDE finale all sharp
 ], u);
 
 type GradeKey = keyof typeof GRADES;
@@ -151,13 +170,16 @@ const Inner: React.FC = () => {
   useFrame(() => {
     const u = clamp01(f / TOTAL);
     protectCards(scene);
-    // thin-lens focus: distance along the view axis to Cheval's chest plane
-    // (x from story, z=0 lane, y=1.25). He is the sharp 2D subject in every
-    // beat; palace/neighbours/visitors sit off his plane and take the blur.
+    // thin-lens focus: distance along the view axis to Cheval's own plane
+    // (x from story, z=0 lane), at eye height on face beats and at the
+    // hands/prop height on inserts (camAt ly + 0.35, clamped to the eyes).
+    // NOT the look target: lz<0 beats aim past him at the palace, which put
+    // the focus plane behind him and halved the background CoC. He stays
+    // sharp; fronts/palace/neighbours sit off his plane and take the blur.
     // If scene.tsx moves Cheval off z=0, update hero.z here (INTEGRATION.md).
     const cam = camera as THREE.PerspectiveCamera;
     cam.getWorldDirection(fwd);
-    hero.set(chevalX(u), 1.25, 0);
+    hero.set(chevalX(u), Math.min(1.65, Math.max(0.35, camAt(u).ly + 0.35)), 0);
     fx.lens.focus = Math.max(0.3, hero.sub(cam.position).dot(fwd));
     fx.lens.cInf = cInfAt(u);
     gradeAt(fx.grade, u);
@@ -171,7 +193,7 @@ const Inner: React.FC = () => {
 };
 
 export const Cheval: React.FC = () => (
-  <AbsoluteFill style={{ background: "#f6d9b8" }}>
+  <AbsoluteFill style={{ background: "#b8d0ec" }}>
     <Audio src={staticFile("cheval/soundtrack.mp3")} />
     <ThreeCanvas
       width={1080} height={1920} shadows
@@ -180,6 +202,7 @@ export const Cheval: React.FC = () => (
     >
       <Inner />
     </ThreeCanvas>
+    {/* DOM overlay, last child: captions never see ink/DOF/bloom/grade */}
     <WordCaptions />
   </AbsoluteFill>
 );
