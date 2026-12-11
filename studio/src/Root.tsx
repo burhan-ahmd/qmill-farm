@@ -3,6 +3,7 @@ import { Composition } from "remotion";
 import { BridgeShort, BRIDGE_FRAMES } from "./videos/bridge/Bridge";
 import { ColdframeSmokeTest, SMOKE_FRAMES } from "./videos/bridge/SmokeTest";
 import { Backwards, BACKWARDS_FRAMES } from "./projects/backwards/Backwards";
+import { Cheval, CHEVAL_FRAMES } from "./projects/cheval/Cheval";
 
 // One <Composition> per short. Every project lives in its own folder: code + docs in
 // src/projects/<name>/, only the binary assets staticFile() needs in public/<name>/
@@ -17,6 +18,7 @@ export const Root: React.FC = () => (
     <Composition id="ColdframeSmokeTest" component={ColdframeSmokeTest} durationInFrames={SMOKE_FRAMES} fps={30} width={1080} height={1920} />
     {/* >>> PROJECT REGISTRATIONS — sync_project.ps1 appends here; wipe_project.ps1 resets the file <<< */}
     <Composition id="Backwards" component={Backwards} durationInFrames={BACKWARDS_FRAMES} fps={30} width={1080} height={1920} />
+    <Composition id="Cheval" component={Cheval} durationInFrames={CHEVAL_FRAMES} fps={30} width={1080} height={1920} />
     {/* <<< END PROJECT REGISTRATIONS — wipe_project.ps1 resets the file <<< */}
   </>
 );
