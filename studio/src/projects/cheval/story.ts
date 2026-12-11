@@ -212,7 +212,7 @@ const proxy = (x: number, y: number, z: number, w: number, h: number, d = 0.1) =
 };
 // sign boards: [cx, cy, cz, w, h] from environment.ts (fitText boards)
 const SIGN_BOX = {
-  BOULANGERIE: [-47, 3.95, -6.58, 3.4, 0.92],
+  BOULANGERIE: [-47, 3.95, -6.58, 3.4, 1.3],
   KM32: [-45.0, 2.62, -3.4, 1.5, 0.95],
   CHAMPS: [-13.2, 3.0, -4.4, 2.0, 1.05],
   RIVIERE: [-3.6, 2.15, -5.14, 1.65, 0.8],

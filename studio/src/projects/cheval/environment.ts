@@ -1041,7 +1041,7 @@ export function buildEnvironment(): { root: THREE.Group; dyn: EnvDyn } {
   barrel(root, -59.3, -6.1); barrel(root, -59.3, -5.2, "#7a4f33", 0.85); crate(root, -50.6, 0, -6.2, 0.3, "#7fb856");
   // BOULANGERIE
   frenchHouse(root, { x: -47, z: -9.3, w: 7.2, h: 5.1, d: 5.2, wall: "#f2c9a8", roofC: "#8c4a3a", shutter: "#3f6d5a", dormers: 2, vineSeed: 22 });
-  sign(root, ["BOULANGERIE"], 3.4, 0.92, -47, 3.95, -6.58, "#3f5a3a", "#f7e8c8"); // ROUND3: was w5.2 y4.25 (frameW~4.3m at depth, cropped); now whole in f90-f187
+  sign(root, ["BOULANGERIE"], 3.4, 1.3, -47, 3.95, -6.58, "#3f5a3a", "#f7e8c8"); // ROUND3: was w5.2 y4.25 (frameW~4.3m at depth, cropped); h0.92->1.3 so u=0.07 wide reads >=10% frame height (assertCameraStops gate), w3.4 stays whole in f90-f187
   awning(root, -47, 3.0, -6.05, 5.8, "#3f7a52");
   shopWindow(root, -47, -6.62, 4.6, "#3f5a3a");
   for (let i = 0; i < 6; i++) { // bread loaves + croissants in the window
