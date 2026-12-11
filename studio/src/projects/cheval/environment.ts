@@ -860,7 +860,9 @@ export function buildEnvironment(): { root: THREE.Group; dyn: EnvDyn } {
     if (m && m.isMeshLambertMaterial && !m.userData.twoTone) { twoTone(m); m.userData.twoTone = true; }
   });
   const propAt = (name: string, x: number, z: number, h: number, yaw = 0, y = 0) => {
-    const o = kit[name].clone(true);
+    const src = kit[name];
+    if (!src) throw new Error(`propAt: unknown kit prop "${name}" (kit has: ${Object.keys(kit).sort().join(", ")})`);
+    const o = src.clone(true);
     const bb = new THREE.Box3().setFromObject(o);
     const s = h / Math.max(0.001, bb.max.y - bb.min.y);
     o.scale.setScalar(s); o.position.set(x, y - bb.min.y * s, z); o.rotation.y = yaw;
