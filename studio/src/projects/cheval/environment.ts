@@ -5,19 +5,41 @@
 // garden -> the PALACE, which GROWS in 5 cumulative stage groups (dyn.palaceStages,
 // coordinator reveals/scales them by u; see ENVIRONMENT.md + PALACE_REVEAL) -> mairie
 // (burial refused) -> cemetery with Cheval's tomb -> monument dressing at the palace front
-// (dyn.monument, hidden until "today"). Foreground parallax layer at z≈+4..+6 the whole way.
+// (dyn.monument, hidden until "today"). VISUAL FIX 2026-12-11: camera travels z +6..+19, so NOTHING tall/large
+// lives between lens and lane - foreground is a LOW ground layer (z +3.5, height <=0.55:
+// broken low fences with sightline gaps, tiny ground flowers/grass), trees/lamps all
+// behind the lane (z<0), branches shrunk+raised to y~7.5. Depth bands: dark fg meadow /
+// lane / sandy forecourt / hazy 2nd house row z~-20 / hazy hills z~-40..-62.
 // Deterministic: seeded rng only, no per-frame randomness, no animation in here — every
 // moving/glowing thing is handed to the coordinator through `dyn`.
-// Engine reuse: bridge/paint.ts canvas textures, bridge/props.ts kit, backwards sign pattern
-// (fitText from ./framing so no sign text ever hangs off its board). Set itself is all new.
+// TEMPLATE LOOK (2026-12-11 redirect, SKILL preflight): the bridge look files are copied
+// INTO this folder and used, not improvised — paint.ts (HD painted textures), build.ts
+// (Batch/house/kitClone, two-tone lam() materials), props.ts (code-built kit), shade.ts
+// (two-tone warm-lit/cool-shade on EVERY world material), lights.ts (per-place presets),
+// world.ts (sky dome + preset rig, adapted from bridge/world.ts). Ink pass + DOF live in
+// Cheval.tsx. Signs use fitText from ./framing (text never hangs off its board; geometry
+// is fixed, never the text shrunk). Foreground rule: nothing recognisable-less within
+// ~2 m of the travelling lens — fg is low fences/flowers/stone piles only, no branches,
+// no balls; trees/lamps behind the lane.
 import * as THREE from "three";
-import { makeKit } from "../../videos/bridge/props";
+import { makeKit } from "./props";
 import {
-  grass, cobble, water, roof as roofTex, facade, stone, planks, bed, ctex, rep, rng,
-} from "../../videos/bridge/paint";
-import { fitText } from "./framing";
+  grassHD, cobbleHD, waterNear, roofHD, facadeHD, stoneHD, planksHD, bed, ctex, rep, rng,
+} from "./paint";
+import { Batch, house as buildHouse } from "./build";
+import { twoTone } from "./shade";
+import { makeSkyDome, applyLightPreset, contactShadow, NOINK } from "./world";
+import type { LightName } from "./world";
+import { fitText, assertScene, checkReadable } from "./framing";
 
 const INK = "#2a1e2e";
+const TRIM = "#453228"; // ink-brown edge trim (no ink post pass in Cheval - trim is painted geometry)
+/** darken a hex colour (side walls / roof undersides read as shaded planes, not flat fronts) */
+const shade = (hex: string, f: number) => {
+  const n = parseInt(hex.slice(1), 16);
+  const c = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => Math.round(v * f));
+  return `#${c.map((v) => v.toString(16).padStart(2, "0")).join("")}`;
+};
 type V3 = [number, number, number];
 
 /** set map: x centres of every zone (lane z=0, camera travels -x -> +x) */
@@ -82,14 +104,23 @@ export type EnvDyn = {
   /** sunflower heads (sway rotation.z gently) */
   sunflowerHeads: THREE.Group[];
   meshCount: number; instancedCount: number;
+  /** template sky dome (world.ts) — already in root; preset drives its colours */
+  skyDome: THREE.Mesh;
+  /** per-place light preset (lights.ts/world.ts): two-tone uniforms + sky + sun/hemi
+   *  values + fog. scene.tsx: call dyn.setLightPreset(presetForU(u)) on beat change
+   *  (exported from ./world) and assign the returned fog to scene.fog. Sun position
+   *  animation in scene.tsx is untouched. */
+  setLightPreset: (name: LightName) => THREE.Fog;
+  /** readable sign boards for checkReadable/assertScene wiring (framing.ts) */
+  signs: THREE.Object3D[];
 };
 
 // ---------- cached materials / geometries (chunk-render performance) ----------
 const M: Record<string, THREE.MeshLambertMaterial> = {};
-const mat = (c: string) => (M[c] ??= new THREE.MeshLambertMaterial({ color: new THREE.Color(c) }));
+const mat = (c: string) => (M[c] ??= twoTone(new THREE.MeshLambertMaterial({ color: new THREE.Color(c) })));
 const TM: Record<string, THREE.MeshLambertMaterial> = {};
 const texMat = (key: string, make: () => THREE.Texture) =>
-  (TM[key] ??= new THREE.MeshLambertMaterial({ map: make() }));
+  (TM[key] ??= twoTone(new THREE.MeshLambertMaterial({ map: make() })));
 const GEO: Record<string, THREE.BufferGeometry> = {};
 const geo = (key: string, make: () => THREE.BufferGeometry) => (GEO[key] ??= make());
 const r2 = (n: number) => Math.round(n * 50) / 50;
@@ -152,7 +183,7 @@ const prism = (p: THREE.Object3D, w: number, h: number, d: number, m: THREE.Mate
 type Inst = { x: number; y: number; z: number; s?: number; sy?: number; ry?: number; rz?: number; c?: string };
 let instancedTotal = 0;
 const instanced = (p: THREE.Object3D, g: THREE.BufferGeometry, c: string, list: Inst[]) => {
-  const im = new THREE.InstancedMesh(g, new THREE.MeshLambertMaterial({ color: new THREE.Color(c) }), list.length);
+  const im = new THREE.InstancedMesh(g, twoTone(new THREE.MeshLambertMaterial({ color: new THREE.Color(c) })), list.length);
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3(), sc = new THREE.Vector3();
   list.forEach((t, i) => {
     e.set(0, t.ry ?? 0, t.rz ?? 0); q.setFromEuler(e);
@@ -210,9 +241,9 @@ const pebbleMat = (rx = 3, ry = 2) =>
 const pebbleWarmMat = (rx = 2, ry = 2) =>
   texMat(`pebbleW${rx},${ry}`, () => rep(pebbleTex("chevalPebbleWarm", "#97805f",
     ["#d9b98a", "#c8a878", "#e5cfa4", "#b98d68", "#c9b18c", "#a8a29a"]), rx, ry));
-const stoneMat = (rx = 3, ry = 2) => texMat(`stone${rx},${ry}`, () => rep(stone("chevalStone"), rx, ry));
-const plankMat = (rx = 2, ry = 2) => texMat(`plank${rx},${ry}`, () => rep(planks(), rx, ry));
-const roofMat = (c: string) => texMat(`roof${c}`, () => rep(roofTex(c), 3, 2));
+const stoneMat = (rx = 3, ry = 2) => texMat(`stone${rx},${ry}`, () => rep(stoneHD("chevalStone"), rx, ry));
+const plankMat = (rx = 2, ry = 2) => texMat(`plank${rx},${ry}`, () => rep(planksHD(), rx, ry));
+const roofMat = (c: string) => texMat(`roof${c}`, () => rep(roofHD(c), 3, 2));
 const bedMat = () => texMat("riverbed", () => rep(bed(), 8, 3));
 
 // ---------- signs (backwards pattern: fitText measures real glyphs, text never overflows) ----------
@@ -230,14 +261,18 @@ const signTex = (lines: string[], bg: string, fg: string, w: number, h: number) 
   const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
   return t;
 };
+const SIGNS: THREE.Object3D[] = [];
 const sign = (p: THREE.Object3D, lines: string[], w: number, h: number, x: number, y: number, z: number,
   bg = "#f4e8c8", fg: string = INK, ry = 0) => {
   const g = grp(p, x, y, z, ry);
+  SIGNS.push(g);
   const board = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.09),
     [mat("#6d4a2e"), mat("#6d4a2e"), mat("#6d4a2e"), mat("#6d4a2e"),
-     new THREE.MeshLambertMaterial({ map: signTex(lines, bg, fg, 512, Math.max(96, Math.round(512 * h / w))) }),
+     new THREE.MeshBasicMaterial({ map: signTex(lines, bg, fg, 512, Math.max(96, Math.round(512 * h / w))) }), // unlit sign face: text stays readable (bridge pattern)
      mat("#6d4a2e")]);
   board.castShadow = true; g.add(board);
+  const backing = box(g, w + 0.16, h + 0.16, 0.05, TRIM, 0, -(h + 0.16) / 2, -0.055); // ink silhouette edge
+  backing.castShadow = false;
   return g;
 };
 const signPost = (p: THREE.Object3D, lines: string[], w: number, h: number, x: number, z: number, bg?: string, fg?: string, ry = 0) => {
@@ -317,19 +352,20 @@ const vine = (p: THREE.Object3D, x: number, y: number, z: number, h: number, see
 // ---------- trees (each species its own silhouette) ----------
 const planeTree = (p: THREE.Object3D, x: number, z: number, s = 1, seed = 1) => {
   const r = rng(seed), g = grp(p, x, 0, z);
-  const trunk = cyl(g, 0.3 * s, 0.42 * s, 2.6 * s, "#9a8a76", 0, 0, 0, 10);
+  const trunk = cyl(g, 0.17 * s, 0.27 * s, 3.15 * s, "#8a7a64", 0, 0, 0, 10);
   trunk.rotation.z = (r() - 0.5) * 0.08;
-  for (let i = 0; i < 5; i++) { // pollarded knobbly branches
+  for (let i = 0; i < 5; i++) { // pollarded knobbly branches, crown lifted clear of signs/faces
     const a = i / 5 * Math.PI * 2 + r();
-    tube(g, [0, 2.4 * s, 0], [Math.cos(a) * 1.25 * s, (3.3 + r() * 0.5) * s, Math.sin(a) * 1.25 * s], 0.13 * s, "#8a7a64");
-    ball(g, 0.2 * s, "#8a7a64", Math.cos(a) * 1.25 * s, (3.35 + r() * 0.5) * s, Math.sin(a) * 1.25 * s);
+    tube(g, [0, 2.95 * s, 0], [Math.cos(a) * 0.92 * s, (3.95 + r() * 0.4) * s, Math.sin(a) * 0.92 * s], 0.085 * s, "#7a6a54");
+    ball(g, 0.13 * s, "#7a6a54", Math.cos(a) * 0.92 * s, (4.0 + r() * 0.4) * s, Math.sin(a) * 0.92 * s);
   }
-  const crownMat = new THREE.MeshLambertMaterial({ color: new THREE.Color("#5d8f47") });
-  const crown = add(g, mesh(geo(`s${r2(1.7 * s)}`, () => new THREE.SphereGeometry(1.7 * s, 16, 12)), crownMat, 0, 4.35 * s, 0));
-  crown.scale.y = 0.78; CROWNS.push(crown);
-  ball(g, 1.05 * s, "#6da354", 1.25 * s, 3.8 * s, 0.4 * s, 0.8);
-  ball(g, 0.95 * s, "#4c7a3d", -1.2 * s, 3.95 * s, -0.3 * s, 0.8);
-  ball(g, 0.8 * s, "#7fb856", 0.3 * s, 5.15 * s, -0.5 * s, 0.75);
+  ball(g, 1.12 * s, "#33582e", 0, 4.62 * s, 0, 0.42).castShadow = false; // dark under-crown = ink separation
+  const crownMat = twoTone(new THREE.MeshLambertMaterial({ color: new THREE.Color("#55853f") }));
+  const crown = add(g, mesh(geo(`s${r2(1.28 * s)}`, () => new THREE.SphereGeometry(1.28 * s, 16, 12)), crownMat, 0, 5.08 * s, 0));
+  crown.scale.y = 0.74; CROWNS.push(crown);
+  ball(g, 0.72 * s, "#639a49", 0.95 * s, 4.62 * s, 0.3 * s, 0.78);
+  ball(g, 0.64 * s, "#44703a", -0.92 * s, 4.78 * s, -0.25 * s, 0.78);
+  ball(g, 0.52 * s, "#74a852", 0.25 * s, 5.78 * s, -0.4 * s, 0.72);
   return g;
 };
 const cypress = (p: THREE.Object3D, x: number, z: number, s = 1) => {
@@ -343,33 +379,33 @@ const cypress = (p: THREE.Object3D, x: number, z: number, s = 1) => {
 const pineTree = (p: THREE.Object3D, x: number, z: number, s = 1) => {
   const g = grp(p, x, 0, z);
   const t = cyl(g, 0.16 * s, 0.26 * s, 3.1 * s, "#7a4a30", 0, 0, 0, 9); t.rotation.z = 0.07;
-  ball(g, 1.9 * s, "#3f6d34", 0.25 * s, 3.9 * s, 0, 0.34, 1.25, 1.05); // umbrella canopy
-  ball(g, 1.25 * s, "#4c7a3d", -0.9 * s, 3.55 * s, 0.5 * s, 0.36);
-  ball(g, 1.1 * s, "#5d8f47", 1.3 * s, 3.6 * s, -0.5 * s, 0.36);
+  ball(g, 1.45 * s, "#375f2e", 0.25 * s, 4.05 * s, 0, 0.32, 1.25, 1.05); // umbrella canopy
+  ball(g, 0.95 * s, "#44703a", -0.75 * s, 3.75 * s, 0.45 * s, 0.34);
+  ball(g, 0.85 * s, "#55853f", 1.05 * s, 3.8 * s, -0.45 * s, 0.34);
   return g;
 };
 const willow = (p: THREE.Object3D, x: number, z: number, s = 1) => {
   const g = grp(p, x, 0, z);
-  const t = cyl(g, 0.34 * s, 0.5 * s, 2.4 * s, "#6d4a2e", 0, 0, 0, 10); t.rotation.z = 0.16;
-  ball(g, 1.7 * s, "#7fb856", 0.5 * s, 3.6 * s, 0, 0.72);
+  const t = cyl(g, 0.24 * s, 0.36 * s, 2.7 * s, "#6d4a2e", 0, 0, 0, 10); t.rotation.z = 0.16;
+  ball(g, 1.28 * s, "#6da354", 0.45 * s, 4.05 * s, 0, 0.7);
   const r = rng(99);
   for (let i = 0; i < 14; i++) { // drooping curtain strands
     const a = i / 14 * Math.PI * 2;
-    tube(g, [0.5 * s + Math.cos(a) * 1.35 * s, 3.9 * s, Math.sin(a) * 1.35 * s],
-      [0.5 * s + Math.cos(a) * 1.7 * s, (1.1 + r() * 0.7) * s, Math.sin(a) * 1.7 * s], 0.07 * s,
+    tube(g, [0.45 * s + Math.cos(a) * 1.05 * s, 4.3 * s, Math.sin(a) * 1.05 * s],
+      [0.45 * s + Math.cos(a) * 1.32 * s, (1.5 + r() * 0.7) * s, Math.sin(a) * 1.32 * s], 0.055 * s,
       i % 2 ? "#8fcc5f" : "#6da354");
   }
   return g;
 };
 const fruitTree = (p: THREE.Object3D, x: number, z: number, fruit: string, s = 1, seed = 3) => {
   const r = rng(seed), g = grp(p, x, 0, z);
-  cyl(g, 0.14 * s, 0.22 * s, 1.7 * s, "#6d4a2e", 0, 0, 0, 9);
-  ball(g, 1.15 * s, "#4c7a3d", 0, 2.6 * s, 0, 0.9);
-  ball(g, 0.8 * s, "#5d8f47", 0.8 * s, 2.2 * s, 0.3 * s, 0.85);
-  ball(g, 0.72 * s, "#3f6d34", -0.75 * s, 2.3 * s, -0.25 * s, 0.85);
+  cyl(g, 0.11 * s, 0.17 * s, 1.9 * s, "#6d4a2e", 0, 0, 0, 9);
+  ball(g, 0.9 * s, "#44703a", 0, 2.85 * s, 0, 0.88);
+  ball(g, 0.62 * s, "#55853f", 0.65 * s, 2.45 * s, 0.25 * s, 0.82);
+  ball(g, 0.56 * s, "#375f2e", -0.6 * s, 2.55 * s, -0.2 * s, 0.82);
   for (let i = 0; i < 16; i++) {
     const a = r() * Math.PI * 2, b = r() * Math.PI - Math.PI / 2;
-    ball(g, 0.09 * s, fruit, Math.cos(a) * Math.cos(b) * 1.18 * s, 2.6 * s + Math.sin(b) * 1.0 * s, Math.sin(a) * Math.cos(b) * 1.18 * s);
+    ball(g, 0.085 * s, fruit, Math.cos(a) * Math.cos(b) * 0.92 * s, 2.85 * s + Math.sin(b) * 0.8 * s, Math.sin(a) * Math.cos(b) * 0.92 * s);
   }
   return g;
 };
@@ -520,19 +556,19 @@ const bench = (p: THREE.Object3D, x: number, z: number, ry = 0) => {
   }
   return g;
 };
-const picketFence = (p: THREE.Object3D, x0: number, x1: number, z: number, c = "#f2ead8") => {
+const picketFence = (p: THREE.Object3D, x0: number, x1: number, z: number, c = "#f2ead8", h = 1) => {
   const list: Inst[] = [];
-  for (let x = x0; x <= x1; x += 0.42) list.push({ x, y: 0.42, z, ry: Math.sin(x * 7.3) * 0.03, c });
+  for (let x = x0; x <= x1; x += 0.42) list.push({ x, y: 0.42 * h, z, sy: h, ry: Math.sin(x * 7.3) * 0.03, c });
   instanced(p, geo("picket", () => new THREE.BoxGeometry(0.11, 0.84, 0.05)), "#ffffff", list);
-  const tips: Inst[] = list.map((t) => ({ ...t, y: 0.92 }));
+  const tips: Inst[] = list.map((t) => ({ ...t, y: 0.92 * h }));
   instanced(p, geo("picketTip", () => new THREE.ConeGeometry(0.085, 0.18, 4)), "#ffffff", tips);
-  box(p, x1 - x0, 0.09, 0.05, c, (x0 + x1) / 2, 0.58, z - 0.05);
-  box(p, x1 - x0, 0.09, 0.05, c, (x0 + x1) / 2, 0.24, z - 0.05);
+  box(p, x1 - x0, 0.09 * h, 0.05, shade(c, 0.82), (x0 + x1) / 2, 0.58 * h, z - 0.05).castShadow = false;
+  box(p, x1 - x0, 0.09 * h, 0.05, shade(c, 0.82), (x0 + x1) / 2, 0.24 * h, z - 0.05).castShadow = false;
 };
-const railFence = (p: THREE.Object3D, x0: number, x1: number, z: number) => {
-  for (let x = x0; x <= x1; x += 2.2) box(p, 0.14, 0.95, 0.14, WOOD_D, x, 0, z);
-  box(p, x1 - x0, 0.1, 0.06, WOOD, (x0 + x1) / 2, 0.78, z);
-  box(p, x1 - x0, 0.1, 0.06, WOOD, (x0 + x1) / 2, 0.42, z);
+const railFence = (p: THREE.Object3D, x0: number, x1: number, z: number, h = 1) => {
+  for (let x = x0; x <= x1; x += 2.2) box(p, 0.14, 0.95 * h, 0.14, WOOD_D, x, 0, z);
+  box(p, x1 - x0, 0.1, 0.06, WOOD, (x0 + x1) / 2, 0.78 * h, z).castShadow = false;
+  box(p, x1 - x0, 0.1, 0.06, shade(WOOD, 0.85), (x0 + x1) / 2, 0.42 * h, z).castShadow = false;
 };
 const sunflower = (p: THREE.Object3D, x: number, z: number, s = 1, seed = 1) => {
   const r = rng(seed), g = grp(p, x, 0, z);
@@ -559,11 +595,23 @@ type HouseOpts = {
 };
 const frenchHouse = (p: THREE.Object3D, o: HouseOpts) => {
   const g = grp(p, o.x, 0, o.z, o.ry ?? 0);
+  // painted facade ONLY on the front (+z); side/back walls are plain shaded planes so
+  // the house reads as a 3D volume from the oblique travelling camera, not a flat card
+  const sideMat = mat(shade(o.wall, 0.76)), backMat = mat(shade(o.wall, 0.64));
   const body = add(g, mesh(geo(`hb${r2(o.w)},${r2(o.h)},${r2(o.d)}`, () => new THREE.BoxGeometry(o.w, o.h, o.d)),
-    texMat(`fac${o.wall}${o.shutter}${o.w}x${o.h}`,
-      () => facade(`ch${o.wall}${o.shutter}${o.w}x${o.h}`, o.w, o.h, { wall: o.wall, shutter: o.shutter, door: true })),
+    [sideMat, sideMat, backMat, backMat,
+     texMat(`fac${o.wall}${o.shutter}${o.w}x${o.h}`,
+       () => facadeHD(`ch${o.wall}${o.shutter}${o.w}x${o.h}`, o.w, o.h, { wall: o.wall, shutter: o.shutter, door: true })),
+     backMat] as unknown as THREE.Material,
     0, o.h / 2, 0));
   body.castShadow = true;
+  for (const sx of [-1, 1]) { // ink corner boards + real side windows (frame proud of wall)
+    box(g, 0.17, o.h, 0.17, TRIM, sx * o.w / 2, 0, o.d / 2).castShadow = false;
+    box(g, 0.12, 1.12, 0.86, o.shutter, sx * (o.w / 2 + 0.03), o.h * 0.46, 0).castShadow = false;
+    box(g, 0.14, 0.9, 0.62, "#8fb8cc", sx * (o.w / 2 + 0.05), o.h * 0.46 + 0.11, 0).castShadow = false;
+    box(g, 0.16, 0.09, 0.95, TRIM, sx * (o.w / 2 + 0.04), o.h * 0.46 - 0.09, 0).castShadow = false;
+  }
+  box(g, o.w + 0.98, 0.16, o.d + 0.98, shade(o.roofC, 0.55), 0, o.h - 0.2, 0).castShadow = false; // dark eave slab = roof thickness/shadow line
   if (o.stoneBase !== false) {
     const base = add(g, mesh(geo(`hbase${r2(o.w)},${r2(o.d)}`, () => new THREE.BoxGeometry(o.w + 0.16, 0.85, o.d + 0.16)),
       stoneMat(3, 1), 0, 0.42, 0));
@@ -614,8 +662,9 @@ const awning = (p: THREE.Object3D, x: number, y: number, z: number, w: number, c
 };
 const shopWindow = (p: THREE.Object3D, x: number, z: number, w: number, frame: string) => {
   const g = grp(p, x, 0, z);
+  box(g, w + 0.44, 2.32, 0.08, TRIM, 0, 0.47, -0.05).castShadow = false; // ink outline
   box(g, w + 0.24, 2.15, 0.14, frame, 0, 0.55, 0);
-  const glass = box(g, w, 1.9, 0.08, "#a8d4e8", 0, 0.68, 0.05); glass.castShadow = false;
+  const glass = box(g, w, 1.9, 0.08, "#6fa8c4", 0, 0.68, 0.05); glass.castShadow = false;
   for (let i = 1; i < 4; i++) box(g, 0.07, 1.9, 0.1, frame, -w / 2 + i * w / 4, 0.68, 0.07);
   box(g, w, 0.07, 0.1, frame, 0, 1.6, 0.07);
   box(g, w + 0.4, 0.16, 0.3, SC3, 0, 0.4, 0.08);
@@ -803,9 +852,13 @@ const octopus = (p: THREE.Object3D, x: number, y: number, z: number, s: number) 
 
 // ---------- THE SET ----------
 export function buildEnvironment(): { root: THREE.Group; dyn: EnvDyn } {
-  LANTERNS = []; CROWNS = []; SUNFLOWERS = []; FLAGS = []; instancedTotal = 0;
+  LANTERNS = []; CROWNS = []; SUNFLOWERS = []; FLAGS = []; SIGNS.length = 0; instancedTotal = 0;
   const root = new THREE.Group();
   const kit = makeKit();
+  for (const o of Object.values(kit)) o.traverse((c) => {
+    const m = (c as THREE.Mesh).material as THREE.MeshLambertMaterial | undefined;
+    if (m && m.isMeshLambertMaterial && !m.userData.twoTone) { twoTone(m); m.userData.twoTone = true; }
+  });
   const propAt = (name: string, x: number, z: number, h: number, yaw = 0, y = 0) => {
     const o = kit[name].clone(true);
     const bb = new THREE.Box3().setFromObject(o);
@@ -818,10 +871,10 @@ export function buildEnvironment(): { root: THREE.Group; dyn: EnvDyn } {
 
   // ===== ground, lane, sidewalks =====
   const ground = add(root, mesh(new THREE.PlaneGeometry(185, 105),
-    texMat("groundGrass", () => rep(grass(), 30, 17)), 0, -0.03, -16, -Math.PI / 2));
+    texMat("groundGrass", () => rep(grassHD(), 46, 26)), 0, -0.03, -16, -Math.PI / 2));
   ground.castShadow = false;
   const lane = add(root, mesh(new THREE.BoxGeometry(168, 0.09, 4.7),
-    texMat("laneCobble", () => rep(cobble(), 46, 1.5)), 0, 0.03, 0));
+    texMat("laneCobble", () => rep(cobbleHD(), 42, 1.2)), 0, 0.03, 0));
   lane.castShadow = false;
   for (const sz of [-1, 1]) { // pale stone kerbs + dirt verge strips
     box(root, 168, 0.14, 0.34, SC3, 0, 0, sz * 2.52);
@@ -830,13 +883,41 @@ export function buildEnvironment(): { root: THREE.Group; dyn: EnvDyn } {
   }
   // worn cart-wheel ruts down the lane
   for (const dz of [-0.85, 0.85]) box(root, 168, 0.02, 0.3, "#a8916e", 0, 0.085, dz).castShadow = false;
+  // DEPTH BANDS (fg darker/richer -> bg hazier, so the eye reads z layers, not one lime plane)
+  const fgMeadow = box(root, 172, 0.05, 5.6, "#4e8438", 0, -0.01, 5.9); fgMeadow.castShadow = false; // rich dark fg strip z 3.1..8.7
+  for (let i = 0; i < 21; i++) // mowing stripes running away from camera = ground perspective
+    box(root, 3.9, 0.055, 5.6, i % 2 ? "#578f3e" : "#487c34", -80 + i * 8, -0.008, 5.9).castShadow = false;
+  const forecourt = box(root, 172, 0.04, 3.1, "#c3ab82", 0, -0.01, -6.55); forecourt.castShadow = false; // sandy strip before buildings
+  box(root, 172, 0.035, 0.32, "#8a7350", 0, -0.005, -5.05).castShadow = false; // ink-dark edge of forecourt
+  const farBand = box(root, 182, 0.04, 9, "#8fae76", 0, -0.012, -17.5); farBand.castShadow = false; // hazy far field
+  box(root, 182, 0.035, 10, "#a4ba8c", 0, -0.014, -26).castShadow = false;
+  for (const px of [-55, -47, -39, -30, -19, -6, 7, 42, 54]) { // transverse paths lane->doors (leading lines in z)
+    box(root, 2.35, 0.045, 8.2, "#8a7350", px, -0.006, -3.4).castShadow = false;
+    box(root, 1.95, 0.055, 8.2, "#bfa67e", px, -0.004, -3.4).castShadow = false;
+  }
 
   // ===== background: layered hills, field patches, distant hamlet, windmill =====
-  const hillCols = ["#7fa06a", "#6d9160", "#8fae74", "#5f8554"];
+  const hillCols = ["#87a87e", "#7b9c84", "#97b28a", "#6f937c"]; // hazy blue-greens (aerial perspective)
   for (let i = 0; i < 15; i++) {
     const hx = -82 + i * 11.5 + R() * 5, hh = 7 + R() * 8;
     const hill = cone(root, 9 + R() * 7, hh, hillCols[i % 4], hx, -0.4, -40 - R() * 14, 8);
-    hill.castShadow = false;
+    hill.castShadow = false; hill.receiveShadow = false; hill.scale.z = 0.55;
+  }
+  for (let i = 0; i < 9; i++) { // far ridge, palest layer against the sky
+    const ridge = cone(root, 15 + R() * 8, 13 + R() * 7, i % 2 ? "#a9bfb2" : "#9db4ac", -84 + i * 20 + R() * 7, -0.5, -63 - R() * 8, 8);
+    ridge.castShadow = false; ridge.receiveShadow = false; ridge.scale.z = 0.5;
+  }
+  // second house row (z~-20, muted/hazy) so gaps between front houses show depth, not empty grass
+  const backRow: [number, number, number][] = [
+    [-64, 7, 6.4], [-51, 6.2, 5.4], [-38.5, 7.4, 7.2], [-25.5, 6.4, 5.8], [-13, 7, 6.6],
+    [1.5, 6.2, 5.6], [38.5, 7.2, 6.8], [50.5, 6.4, 5.9], [63.5, 7.4, 6.5],
+  ];
+  { // second house row from the TEMPLATE builder (build.house: facadeHD + plinth/cornice/
+    // sills/door hood relief, two-tone lam materials), merged in one Batch
+    const bb = new Batch();
+    backRow.forEach(([hx, hw, hh], i) =>
+      buildHouse(bb, hx, -20.5 - (i % 3) * 1.6, 0, hw, 5, hh, i, 0));
+    bb.build(root, false);
   }
   const patchCols = ["#e8c96a", "#9a7fc4", "#8fbf6a", "#d9a84a", "#7fb856", "#c9d97a"];
   for (let i = 0; i < 14; i++) { // cultivated patchwork fields on the far slope
@@ -861,15 +942,17 @@ export function buildEnvironment(): { root: THREE.Group; dyn: EnvDyn } {
     ball(g, 1.15 * s, "#ffffff", 1.5 * s, -0.12 * s, 0.2, 0.5);
     ball(g, 1.05 * s, "#eef4fb", -1.5 * s, -0.18 * s, -0.1, 0.48);
     ball(g, 0.85 * s, "#ffffff", 0.55 * s, 0.42 * s, -0.3, 0.55);
-    ball(g, 0.6 * s, "#e4edf7", -0.7 * s, -0.42 * s, 0.25, 0.45);
-    g.traverse((o) => { o.castShadow = false; o.receiveShadow = false; });
+    ball(g, 1.05 * s, "#b9cadd", -0.35 * s, -0.48 * s, 0.25, 0.38); // shaded underside
+    g.traverse((o) => { o.castShadow = false; o.receiveShadow = false; o.layers.set(NOINK); });
     clouds.push(g); return g;
   };
   for (let i = 0; i < 15; i++) cloudAt(-78 + i * 11 + R() * 6, 14.5 + R() * 6.5, -34 - R() * 16, 0.9 + R() * 1.15);
   const sunDisc = ball(root, 2.5, "#ffd98a", 58, 16, -58);
   sunDisc.castShadow = false; sunDisc.receiveShadow = false;
   (sunDisc as THREE.Mesh).material = new THREE.MeshBasicMaterial({ color: new THREE.Color("#ffdf9a") });
+  sunDisc.layers.set(NOINK);
   const sunHalo = ball(root, 3.6, "#ffe9b8", 58, 16, -58.6);
+  sunHalo.layers.set(NOINK);
   sunHalo.castShadow = false; sunHalo.receiveShadow = false;
   (sunHalo as THREE.Mesh).material = new THREE.MeshBasicMaterial({
     color: new THREE.Color("#ffe2a0"), transparent: true, opacity: 0.35, depthWrite: false });
@@ -1005,6 +1088,7 @@ export function buildEnvironment(): { root: THREE.Group; dyn: EnvDyn } {
   const church = grp(root, -30.5, 0, -11.5);
   const nave = add(church, mesh(geo("nave", () => new THREE.BoxGeometry(9.5, 6.4, 6)), stoneMat(4, 3), 0, 3.2, 0));
   nave.castShadow = true;
+  box(church, 10.6, 0.28, 7.1, "#3f3648", 0, 6.12, 0).castShadow = false; // dark eave = roof thickness
   prism(church, 10.4, 3.4, 6.9, roofMat("#5a4a5e"), 0, 6.35, 0);
   const apse = cyl(church, 2.6, 2.6, 5.2, SC, 5.6, 0, 0, 16); apse.scale.z = 0.9;
   cone(church, 2.9, 2.4, "#5a4a5e", 5.6, 5.2, 0, 16);
@@ -1012,6 +1096,7 @@ export function buildEnvironment(): { root: THREE.Group; dyn: EnvDyn } {
   tower.castShadow = true;
   for (const [dx, dz] of [[-1.7, -1.1], [1.7, -1.1], [-1.7, 2.3], [1.7, 2.3]] as const)
     cone(church, 0.34, 1.5, SC3, -5.4 + dx, 11.5, dz, 8); // corner pinnacles
+  box(church, 3.85, 0.38, 3.85, SC_D, -5.4, 11.12, 0.6).castShadow = false; // tower cornice shadow line
   cone(church, 2.75, 5.6, "#3f4a5e", -5.4, 11.5, 0.6, 4).rotation.y = Math.PI / 4; // spire
   ball(church, 0.24, "#c8a13a", -5.4, 17.35, 0.6);
   box(church, 0.09, 0.95, 0.09, "#c8a13a", -5.4, 17.5, 0.6);
@@ -1028,7 +1113,7 @@ export function buildEnvironment(): { root: THREE.Group; dyn: EnvDyn } {
     for (let i = 0; i < 12; i++) { const a = i * Math.PI / 6; g.beginPath(); g.arc(128 + Math.cos(a) * 104, 128 + Math.sin(a) * 104, 5, 0, 7); g.fill(); }
   });
   const clockFace = add(church, mesh(geo("clockdisc", () => new THREE.CylinderGeometry(1.18, 1.18, 0.14, 28)),
-    new THREE.MeshLambertMaterial({ map: clockTex }), -5.4, 6.6, 2.36, Math.PI / 2));
+    twoTone(new THREE.MeshLambertMaterial({ map: clockTex })), -5.4, 6.6, 2.36, Math.PI / 2));
   clockFace.castShadow = false;
   torus(church, 1.22, 0.1, SC3, -5.4, 6.6, 2.42);
   const clockHour = grp(church, -5.4, 6.6, 2.5);
@@ -1050,7 +1135,7 @@ export function buildEnvironment(): { root: THREE.Group; dyn: EnvDyn } {
     void r;
   });
   const rose = add(church, mesh(geo("rosedisc", () => new THREE.CylinderGeometry(1.45, 1.45, 0.12, 28)),
-    new THREE.MeshLambertMaterial({ map: roseTex, emissive: new THREE.Color("#664422"), emissiveIntensity: 0.35 }),
+    twoTone(new THREE.MeshLambertMaterial({ map: roseTex, emissive: new THREE.Color("#664422"), emissiveIntensity: 0.35 })),
     0.6, 4.7, 3.04, Math.PI / 2));
   rose.castShadow = false;
   torus(church, 1.5, 0.13, SC3, 0.6, 4.7, 3.08);
@@ -1119,9 +1204,9 @@ export function buildEnvironment(): { root: THREE.Group; dyn: EnvDyn } {
   signPost(root, ["CHAMPS", "DE LAVANDE"], 2.5, 1.3, -13.2, -4.4, "#4a3a6a", "#e8dcf7");
 
   // ===== RIVERBANK (x -13..1): river, arched bridge, strange sculpted stones =====
-  const riverTex = rep(water(), 7, 2.6);
+  const riverTex = rep(waterNear(), 5, 2.2); // HD water marks (paint.ts), scrolled by scene
   const river = add(root, mesh(new THREE.PlaneGeometry(21, 9.5),
-    new THREE.MeshLambertMaterial({ map: riverTex }), -6, 0.07, -11.2, -Math.PI / 2));
+    twoTone(new THREE.MeshLambertMaterial({ map: riverTex, color: new THREE.Color("#7fc4d8") })), -6, 0.07, -11.2, -Math.PI / 2));
   river.castShadow = false;
   const riverBed = add(root, mesh(new THREE.PlaneGeometry(22.5, 11.5), bedMat(), -6, 0.015, -11.2, -Math.PI / 2));
   riverBed.castShadow = false;
@@ -1226,10 +1311,11 @@ export function buildEnvironment(): { root: THREE.Group; dyn: EnvDyn } {
   heroStoneRing.castShadow = false;
 
   // ===== lane dressing the whole way: plane trees, lamps, signposts, gardens =====
-  const treeSpots = [-60, -50.5, -44.5, -34.5, -27.5, -16.5, 3.5, 12.5, 19, 34.5, 39.5, 49.5, 57];
-  treeSpots.forEach((tx, i) => planeTree(root, tx, i % 3 === 2 ? 4.6 : -4.35, 0.95 + (i % 4) * 0.09, 200 + i));
+  // trees/lamps ALL behind the lane (z<0): a z+4.6 tree or z+3.15 lamp sits on the lens
+  const treeSpots = [-60, -50.5, -44.5, -34.5, -27.5, -16.5, 3.5, 12.5, 19, 34.5, 37.8, 49.5, 57];
+  treeSpots.forEach((tx, i) => planeTree(root, tx, i % 2 ? -5.15 : -4.3, 0.88 + (i % 4) * 0.07, 200 + i));
   [-58, -49, -41, -32.5, -24, -15, -1, 5.5, 16.5, 22, 30, 37.5, 45, 51, 58.5].forEach((lx, i) =>
-    lampPost(root, lx, i % 2 ? 3.15 : -3.15));
+    lampPost(root, lx, i % 2 ? -4.05 : -3.2));
   const fingerPost = (x: number, z: number, arms: [string, number][]) => {
     const g = grp(root, x, 0, z);
     cyl(g, 0.07, 0.1, 3.0, WOOD_D, 0, 0, 0, 8);
@@ -1270,44 +1356,34 @@ export function buildEnvironment(): { root: THREE.Group; dyn: EnvDyn } {
   ball(birdbath, 0.13, "#7a9ab8", 0.42, 1.18, 0.1, 0.9, 1.3, 0.9);
   cone(birdbath, 0.045, 0.16, "#e8a33a", 0.62, 1.12, 0.1, 7).rotation.z = -1.4;
 
-  // ===== FOREGROUND PARALLAX (z +4..+6.5): fences, flowers, branches, stone piles =====
-  picketFence(root, -66, -30, 4.55, "#e8dcc2");
-  railFence(root, -29, -12, 4.7);
-  picketFence(root, -11, 14, 4.55, "#f2ead8");
-  railFence(root, 15, 38, 4.7);
-  picketFence(root, 39, 66, 4.55, "#e8dcc2");
+  // ===== FOREGROUND (z +3.5, LOW only): broken half-height fences with 4-unit sightline
+  // gaps, muted colours (bright white pickets at lens distance blew out the frame) =====
+  for (const [a, b] of [[-66, -58], [-54, -46], [-42, -34], [-8, 0], [4, 12], [40, 48], [52, 60]] as const)
+    picketFence(root, a, b, 3.55, "#cdbb98", 0.52);
+  for (const [a, b] of [[-30, -23], [-19, -12], [16, 24], [28, 36]] as const)
+    railFence(root, a, b, 3.65, 0.55);
   const fgFlowers: Inst[] = [], fgGrass: Inst[] = [], poppies: Inst[] = [];
-  for (let i = 0; i < 340; i++) {
-    const fx = -67 + R() * 134, fz = 3.7 + R() * 2.4;
-    fgFlowers.push({ x: fx, y: 0.3 + R() * 0.22, z: fz, s: 0.1 + R() * 0.08, c: ["#e0536a", "#f2cd45", "#ffffff", "#e88bb0", "#9a63c4"][i % 5] });
-    if (i % 3 === 0) poppies.push({ x: fx + 0.4, y: 0.52, z: fz - 0.3, s: 0.13, sy: 0.09, c: "#d93a2e" });
+  for (let i = 0; i < 340; i++) { // tiny ground-level flower dots (was r0.10-0.18 balls at z up to 6.1 = giant spheres on the lens)
+    const fx = -67 + R() * 134, fz = 3.15 + R() * 1.75;
+    fgFlowers.push({ x: fx, y: 0.1 + R() * 0.09, z: fz, s: 0.04 + R() * 0.035, sy: 0.035 + R() * 0.03, c: ["#e0536a", "#f2cd45", "#ffffff", "#e88bb0", "#9a63c4"][i % 5] });
+    if (i % 3 === 0) poppies.push({ x: fx + 0.4, y: 0.2, z: fz - 0.25, s: 0.065, sy: 0.045, c: "#d93a2e" });
   }
   for (let i = 0; i < 300; i++)
-    fgGrass.push({ x: -67 + R() * 134, y: 0.3, z: 3.5 + R() * 3.2, s: 0.13, sy: 0.62 + R() * 0.5, rz: (R() - 0.5) * 0.4, c: ["#5aa83c", "#69b545", "#4c9434"][i % 3] });
+    fgGrass.push({ x: -67 + R() * 134, y: 0.13, z: 3.1 + R() * 2.1, s: 0.07, sy: 0.3 + R() * 0.22, rz: (R() - 0.5) * 0.4, c: ["#3f7a2e", "#4c8a36", "#356b28"][i % 3] });
   instanced(root, geo("fgFlower", () => new THREE.SphereGeometry(1, 8, 6)), "#ffffff", fgFlowers);
   instanced(root, geo("poppy", () => new THREE.SphereGeometry(1, 9, 7)), "#ffffff", poppies);
   instanced(root, geo("fgGrass", () => new THREE.ConeGeometry(0.34, 1.0, 6)), "#ffffff", fgGrass);
   const bgFlowers: Inst[] = [];
   for (let i = 0; i < 220; i++)
-    bgFlowers.push({ x: -67 + R() * 134, y: 0.26, z: -3.9 - R() * 1.6, s: 0.09 + R() * 0.07, c: ["#f2cd45", "#ffffff", "#e88bb0", "#e0536a"][i % 4] });
+    bgFlowers.push({ x: -67 + R() * 134, y: 0.15, z: -3.9 - R() * 1.6, s: 0.05 + R() * 0.04, sy: 0.045, c: ["#f2cd45", "#ffffff", "#e88bb0", "#e0536a"][i % 4] });
   instanced(root, geo("bgFlower", () => new THREE.SphereGeometry(1, 8, 6)), "#ffffff", bgFlowers);
-  // overhanging foreground branches (top-of-frame parallax, alternating sides)
-  const fgBranch = (x: number, flip: number, seed: number) => {
-    const r = rng(seed), g = grp(root, x, 0, 6.1);
-    tube(g, [flip * 2.6, 6.4, 0], [flip * 0.4, 5.5, -0.4], 0.17, "#5d4028");
-    tube(g, [flip * 1.6, 6.05, -0.2], [flip * 0.9, 4.9, -0.7], 0.1, "#6d4a2e");
-    for (let i = 0; i < 5; i++)
-      ball(g, 0.72 + r() * 0.5, ["#4c7a3d", "#5d8f47", "#6da354"][i % 3],
-        flip * (0.3 + r() * 2.0), 5.2 + r() * 1.3, -0.5 + r() * 0.5, 0.72);
-    for (let i = 0; i < 4; i++) ball(g, 0.1, "#e0536a", flip * (0.4 + r() * 1.8), 4.95 + r() * 0.9, -0.15);
-    g.traverse((o) => { o.castShadow = false; });
-    return g;
-  };
-  fgBranch(-57, 1, 301); fgBranch(-38, -1, 302); fgBranch(-18, 1, 303); fgBranch(2, -1, 304);
-  fgBranch(21, 1, 305); fgBranch(40, -1, 306); fgBranch(56, 1, 307);
-  stonePile(root, -49.5, 4.15, 0.85, 401); stonePile(root, 6.2, 4.2, 1.0, 402);
-  stonePile(root, 31.5, 4.15, 0.9, 403); stonePile(root, 48.5, 4.2, 0.8, 404);
-  basket(root, -20.5, 0, 4.0); basket(root, 17.8, 0, 4.05); sack(root, 44.5, 4.1);
+  // NO overhanging foreground branches: at z +5.4 they sat on/behind the travelling
+  // lens (dz 2.4-5.6) and read as giant green balls. Foreground depth now comes from
+  // the low fences, flower drifts, grass tufts and stone piles below — all recognisable,
+  // all under 0.55 m, none covering the lane sightline.
+  stonePile(root, -49.5, 3.3, 0.52, 401); stonePile(root, 6.2, 3.3, 0.58, 402);
+  stonePile(root, 31.5, 3.3, 0.55, 403); stonePile(root, 48.5, 3.3, 0.5, 404);
+  basket(root, -20.5, 0, -3.45); basket(root, 17.8, 0, -3.45); sack(root, 44.5, -3.5);
 
   // ===== CHEVAL'S COTTAGE + VEGETABLE GARDEN (x 3..15) =====
   frenchHouse(root, { x: 7, z: -10.6, w: 6.4, h: 4.5, d: 5, wall: "#e5d3ae", roofC: "#9a5a3d", shutter: "#5d7a4a", dormers: 1, vineSeed: 41 });
@@ -1853,16 +1929,24 @@ export function buildEnvironment(): { root: THREE.Group; dyn: EnvDyn } {
   }
   monument.visible = false;
 
-  // ===== lights (coordinator drives mood by u, backwards pattern) =====
+  // ===== lights + sky (template rig: lights.ts presets via world.ts) =====
+  const sky = makeSkyDome();
+  root.add(sky.mesh);
   const sun = new THREE.DirectionalLight("#fff1d8", 2.6);
   sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048);
+  sun.shadow.mapSize.set(4096, 4096);
   sun.shadow.camera.left = -24; sun.shadow.camera.right = 24;
   sun.shadow.camera.top = 24; sun.shadow.camera.bottom = -24;
   sun.shadow.camera.far = 110; sun.shadow.bias = -0.0004;
   root.add(sun); root.add(sun.target);
   const hemi = new THREE.HemisphereLight("#cfe6f7", "#8a9a6a", 0.95);
   root.add(hemi);
+  // contact shadows under the hero-scale props the camera passes closest
+  for (const [cx, cz, cr] of [[-52, 0, 0.9], [-44.8, -4.7, 1.3], [8.35, -4.75, 1.2],
+    [26, -3.2, 4.5], [42, -4.2, 3.2], [54.5, -6, 2.2]] as const)
+    root.add(contactShadow(cx, cz, cr));
+  const setLightPreset = (name: LightName) => applyLightPreset(name, sun, hemi, sky).fog;
+  setLightPreset("day"); // default; scene.tsx switches per beat (presetForU in world.ts)
 
   // chunk-render perf: tiny dressing does not cast shadows (halves shadow-pass draw calls)
   root.traverse((o) => {
@@ -1887,6 +1971,7 @@ export function buildEnvironment(): { root: THREE.Group; dyn: EnvDyn } {
       heroStone, heroStoneRing: heroStoneRing as THREE.Mesh,
       crowns: CROWNS, sunflowerHeads: SUNFLOWERS,
       meshCount, instancedCount: instancedTotal,
+      skyDome: sky.mesh, setLightPreset, signs: SIGNS.slice(),
     },
   };
 }
@@ -1896,7 +1981,7 @@ export const ENVIRONMENT_INVENTORY: string[] = [
   // ground / sky / backdrop
   "grass ground", "cobble lane", "stone kerbs", "dirt verges", "cart-wheel ruts",
   "layered hills", "patchwork field patches", "distant hill hamlet", "windmill",
-  "puffy clouds", "sun disc + halo", "flapping birds", "foreground branches",
+  "puffy clouds", "sun disc + halo", "flapping birds", "sky dome (world.ts 5-stop shader)",
   // village
   "HAUTERIVES sign", "1879 sign", "café building", "CAFÉ DE LA PLACE sign", "striped café awning",
   "café shop windows", "café tables", "café chairs", "coffee cups", "striped parasol",
@@ -1958,3 +2043,11 @@ export const ENVIRONMENT_INVENTORY: string[] = [
   "foreground picket/rail fences", "foreground flower drifts", "poppies", "grass tufts",
   "foreground stone piles", "foreground baskets + sacks",
 ];
+
+/** Physical-truth gate (framing.ts): every sign board must be readable + inside safe
+ *  area from the given camera. QA/scene wiring: call per sign beat, e.g.
+ *  assertSignsReadable("inscription", cam, dyn.signs) — fix geometry, never shrink text. */
+export const assertSignsReadable = (shot: string, camera: THREE.Camera, signs: THREE.Object3D[]) => {
+  const problems = checkReadable(camera, signs.map((obj, i) => ({ name: `sign${i}`, obj })));
+  if (problems.length) assertScene(shot, { camera, read: signs.map((obj, i) => ({ name: `sign${i}`, obj })) });
+};

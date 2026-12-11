@@ -114,3 +114,12 @@ VISITORS.forEach((id, i) => poseChar(visitorMeshes[i], { id, expr: "grin", wave:
 - Verified: own-file `tsc --strict` clean; front+side contact sheet eyeballed
   (all 16 recognisable, overlays aligned). Full-project `tsc` currently fails only in
   another agent's in-progress `environment.ts`, not in this file.
+
+## Visual fix 2026-12-11 (characters too small/flat)
+- Card scale `SU 0.00216 -> 0.0027`: adult body sole->crown **~2.10 world units**
+  (was ~1.68), card 2.70 tall, feet-at-origin and API unchanged. Every `scaleX` +0.08.
+- Overlay ink thickened ~1.55x; garment layer (wide torso/skirt panel, per-character
+  pattern, thick sleeves/legs, big boots/hands); big-face expression layer (sclera
+  eyes, unique nose/brow/ears/cheeks/iris per character — Cheval x3 and Alice x2 share
+  nose/brow/iris), glasses enlarged and drawn over the face; signature/staged props
+  scaled 1.28-1.45x; texture 720x1200. Deterministic, no render-time randomness.

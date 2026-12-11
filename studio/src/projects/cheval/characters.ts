@@ -1,15 +1,23 @@
-// Cheval cast — AGENT 2 (characters). Every character is built to be recognised in
-// silhouette alone: unique build proportions (scaleX/scaleY), head seed, skin, hair/beard
-// shape, outfit palette AND a stack of accessory overlays drawn on the card canvas after
-// the bridge body (bodyFront/bodySide). No two neighbours share a jacket colour, a hat,
-// a hairstyle or a signature prop. The only deliberate similarities are the same person
-// aging: Cheval young/mid/old share seed 101 + satchel + beard silhouette (colour/length
-// change), Alice child/teen share seed 207 + braid (pigtails -> single braid).
-// Design space is the bridge 600x1000 card, soles at y=975, centre x=300.
+// Cheval cast — TEMPLATE ADAPTER (2026-12-11 redirect, Ustad Ji rejected the generic look).
+// The look is the repo template, copied into this folder: toon.ts (flat bean-head cartoon
+// cards: head h/w 0.94, plum ink #241726, adults ~3.5 head-heights, stick limbs, face
+// library), cast.ts (Pool/Actor billboards on the NOINK layer, customDepthMaterial cut-out,
+// contact blob, distance texture tiers) and cardshade.ts (scene-light tint/gradient on the
+// card; imports ./shade, Agent 3's copy). This file is only the adapter: 16 unique cast
+// entries (outfit/seed/build/scale/posture) + signature accessories drawn with the template
+// Pen at template ink weights + held props anchored on the template hands, behind the same
+// makeChar/poseChar/CharId/PropKind API scene.tsx already uses. The previous generic layers
+// (wide garment panel, thick sleeves/legs, big sclera face, 1.25x card scale, emissive
+// Lambert) are removed — do not re-add them; expressions come from the toon face library.
+// Design space is the template 600x1000 card, soles at y=975, centre x=300, SU=0.00216
+// (adult body ~1.68 world units, head ~0.48; see CHAR_BODY_H/headFrameFraction below).
 // Deterministic: pose is a pure function of the spec (phase quantized to 24 steps).
 import * as THREE from "three";
-import { Pen, bodyFront, bodySide, headBlob, shade } from "../../videos/bridge/toon";
-import type { Expr, Outfit, Build } from "../../videos/bridge/toon";
+import { Pen, bodyFront, bodySide, headBlob, shade, fxContact } from "./toon";
+import type { Expr, Outfit, Build } from "./toon";
+import { Actor, Pool, SU, tier } from "./cast";
+import { blobMaterial } from "./cardshade";
+import { NOINK } from "../../videos/bridge/ink";
 
 export type { Expr, Outfit, Build };
 
@@ -109,7 +117,7 @@ export const CAST: Record<CharId, CastEntry> = {
   baker: E({
     id: "baker", name: "M. Fabre, baker", role: "neighbour, flour to the elbows", age: "50s",
     outfit: { jacket: "#f2ead8", pants: "#6a5a48", boots: "#3a2c22", hat: "cap", cap: "#f6f1e4", buttons: "#8a6a4a", skin: "#e8a878", build: "stout" },
-    seed: 307, scaleX: 1.14, scaleY: 0.94, stoop: 0, defaultExpr: "laugh",
+    seed: 307, scaleX: 1.16, scaleY: 0.94, stoop: 0, defaultExpr: "laugh",
     accessories: ["toque", "moustacheHandlebar", "apron", "neckerchief", "flourDust"],
     detail: { hair: "#2e2118", accent: "#ffffff", accent2: "#c23b2e" },
     signature: "puffed white toque, handlebar moustache, flour-dusted apron, red neckerchief",
@@ -118,7 +126,7 @@ export const CAST: Record<CharId, CastEntry> = {
   villageWoman: E({
     id: "villageWoman", name: "Mme Roux", role: "tall neighbour, first to gossip at the fence", age: "60s",
     outfit: { jacket: "#33573f", pants: "#2c4a36", boots: "#2c2620", hat: "bonnet", dress: "#3f6b4f", skin: "#ecd0b6" },
-    seed: 401, scaleX: 0.8, scaleY: 1.1, stoop: 2, defaultExpr: "shock",
+    seed: 401, scaleX: 0.80, scaleY: 1.1, stoop: 2, defaultExpr: "shock",
     accessories: ["bonnetRibbon", "shawl", "basketHip", "dressHem"],
     detail: { hair: "#8a7a68", accent: "#b5493a", accent2: "#e9cf8f" },
     signature: "straw bonnet with rust ribbon, patterned rust shawl with fringe, market basket",
@@ -163,7 +171,7 @@ export const CAST: Record<CharId, CastEntry> = {
   teacher: E({
     id: "teacher", name: "Mlle Perrin, schoolteacher", role: "lends Cheval the magazines' pictures meaning", age: "30s",
     outfit: { jacket: "#265656", pants: "#1f4848", boots: "#2c2620", hat: "hair", hair: "#241a14", dress: "#2f6b6b", skin: "#a9714b" },
-    seed: 907, scaleX: 0.9, scaleY: 1.04, stoop: 0, defaultExpr: "smile",
+    seed: 907, scaleX: 0.90, scaleY: 1.04, stoop: 0, defaultExpr: "smile",
     accessories: ["bunHigh", "pinceNez", "bookChest", "dressHem", "brooch"],
     detail: { hair: "#241a14", accent: "#7a2e3a", accent2: "#e8c45a" },
     signature: "tight high bun with pencil through it, pince-nez on a cord, burgundy book",
@@ -191,7 +199,7 @@ export const CAST: Record<CharId, CastEntry> = {
   visitorGirl: E({
     id: "visitorGirl", name: "Visitor with tote bag", role: "young tourist, palace-print tote", age: "20s",
     outfit: { jacket: "#e86a9a", pants: "#3a3a44", boots: "#ffffff", hat: "hair", hair: "#3a2418", skin: "#ffd9b8" },
-    seed: 1201, scaleX: 0.9, scaleY: 0.96, stoop: 0, defaultExpr: "laugh",
+    seed: 1201, scaleX: 0.90, scaleY: 0.96, stoop: 0, defaultExpr: "laugh",
     accessories: ["ponytail", "skirt", "toteBag", "sneakerStripes"],
     detail: { hair: "#3a2418", accent: "#9a7fc2", accent2: "#f0e4cc" },
     signature: "high ponytail, pink jacket, lavender skirt, tote bag printed with the palace",
@@ -221,6 +229,10 @@ export type CharSpec = {
   frame?: number;
   look?: number; facing?: -1 | 0 | 1; tilt?: number; headTilt?: number;
   stride?: number; light?: number;
+  /** camera position for billboard yaw + mirror flip (side drawing walking screen-left) */
+  cam?: { x: number; z: number }; mirror?: boolean;
+  /** camera distance for the cast.ts texture tier (default medium-shot tier) */
+  dist?: number;
 };
 
 /** build a full spec for a character with per-shot overrides */
@@ -272,6 +284,7 @@ const landmarks = (e: CastEntry, s: CharSpec, phase: number): LM => {
   return { hx: 300 + 4 * u, hc, chin, torsoBot, hipY, HH, W, u, crown: hc - H.b, rot: lean ? [rad(lean), 300, hipY] : null };
 };
 
+
 // ---------------- accessory overlays ----------------
 type P2 = [number, number];
 const rect = (p: Pen, x: number, y: number, w: number, h: number, fill: string, ol = 5) =>
@@ -279,12 +292,41 @@ const rect = (p: Pen, x: number, y: number, w: number, h: number, fill: string, 
 const blob = (p: Pen, cx: number, cy: number, rx: number, ry: number, fill: string, ol = 5) =>
   p.ell(cx, cy, rx, ry, fill, ol);
 
-function overlay(p: Pen, e: CastEntry, s: CharSpec, L: LM) {
+
+/** template hand positions in design units, replicated from toon bodyFront hang() /
+ *  bodySide swingArm() so a held prop's grip sits exactly on the drawn ink-dot hand
+ *  (framing.ts checkHeld physical truth: in the hand, drawn in front of the body). */
+export const handPositions = (e: CastEntry, s: CharSpec, L: LM, phase: number): { handR: P2; handL: P2 } => {
+  const { chin, HH, u } = L, side = !!s.side;
+  const build = (s.outfit ?? e.outfit).build ?? "adult";
+  const handOff = build === "stout" ? 55 : build === "kid" ? 45 : 49; // u from centre, front
+  const swF = (s.mode === "march" || s.mode === "stroll") ? Math.sin(2 * Math.PI * phase) : 0;
+  const frontHand = (sg: number): P2 => {
+    const fwd = sg > 0 ? swF : -swF;
+    return [300 + sg * (handOff - 6 * Math.max(0, fwd) + 4 * Math.max(0, -fwd)) * u,
+      chin + 1.04 * HH - Math.abs(fwd) * 9 * u];
+  };
+  if (!side) return { handR: frontHand(1), handL: frontHand(-1) };
+  const ang = (s.mode === "march" || s.mode === "stroll")
+    ? (-30 * Math.PI / 180) * Math.cos(2 * Math.PI * phase) : 0; // near arm vs near foot
+  const Sx = 300 + 4 * u, Sy = chin + 0.14 * HH, aLen = 0.95 * HH;
+  const ex = Sx + Math.sin(ang) * aLen * 0.5, ey = Sy + Math.cos(ang) * aLen * 0.5;
+  const a2 = ang + (16 * Math.PI / 180) * Math.sign(ang || 1);
+  const handR: P2 = [ex + Math.sin(a2) * aLen * 0.5, ey + Math.cos(a2) * aLen * 0.5];
+  return { handR, handL: [handR[0] - 18 * u, handR[1] - 4 * u] };
+};
+/** design-space grip point of the staged prop for a spec (QA / checkHeld audits) */
+export const heldGripDesign = (s: CharSpec): P2 => {
+  const e = CAST[s.id], phase = ((s.phase ?? 0) % 1 + 1) % 1;
+  const { handR, handL } = handPositions(e, s, landmarks(e, s, phase), phase);
+  return (!s.side && s.wave !== undefined) ? handL : handR;
+};
+
+function overlay(p: Pen, e: CastEntry, s: CharSpec, L: LM, phase = 0) {
   const side = !!s.side, { hx, hc, chin, torsoBot, hipY, HH, u } = L;
   const d = e.detail, hair = d.hair, beardC = d.beard ?? hair;
   p.rot = L.rot;
-  const handR: P2 = side ? [hx + 34 * u, chin + 0.92 * HH] : [300 + 52 * u, chin + 1.02 * HH];
-  const handL: P2 = side ? [hx - 30 * u, chin + 0.95 * HH] : [300 - 52 * u, chin + 1.02 * HH];
+  const { handR, handL } = handPositions(e, s, L, phase);
 
   const drawBeard = (len: number, col: string, streaks: string | null) => {
     if (!side) {
@@ -332,15 +374,15 @@ function overlay(p: Pen, e: CastEntry, s: CharSpec, L: LM) {
     if (!side) {
       for (const sg of [-1, 1]) {
         const x = hx + sg * 13 * u;
-        if (square) rect(p, x - 11 * u, hc - 10 * u, 22 * u, 19 * u, "rgba(255,255,255,0.14)", 3.2 * u);
-        else p.ell(x, hc, 11.5 * u, 10.5 * u, "rgba(255,255,255,0.14)", 3.2 * u);
+        if (square) rect(p, x - 12 * u, hc - 11 * u, 24 * u, 22 * u, "rgba(255,255,255,0.14)", 3 * u);
+        else p.ell(x, hc + 1 * u, 12.5 * u, 11.5 * u, "rgba(255,255,255,0.14)", 3 * u);
         p.stroke([[x + sg * 11 * u, hc - 3 * u], [hx + sg * 44 * u, hc - 6 * u]], 2.6 * u, col);
       }
       p.stroke([[hx - 2 * u, hc - 3 * u], [hx + 2 * u, hc - 3 * u]], 3 * u, col);
     } else {
       const x = hx + 27 * u;
-      if (square) rect(p, x - 11 * u, hc - 10 * u, 22 * u, 19 * u, "rgba(255,255,255,0.14)", 3.2 * u);
-      else p.ell(x, hc, 11.5 * u, 10.5 * u, "rgba(255,255,255,0.14)", 3.2 * u);
+      if (square) rect(p, x - 12 * u, hc - 11 * u, 24 * u, 22 * u, "rgba(255,255,255,0.14)", 3 * u);
+      else p.ell(x, hc + 1 * u, 12.5 * u, 11.5 * u, "rgba(255,255,255,0.14)", 3 * u);
       p.stroke([[x - 11 * u, hc - 3 * u], [hx - 34 * u, hc - 7 * u]], 2.6 * u, col);
     }
   };
@@ -402,7 +444,8 @@ function overlay(p: Pen, e: CastEntry, s: CharSpec, L: LM) {
     p.stroke([[300 - 42 * u, 884], [300 + 44 * u, 884]], 3.4 * u, shade(e.outfit.dress, 0.72));
   }
 
-  for (const a of e.accessories) switch (a) {
+  for (const a of e.accessories) {
+    switch (a) {
     case "beardFull": drawBeard(34 * u, beardC, null); break;
     case "beardGrey": drawBeard(40 * u, beardC, "#cfc8b8"); break;
     case "beardWhite": drawBeard(58 * u, beardC, "#d8d2c4"); break;
@@ -503,7 +546,7 @@ function overlay(p: Pen, e: CastEntry, s: CharSpec, L: LM) {
     case "glassesSquare": glasses(true, "#3a3642"); break;
     case "pinceNez":
       glasses(false, "#6a5a2e");
-      p.stroke([[hx + (side ? 16 : -13) * u, hc + 10 * u], [hx + (side ? 4 : -30) * u, chin + 34 * u]], 2 * u, "#6a5a2e"); // cord
+      p.stroke([[hx + (side ? 14 : -15) * u, hc + 14 * u], [hx + (side ? 2 : -32) * u, chin + 34 * u]], 2.4 * u, "#6a5a2e");
       break;
     case "priestCollar":
       rect(p, (side ? hx + 8 : hx - 13) * 1, chin - 6 * u, side ? 22 * u : 26 * u, 14 * u, "#ffffff", 4 * u);
@@ -680,10 +723,13 @@ function overlay(p: Pen, e: CastEntry, s: CharSpec, L: LM) {
       p.band([[sx - 4 * u, sy + 8 * u], [sx + 2 * u, sy - 6 * u]], "#c23b2e", 6 * u, 1.5 * u);
       p.dot(sx, sy, 5.5 * u);
     } break;
+    }
   }
 
-  // ---- staged hand prop (beat dressing) ----
-  const prop = s.prop ?? "none", [px, py] = handR;
+  // ---- staged hand prop (beat dressing, template scale, grip on the drawn hand;
+  // when the right hand is waving the prop moves to the free left hand) ----
+  const prop = s.prop ?? "none";
+  const [px, py] = (!side && s.wave !== undefined) ? handL : handR;
   if (prop === "lantern") {
     const lx = px + 16 * u, ly = py + 34 * u;
     p.g.save(); p.g.globalAlpha = 0.28; p.dot(lx, ly, 52 * u, "#ffd76a"); p.g.restore();
@@ -705,6 +751,7 @@ function overlay(p: Pen, e: CastEntry, s: CharSpec, L: LM) {
     p.arc(mx + 19 * u, my + 2 * u, 11 * u, 9 * u, 180, 380, 3.4 * u, "#3f8a8a"); // swan picture
     p.dot(mx + 27 * u, my - 8 * u, 3.4 * u, "#3f8a8a");
     for (let i = 0; i < 3; i++) p.stroke([[mx - 32 * u, my + (16 + i * 5) * u], [mx - 6 * u, my + (18 + i * 5) * u]], 2 * u, "#8d8578");
+    p.dot(mx - 34 * u, my + 24 * u, 5.5 * u); p.dot(mx + 34 * u, my + 24 * u, 5.5 * u); // both hands
   } else if (prop === "basket") basket(px + 18 * u, py + 16 * u, "stones");
   else if (prop === "stone") {
     blob(p, px + 12 * u, py - 6 * u, 17 * u, 13 * u, "#a89a86", 4.5 * u);
@@ -748,10 +795,9 @@ function overlay(p: Pen, e: CastEntry, s: CharSpec, L: LM) {
     p.dot(px, py, 5.5 * u);
   }
   p.rot = null;
-  void hipY;
 }
 
-// ---------------- drawing + three.js cards (backwards makeChar/poseChar pattern) ----------------
+// ---------------- drawing + three.js cards (cast.ts Actor/Pool template) ----------------
 const blinkOf = (e: CastEntry, s: CharSpec): boolean | number => {
   if (s.blink !== undefined) return s.blink;
   if (s.frame === undefined) return false;
@@ -759,7 +805,7 @@ const blinkOf = (e: CastEntry, s: CharSpec): boolean | number => {
   return cyc < 3 ? 1 : cyc === 3 ? 0.5 : false;
 };
 
-/** draw one character (body + accessory overlays) on a 600x1000 design canvas */
+/** draw one character (template body + signature accessories) on a 600x1000 design canvas */
 export const drawChar = (p: Pen, s: CharSpec) => {
   const e = CAST[s.id], o = s.outfit ?? e.outfit;
   const phase = ((s.phase ?? 0) % 1 + 1) % 1, mode = s.mode ?? "stand";
@@ -777,48 +823,107 @@ export const drawChar = (p: Pen, s: CharSpec) => {
       facing: s.facing ?? 0, tilt: s.tilt ?? e.stoop, headTilt: s.headTilt ?? 0,
     });
   }
-  overlay(p, e, s, landmarks(e, s, phase));
+  overlay(p, e, s, landmarks(e, s, phase), phase);
 };
 
-const SU = 0.00216; // same card scale as backwards: 600x1000 design -> ~1.3 x 2.16 world units
-const BODY_GEO = (() => {
-  const g = new THREE.PlaneGeometry(600 * SU, 1000 * SU);
-  g.translate(0, (975 - 500) * SU, 0); // origin at the soles
-  return g;
-})();
-const texCache = new Map<string, THREE.CanvasTexture>();
-const charTex = (key: string, s: CharSpec) => {
-  let t = texCache.get(key);
-  if (!t) {
-    const cv = document.createElement("canvas"); cv.width = 480; cv.height = 800;
-    const g = cv.getContext("2d")!; g.setTransform(0.8, 0, 0, 0.8, 0, 0);
-    drawChar(new Pen(g), s);
-    t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
-    texCache.set(key, t);
+/** template scale (cast.ts SU): adult body ~1.68 world units, head ~0.48, card 1.30 x 2.16.
+ *  Head fraction of frame height = HEAD_H / (2 * dist * tan(fov/2)); at fov 42 the head is
+ *  <=30% for dist >= ~2.1 (body ~82% of frame, medium full-body) and 40% (reaction) at
+ *  dist >= ~1.6. At the story camera distances 3.5-5.8 the body is 63-38% of frame height
+ *  and the head 18-11% — large and readable, never a giant head. */
+export const CHAR_SU = SU;
+export const CHAR_BODY_H = 1.68, CHAR_HEAD_H = 0.48, CHAR_CARD_H = 1000 * SU, CHAR_CARD_W = 600 * SU;
+export const headFrameFraction = (dist: number, fovDeg = 42, scaleY = 1) =>
+  (CHAR_HEAD_H * scaleY) / (2 * dist * Math.tan((fovDeg * Math.PI) / 360));
+export const bodyFrameFraction = (dist: number, fovDeg = 42, scaleY = 1) =>
+  (CHAR_BODY_H * scaleY) / (2 * dist * Math.tan((fovDeg * Math.PI) / 360));
+
+// one shared Pool, flushed once per rendered frame from the first card's onBeforeRender
+// (scene.tsx poses every actor in the render body, before the composer draws, so all of the
+// frame's requests are queued by then; entries not wanted this frame are recycled by Pool).
+const pool = new Pool();
+let poolDirty = false;
+const actors = new WeakMap<THREE.Mesh, Actor>();
+const live = new Set<Actor>();
+
+// tight multiply contact pool under the feet (cast.ts blob contact, as a child so it follows
+// the actor incl. the mayor's platform; the sun-direction tail stays in cast.blob() for
+// scene-level placement). Drawn once, shared by every card.
+let blobTex: THREE.CanvasTexture | null = null;
+const contactBlob = (): THREE.Mesh => {
+  if (!blobTex) {
+    const cv = document.createElement("canvas"); cv.width = cv.height = 128;
+    fxContact(new Pen(cv.getContext("2d")!), "#7c7e9b"); // CONTACT.day, sRGB-encoded multiply
+    blobTex = new THREE.CanvasTexture(cv); blobTex.colorSpace = THREE.SRGBColorSpace;
+    blobTex.generateMipmaps = false; blobTex.minFilter = THREE.LinearFilter;
   }
-  return t;
-};
-
-/** a blank character card; position it at the soles, then poseChar() every frame */
-export const makeChar = (): THREE.Mesh => {
-  const m = new THREE.Mesh(BODY_GEO,
-    new THREE.MeshLambertMaterial({ alphaTest: 0.5, side: THREE.DoubleSide, transparent: false }));
-  m.castShadow = true; m.receiveShadow = false;
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(0.52, 0.4), blobMaterial(blobTex));
+  m.rotation.x = -Math.PI / 2; m.position.y = 0.022; m.renderOrder = 0.5;
+  m.layers.set(NOINK); m.frustumCulled = false;
   return m;
 };
 
-/** pose a card. Deterministic in the spec; phase quantized to 24 steps for texture caching.
- *  Applies the character's silhouette proportions (scaleX/scaleY) times spec.scale. */
+/** a blank character card; position it at the soles, then poseChar() every frame.
+ *  Template Actor: cardShade material (scene-light tint/gradient, no emissive), alphaTest
+ *  cut-out with customDepthMaterial (silhouette shadows + ink mask), NOINK layer (world ink
+ *  pass never outlines the quad), receiveShadow with the cardShade bright floor, contact
+ *  blob child, yaw-only billboard toward the rendering camera. castShadow stays false as in
+ *  bridge (day look); enable it per-actor for golden real shadows — the depth material is
+ *  already the cut-out, but billboarding then also runs for the shadow camera. */
+export const makeChar = (): THREE.Mesh => {
+  const a = new Actor(null);
+  const m = a.mesh;
+  m.visible = true; // Actor starts hidden for stage placement; scene.tsx owns visibility here
+  m.frustumCulled = false; // yaw changes in onBeforeRender, after culling would have run
+  m.add(contactBlob());
+  actors.set(m, a); live.add(a);
+  const actorRender = m.onBeforeRender;
+  m.onBeforeRender = (renderer, scene, camera, geometry, material, group) => {
+    actorRender(renderer, scene, camera, geometry, material, group); // CARD_K.uPx
+    if (poolDirty) { pool.flush(); poolDirty = false; for (const x of live) x.bind(); }
+    // yaw-only billboard: face the camera, preserving a mirror flip. scene.tsx signals
+    // "walking left" with rotation.y = PI (side drawing mirrored); actors it leaves at 0.
+    // A yaw already set by faceCamera()/spec.cam is respected via userData.billboardYaw.
+    const wp = new THREE.Vector3(); m.getWorldPosition(wp);
+    const camYaw = Math.atan2(camera.position.x - wp.x, camera.position.z - wp.z);
+    // scene.tsx resets Cheval's rotation.y to exactly 0 (front) or PI (mirrored) each frame;
+    // actors are left at last frame's billboard yaw, so only an exact 0/PI overrides userData.
+    const mirror = m.rotation.y === 0 ? false
+      : Math.abs(Math.abs(m.rotation.y) - Math.PI) < 0.01 ? true
+      : m.userData.mirror === true;
+    m.rotation.y = camYaw + (mirror ? Math.PI : 0);
+    m.userData.mirror = mirror;
+    m.updateMatrixWorld(true); // rotation changed after projectObject; refresh before draw
+  };
+  return m;
+};
+
+/** explicit billboard for scene.tsx if it prefers to drive yaw itself (same math as the
+ *  onBeforeRender billboard; mirror=true flips a side drawing to walk screen-left). */
+export const faceCamera = (m: THREE.Mesh, camPos: { x: number; z: number }, mirror = false) => {
+  m.userData.mirror = mirror;
+  m.rotation.y = Math.atan2(camPos.x - m.position.x, camPos.z - m.position.z) + (mirror ? Math.PI : 0);
+};
+
+/** pose a card. Deterministic in the spec; phase quantized to 24 steps, wave to 0.1, so the
+ *  Pool cache keys stay small. Applies silhouette scaleX/scaleY times spec.scale. Texture
+ *  resolution follows the cast.ts distance tiers when spec.dist (or spec.cam + position via
+ *  dist) is given; default tier is the medium-shot 1080x1800. */
 export const poseChar = (m: THREE.Mesh, s: CharSpec) => {
   const e = CAST[s.id];
+  const a = actors.get(m);
+  if (!a) throw new Error("poseChar: mesh was not created by makeChar()");
+  if (s.mirror !== undefined) m.userData.mirror = s.mirror;
+  if (s.cam) faceCamera(m, s.cam, s.mirror ?? m.userData.mirror === true);
   const ph = Math.round((((s.phase ?? 0) % 1) + 1) % 1 * 24) / 24;
   const q = (v: number | undefined, step: number) => (v === undefined ? "" : Math.round(v / step) * step);
   const key = [s.id, s.side ? "S" : "F", s.mode ?? "stand", s.expr ?? e.defaultExpr, ph,
     q(s.wave, 0.1), s.seed ?? e.seed, s.prop ?? "none", blinkOf(e, s),
     q(s.look, 0.25), s.facing ?? 0, q(s.tilt, 1), q(s.headTilt, 1), q(s.stride, 0.05),
     s.outfit ? JSON.stringify(s.outfit) : "", s.light ?? ""].join("|");
-  (m.material as THREE.MeshLambertMaterial).map = charTex(key, { ...s, phase: ph });
-  (m.material as THREE.MeshLambertMaterial).needsUpdate = true;
-  const k = s.scale ?? 1;
-  m.scale.set(e.scaleX * k, e.scaleY * k, 1);
+  const [w, h, k] = s.dist !== undefined ? tier(s.dist / (s.scale ?? 1)) : [1080, 1800, 1.8] as [number, number, number];
+  a.r = pool.req(key, w, h, k, (p) => drawChar(p, { ...s, phase: ph }));
+  poolDirty = true;
+  const sc = s.scale ?? 1;
+  m.scale.set(e.scaleX * sc, e.scaleY * sc, 1);
 };
