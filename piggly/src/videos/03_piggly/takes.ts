@@ -48,19 +48,19 @@ export const PROPS: Props = {
 const t = T;
 export const TAKES: Take[] = [
   {name: 'hook', why: 'cold open inside: Saunders + baffled mother, travel to the EMPTY clerk counter on "clerks", basket thrust ECU on "customers", her reaction on "free"', keys: [
-    K(R.hook, ['saunders', 'mother1916'], 'MCU', 8, 2, 48, {push: 1.06, arc: -7}),
+    K(R.hook, ['saunders', 'mother1916'], 'MCU', 46, 12, 56, {push: 1.06, arc: -7, settle: [0.01, 0.45]}),
     K(t('hook', 'clerks'), 'prop:checkout', 'CU', 35, 10, 38, {move: 'arc', lead: 0.55, dur: 0.6, push: 1.04, smooth: 2}),
-    K(t('hook', 'customers'), 'hand:saunders', 'ECU', 10, -4, 36, {move: 'dolly', lead: 0.8, dur: 0.85, ecu: true, push: 1.05}),
-    K(t('hook', 'free'), 'mother1916', 'MCU', 0, 3, 36, {move: 'arc', lead: 0.8, dur: 0.85, sy: 0.06, push: 1.05, smooth: 2})]},
+    K(t('hook', 'customers'), 'hand:saunders', 'ECU', -44, 25, 40, {move: 'arc', lead: 0.8, dur: 0.85, ecu: true, sy: -0.045, push: 1.05}),
+    K(t('hook', 'free'), 'mother1916', 'MCU', -38, 8, 48, {move: 'arc', lead: 0.8, dur: 0.85, sy: 0.06, sx: 0.12, push: 1.05, smooth: 2})]},
   {name: 'oldworld', why: 'Smith\'s old world: clerk behind the blocking counter, over-shoulder push on "clerk", top-down barrel scoop on "barrels", low waiting faces on "waited"', keys: [
-    K(R.oldworld, 'clerk1916', 'MS', 16, 6, 38, {push: 1.05, arc: 6}),
-    K(t('oldworld', 'clerk'), 'clerk1916', 'MCU', -20, 8, 36, {move: 'arc', lead: 1.0, dur: 1.05, sy: 0.06, push: 1.05, smooth: 2}),
+    K(R.oldworld, 'clerk1916', 'MS', 16, 20, 38, {push: 1.05, arc: 6}),
+    K(t('oldworld', 'clerk'), 'clerk1916', 'MCU', 22, 22, 36, {move: 'arc', lead: 1.0, dur: 1.05, sy: 0.06, push: 1.05, smooth: 2}),
     K(t('oldworld', 'barrels'), 'prop:barrelOld', 'CU', 20, 50, 36, {move: 'dolly', lead: 0.9, dur: 0.95, push: 1.05, smooth: 2}),
-    K(t('oldworld', 'waited'), 'granny1916', 'ECU', 0, -3, 48, {move: 'arc', lead: 0.5, dur: 0.55, ecu: true, push: 1.04})]},
+    K(t('oldworld', 'waited'), 'granny1916', 'ECU', -32, 7, 48, {move: 'arc', lead: 0.5, dur: 0.55, ecu: true, push: 1.04})]},
   {name: 'underdog', why: 'low on schoolboy Saunders with sacks, push on "fourteen", arc to adult Saunders watching the rival on "watched", rival low MCU as shutters fail, Saunders CU resolve on "credit"', keys: [
     K(R.underdog, 'schoolboy', 'FS', -20, -5, 40, {push: 1.05, arc: 7, track: 12}),
     K(t('underdog', 'fourteen'), 'schoolboy', 'MCU', 14, 2, 36, {move: 'dolly', lead: 0.75, dur: 0.8, sy: 0.06, push: 1.05, track: 12, smooth: 2}),
-    K(t('underdog', 'watched'), ['saunders', 'rival'], 'MCU', 24, 6, 48, {move: 'arc', lead: 1.05, dur: 1.1, push: 1.04}),
+    K(t('underdog', 'watched'), ['saunders', 'rival'], 'MCU', 44, 6, 58, {move: 'arc', lead: 1.05, dur: 1.1, push: 1.04}),
     K(t('underdog', 'fail'), 'rival', 'MCU', -16, -7, 36, {move: 'dolly', lead: 0.55, dur: 0.6, sy: 0.05, push: 1.05, smooth: 2}),
     K(t('underdog', 'credit'), 'saunders', 'CU', 8, 3, 35, {move: 'arc', lead: 0.8, dur: 0.85, sy: 0.07, push: 1.05, smooth: 2})]},
   {name: 'memphis', why: 'blade-sign CU opens, pull-back reveal of the whole storefront + Saunders at the door on "opened" (camera stays under the telegraph wires), travel to the first shoppers on "nobody", Saunders MCU grin on "you"', keys: [
@@ -69,70 +69,70 @@ export const TAKES: Take[] = [
     K(t('memphis', 'nobody'), ['saunders', 'mother1916', 'granny1916'], 'MCU', 16, 2, 48, {move: 'arc', lead: 0.62, dur: 0.66, push: 1.04}),
     K(t('memphis', 'you'), 'saunders', 'MCU', -8, -3, 36, {move: 'dolly', lead: 0.48, dur: 0.52, sy: 0.06, push: 1.06, smooth: 2})]},
   {name: 'turnstile', why: 'mother + turnstile MS (ratchet kick on the word), basket-in-hand ECU on "wooden", high pull-back over the four aisles on "Four" (under the 3.6 m ceiling), tracking dolly past price tags on "price-marked", her face down the aisle on "package"', keys: [
-    K(R.turnstile, ['mother1916', 'prop:turnstile'], 'MS', 28, 4, 38, {push: 1.06, arc: -7, track: 12}),
-    K(t('turnstile', 'wooden'), 'hand:mother1916', 'ECU', 18, 12, 36, {move: 'arc', lead: 0.95, dur: 1.0, ecu: true, push: 1.05, track: 10}),
-    K(t('turnstile', 'Four'), 'prop:aisles', 'FS', -6, 24, 48, {move: 'pullpush', bump: 0.3, lead: 1.05, dur: 1.1, push: 1.03}),
+    K(R.turnstile, ['mother1916', 'prop:turnstile'], 'MCU', 28, 6, 44, {push: 1.005, arc: -1.5, track: 12, settle: [0, 0.45]}),
+    K(t('turnstile', 'wooden'), 'hand:mother1916', 'ECU', 10, 12, 36, {move: 'arc', lead: 0.95, dur: 1.0, ecu: true, push: 1.05, track: 10}),
+    K(t('turnstile', 'Four'), 'prop:aisles', 'FS', 24, 20, 48, {move: 'pullpush', bump: 0.3, lead: 1.05, dur: 1.1, push: 1.03}),
     K(t('turnstile', 'price-marked'), 'prop:priceShelf', 'CU', -40, 6, 38, {move: 'dolly', lead: 1.4, dur: 1.45, push: 1.05, smooth: 2}),
-    K(t('turnstile', 'package'), 'mother1916', 'MCU', -35, 4, 36, {move: 'arc', lead: 0.42, dur: 0.46, sy: 0.06, push: 1.05, track: 12, smooth: 2})]},
+    K(t('turnstile', 'package'), 'mother1916', 'MCU', 28, 4, 44, {move: 'arc', lead: 0.42, dur: 0.46, sy: 0.06, push: 1.05, track: 12, smooth: 2})]},
   {name: 'refuse', why: 'granny asks, clerk stocking MCU on "shelves", two-shot refusal on "refused", long pull-push travel aisle -> checkout landing ECU on the register bell "Cash", cashier + farmer on "credit", farmer coins MCU on "delivery"', keys: [
     K(R.refuse, ['granny1916', 'clerk1916'], 'MS', 0, 6, 38, {push: 1.05, arc: -6}),
     K(t('refuse', 'shelves'), 'clerk1916', 'MCU', -24, 12, 36, {move: 'arc', lead: 0.45, dur: 0.5, sy: 0.06, push: 1.05, smooth: 2}),
     K(t('refuse', 'refused'), ['granny1916', 'clerk1916'], 'MCU', 0, 3, 37, {move: 'dolly', lead: 0.85, dur: 0.9, sy: 0.05, push: 1.05}),
     K(t('refuse', 'Cash'), 'prop:register', 'ECU', -18, 22, 36, {move: 'pullpush', bump: 0.2, lead: 1.08, dur: 1.12, ecu: true, push: 1.05}),
-    K(t('refuse', 'credit'), ['cashier', 'farmer'], 'MCU', 45, 5, 48, {move: 'arc', lead: 0.75, dur: 0.8, push: 1.04}),
+    K(t('refuse', 'credit'), ['cashier', 'farmer'], 'CU', 50, 20, 58, {move: 'arc', lead: 0.75, dur: 0.8, sy: 0.05, push: 1.04}),
     K(t('refuse', 'delivery'), 'farmer', 'MCU', 40, -2, 36, {move: 'dolly', lead: 0.48, dur: 0.52, sy: 0.06, push: 1.05, smooth: 2})]},
   {name: 'brassband', why: 'low festive street wide, low hero push on newsboy "band", arc across the streaming crowd on "people", long pull-push across the street to the laughing rival on "laughed", rival + Saunders two-shot on "work?"', keys: [
     K(R.brassband, ['saunders', 'mother1916', 'newsboy'], 'FS', 24, 8, 42, {push: 1.05, arc: 7}),
-    K(t('brassband', 'band'), 'newsboy', 'MCU', 18, -7, 36, {move: 'dolly', lead: 0.45, dur: 0.7, sy: 0.06, push: 1.06, smooth: 2}),
-    K(t('brassband', 'people'), ['mother1916', 'granny1916', 'farmer'], 'MCU', -16, 6, 48, {move: 'arc', lead: 0.7, dur: 0.75, push: 1.04, track: 12}),
-    K(t('brassband', 'laughed'), 'rival', 'MCU', 45, 2, 36, {move: 'pullpush', bump: 0.45, lead: 1.13, dur: 1.18, sy: 0.05, push: 1.05, smooth: 2}),
-    K(t('brassband', 'work'), ['rival', 'saunders'], 'MCU', -20, 4, 48, {move: 'arc', lead: 1.3, dur: 1.35, push: 1.04})]},
+    K(t('brassband', 'band'), 'newsboy', 'MCU', 18, 0, 36, {move: 'dolly', lead: 0.45, dur: 0.7, sy: 0.06, push: 1.06, smooth: 2}),
+    K(t('brassband', 'people'), ['mother1916', 'granny1916', 'farmer'], 'CU', 26, 24, 58, {move: 'arc', lead: 0.7, dur: 0.75, sy: 0.04, push: 1.01, arc: -5, track: 12}),
+    K(t('brassband', 'laughed'), 'rival', 'MCU', 45, 20, 36, {move: 'pullpush', bump: 0.18, lead: 1.13, dur: 1.18, sy: 0.05, push: 1.05, smooth: 2}),
+    K(t('brassband', 'work'), ['rival', 'saunders'], 'CU', 52, 18, 56, {move: 'arc', lead: 1.3, dur: 1.35, sy: 0.04, push: 1.02, arc: -3})]},
   {name: 'theft', why: 'shadow aisle two-shot, ECU on the hovering hand/pocket on "strangers", WHIP on "But" (whoosh -0.12 s) to mother MCU, ECU extra tin into the basket on "extras", pull-back to full baskets at checkout on "theft"', keys: [
     K(R.theft, 'schoolboy', 'MS', 30, 8, 38, {push: 1.06, arc: -7}),
-    K(t('theft', 'strangers'), 'hand:schoolboy', 'ECU', -24, 14, 35, {move: 'dolly', lead: 1.2, dur: 1.25, ecu: true, push: 1.05}),
+    K(t('theft', 'strangers'), 'hand:schoolboy', 'ECU', -52, 20, 42, {move: 'dolly', lead: 1.2, dur: 1.25, ecu: true, push: 1.05}),
     K(t('theft', 'But'), 'mother1916', 'MCU', 6, 3, 36, {move: 'whip', lead: 0.18, dur: 0.36, blur: 10, smooth: 0, sy: 0.06, push: 1.05}),
     K(t('theft', 'extras'), 'hand:mother1916', 'ECU', -18, 16, 36, {move: 'dolly', lead: 1.05, dur: 1.1, ecu: true, push: 1.05}),
-    K(t('theft', 'theft'), ['mother1916', 'granny1916', 'cashier'], 'MS', 12, 5, 38, {move: 'pullpush', bump: 0.3, lead: 0.85, dur: 0.9, push: 1.04})]},
+    K(t('theft', 'theft'), ['mother1916', 'granny1916', 'cashier'], 'MS', -38, 28, 58, {move: 'pullpush', bump: 0.1, lead: 0.85, dur: 0.9, sx: 0.1, sy: 0.04, push: 1.0, arc: 0, track: 10})]},
   {name: 'growth', why: 'Saunders under his sign (flash pop on "Nine"), pull-back to the multiplying storefronts on "year" (under the wires), newsboy + blade sign on "fifteen", low triumph push on Saunders "twenty-one"', keys: [
     K(R.growth, ['saunders', 'prop:shopSign'], 'MS', -16, 6, 38, {push: 1.06, arc: 7, settle: [0.08, 0.45]}),
     K(t('growth', 'year'), 'prop:storefront', 'FS', 20, 0, 44, {move: 'pullpush', bump: 0.35, lead: 0.85, dur: 0.9, push: 1.03}),
     K(t('growth', 'fifteen'), ['newsboy', 'prop:bladeSign'], 'MS', -28, 4, 38, {move: 'arc', lead: 0.9, dur: 0.95, push: 1.04}),
     K(t('growth', 'twenty-one'), 'saunders', 'MCU', 10, -5, 36, {move: 'dolly', lead: 0.75, dur: 0.8, sy: 0.06, push: 1.06, smooth: 2})]},
   {name: 'copycats', why: 'rival under his own sign, sheepish MCU on "laughed", rival + farmer installing the turnstile on "copying" (ratchet), quick arc to Saunders passing smile on "him"', keys: [
-    K(R.copycats, 'rival', 'MCU', 18, 5, 56, {push: 1.05, arc: -6}),
+    K(R.copycats, 'rival', 'MCU', -26, 6, 56, {push: 1.05, arc: 0}),
     K(t('copycats', 'laughed'), 'rival', 'MCU', -20, 2, 56, {move: 'arc', lead: 0.85, dur: 0.9, sy: 0.06, push: 1.05, smooth: 2}),
     K(t('copycats', 'copying'), 'rival', 'MCU', 14, 8, 56, {move: 'dolly', lead: 0.5, dur: 0.55, push: 1.04, smooth: 2}),
-    K(t('copycats', 'him'), 'saunders', 'MCU', -12, 3, 36, {move: 'arc', lead: 0.42, dur: 0.5, sy: 0.06, push: 1.05, track: 10, smooth: 2})]},
+    K(t('copycats', 'him'), 'saunders', 'MCU', -12, 3, 36, {move: 'whip', lead: 0.18, dur: 0.36, blur: 10, smooth: 0, sy: 0.06, push: 1.05, track: 10})]},
   {name: 'twist', why: 'bank two-shot, low looming banker on "twenty-three", ticker board CU on "betting", overhead ECU loan papers sliding on "borrowed", two-shot on "millions", Saunders CU jaw-set on "share"', keys: [
     K(R.twist, 'banker', 'MCU', -20, 20, 38, {push: 1.05, arc: 6}),
     K(t('twist', 'twenty-three'), 'banker', 'MCU', 24, 20, 36, {move: 'arc', lead: 0.65, dur: 0.7, sy: 0.05, push: 1.05, smooth: 2}),
     K(t('twist', 'betting'), 'prop:tickerBoard', 'CU', -14, 4, 37, {move: 'dolly', lead: 1.35, dur: 1.4, push: 1.05, smooth: 2}),
-    K(t('twist', 'borrowed'), 'hand:banker', 'ECU', 18, 36, 36, {move: 'arc', lead: 1.15, dur: 1.2, ecu: true, push: 1.05}),
+    K(t('twist', 'borrowed'), 'hand:banker', 'ECU', 18, 52, 36, {move: 'arc', lead: 1.15, dur: 1.2, ecu: true, push: 1.05}),
     K(t('twist', 'millions'), 'prop:tickerBoard', 'CU', -16, 4, 37, {move: 'pullpush', bump: 0.3, lead: 0.3, dur: 0.55, sy: 0.05, push: 1.04, smooth: 2}),
-    K(t('twist', 'share'), 'saunders', 'CU', -25, -3, 42, {move: 'dolly', lead: 1.3, dur: 1.35, sy: 0.07, push: 1.06, smooth: 2})]},
+    K(t('twist', 'share'), 'saunders', 'CU', -46, 2, 42, {move: 'dolly', lead: 1.3, dur: 1.35, sy: 0.07, push: 1.06, smooth: 2})]},
   {name: 'crash', why: 'ticker board CU, low cheering banker + newsboy on "leapt", long push ECU to 124 on "twenty-four", stamp notice slam CU on "five" (kick + flash), pull-back crane-down to Saunders + newsboy as it collapses (kick)', keys: [
     K(R.crash, 'prop:tickerBoard', 'CU', 10, 4, 37, {push: 1.06, arc: -6}),
-    K(t('crash', 'leapt'), 'newsboy', 'MCU', -22, -6, 52, {move: 'arc', lead: 0.42, dur: 0.46, push: 1.05, smooth: 2}),
+    K(t('crash', 'leapt'), 'newsboy', 'MCU', 12, -2, 52, {move: 'arc', lead: 0.42, dur: 0.46, push: 1.05, smooth: 2}),
     K(t('crash', 'twenty-four'), 'prop:tickerBoard', 'ECU', -8, 4, 35, {move: 'dolly', lead: 1.8, dur: 1.85, ecu: true, push: 1.06}),
     K(t('crash', 'five'), 'prop:stampNotice', 'CU', 16, 30, 36, {move: 'dolly', lead: 1.5, dur: 1.55, push: 1.05, smooth: 2}),
-    K(t('crash', 'collapsed'), 'saunders', 'MCU', -18, 14, 52, {move: 'pullpush', bump: 0.4, lead: 0.95, dur: 1.0, crane: -8, push: 1.04, smooth: 2})]},
+    K(t('crash', 'collapsed'), 'saunders', 'MCU', -18, 14, 52, {move: 'pullpush', bump: 0.12, lead: 0.95, dur: 1.0, crane: -8, push: 1.04, smooth: 2})]},
   {name: 'pinkpalace', why: 'quiet wide Saunders before the unfinished palace, arc to him on "company", pull-back as banker takes the keys on "pink", fast push CU on "palace" - slow creep throughout, never still', keys: [
-    K(R.pinkpalace, ['saunders', 'prop:pinkPalace'], 'FS', -14, 9, 42, {push: 1.04, arc: 5}),
+    K(R.pinkpalace, ['saunders', 'prop:pinkPalace'], 'FS', -14, 20, 42, {push: 1.04, arc: 5}),
     K(t('pinkpalace', 'company'), 'saunders', 'MS', 18, 4, 38, {move: 'arc', lead: 0.55, dur: 0.6, push: 1.04}),
     K(t('pinkpalace', 'pink'), ['saunders', 'banker'], 'FS', -10, 6, 40, {move: 'pullpush', bump: 0.25, lead: 1.35, dur: 1.4, push: 1.03}),
-    K(t('pinkpalace', 'palace'), 'saunders', 'CU', 8, 2, 35, {move: 'dolly', lead: 0.42, dur: 0.5, sy: 0.07, push: 1.05, smooth: 2})]},
+    K(t('pinkpalace', 'palace'), 'saunders', 'CU', 8, 2, 35, {move: 'dolly', lead: 0.42, dur: 0.5, sy: 0.07, sx: 0.08, push: 1.02, track: 4, smooth: 2})]},
   {name: 'without_him', why: 'crowd streaming with NO Saunders, pull-back to multiplying signs on "thirties" (under the wires), mother + newsboy through the turnstile on "passed", blade-sign CU on "hundred", mother MCU on "him" - the absent hero', keys: [
-    K(R.without_him, ['mother1916', 'granny1916', 'newsboy'], 'FS', 24, 6, 42, {push: 1.05, arc: -7, track: 12}),
+    K(R.without_him, ['mother1916', 'granny1916', 'newsboy'], 'FS', -16, 6, 42, {push: 1.05, arc: -6, track: 12}),
     K(t('without_him', 'thirties'), 'prop:storefront', 'FS', -18, 12, 44, {move: 'pullpush', bump: 0.4, lead: 0.65, dur: 0.7, push: 1.03}),
     K(t('without_him', 'passed'), ['mother1916', 'newsboy'], 'MCU', 16, 2, 48, {move: 'arc', lead: 0.85, dur: 0.9, push: 1.04, track: 12}),
     K(t('without_him', 'hundred'), 'prop:bladeSign', 'CU', -30, 14, 36, {move: 'dolly', lead: 0.83, dur: 0.88, push: 1.05, smooth: 2}),
-    K(t('without_him', 'him'), 'mother1916', 'MCU', 10, 3, 36, {move: 'arc', lead: 0.46, dur: 0.5, sy: 0.06, push: 1.05, smooth: 2})]},
+    K(t('without_him', 'him'), 'mother1916', 'MCU', -14, 14, 36, {move: 'arc', lead: 0.46, dur: 0.5, sy: 0.06, push: 1.05, smooth: 2})]},
   {name: 'punchline', why: 'modern-aisle redress: mother FS walking the one-way path, tracking arc past price shelves on "aisle", basket/price-tag ECU on "follows", pull-back reveal of the PIGGLY WIGGLY sign on "Piggly", long push to Saunders knowing-smile CU on "question" - final bell +0.25 s over the held creep, end on the smile', keys: [
-    K(R.punchline, 'mother1916', 'FS', -20, 4, 40, {push: 1.05, arc: 7, track: 12}),
-    K(t('punchline', 'aisle'), 'mother1916', 'MS', 34, 8, 38, {move: 'arc', lead: 0.65, dur: 0.7, push: 1.04, track: 12}),
-    K(t('punchline', 'follows'), 'hand:mother1916', 'ECU', 10, 14, 36, {move: 'dolly', lead: 0.76, dur: 0.82, ecu: true, push: 1.05}),
-    K(t('punchline', 'Piggly'), 'prop:shopSign', 'MS', 14, 4, 38, {move: 'dolly', lead: 1.25, dur: 1.3, push: 1.04}),
-    K(t('punchline', 'question'), 'saunders', 'CU', -35, 2, 34, {move: 'dolly', lead: 1.7, dur: 1.75, sy: 0.08, push: 1.06, smooth: 2})]},
+    K(R.punchline, 'mother1916', 'FS', 2, 0, 40, {push: 1.05, arc: 7, track: 12}),
+    K(t('punchline', 'aisle'), 'mother1916', 'MCU', 18, 20, 38, {move: 'arc', lead: 0.65, dur: 0.7, push: 1.04, track: 12}),
+    K(t('punchline', 'follows'), 'hand:mother1916', 'ECU', -30, 28, 36, {move: 'arc', lead: 0.76, dur: 0.82, ecu: true, push: 1.05, sx: 0.15, track: 4}),
+    K(t('punchline', 'Piggly'), 'prop:shopSign', 'CU', 14, 4, 38, {move: 'dolly', lead: 1.25, dur: 1.3, push: 1.04}),
+    K(t('punchline', 'question'), 'saunders', 'CU', -30, 4, 34, {move: 'dolly', lead: 1.7, dur: 1.75, sy: 0.08, push: 1.06, smooth: 2})]},
 ];
 export const KICKS: Kick[] = [
   {t: t('turnstile', 'turnstile'), a: 0.35, z: 0.006},   // turnstile ratchet 12.885
@@ -142,7 +142,7 @@ export const KICKS: Kick[] = [
   {t: t('crash', 'collapsed'), a: 0.7, z: 0.012},        // collapse 48.578
   {t: t('punchline', 'question') + 0.25, a: 0.15, z: 0.003}, // final shop bell over the smile
 ];
-export const WHIPS: Whip[] = [{t: t('theft', 'But'), s: 1}]; // 28.879; whoosh starts 0.12 s before (dedupe vs SFX agent's manual cue)
+export const WHIPS: Whip[] = [{t: t('theft', 'But'), s: 1}, {t: t('copycats', 'him'), s: 1}]; // 28.879; whoosh starts 0.12 s before (dedupe vs SFX agent's manual cue)
 export const FLASHES: Flash[] = [
   {t: t('memphis', 'opened'), a: 0.22},  // doors open into daylight
   {t: t('growth', 'Nine'), a: 0.3},      // storefronts pop
