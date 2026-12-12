@@ -6,6 +6,8 @@ import { Backwards, BACKWARDS_FRAMES } from "./projects/backwards/Backwards";
 import { Cheval, CHEVAL_FRAMES } from "./projects/cheval/Cheval";
 import { Eratosthenes, ERATOSTHENES_FRAMES } from "./projects/eratosthenes/Eratosthenes";
 import { CharacterSheet, SHEET_W, SHEET_H } from "./projects/eratosthenes/CharacterSheet";
+import { ZhangHeng, ZHANGHENG_FRAMES } from "./projects/zhangheng/ZhangHeng";
+import { ZhangHengSheet, SHEET_W as ZH_SHEET_W, SHEET_H as ZH_SHEET_H } from "./projects/zhangheng/CharacterSheet";
 
 // One <Composition> per short. Every project lives in its own folder: code + docs in
 // src/projects/<name>/, only the binary assets staticFile() needs in public/<name>/
@@ -26,6 +28,8 @@ export const Root: React.FC = () => (
     <Composition id="Eratosthenes" component={Eratosthenes} durationInFrames={ERATOSTHENES_FRAMES} fps={30} width={1080} height={1920} />
     {/* character sheet approval frame — saare 12 characters ek frame mein */}
     <Composition id="EratosthenesSheet" component={CharacterSheet} durationInFrames={1} fps={30} width={SHEET_W} height={SHEET_H} />
+    <Composition id="ZhangHeng" component={ZhangHeng} durationInFrames={ZHANGHENG_FRAMES} fps={30} width={1080} height={1920} />
+    <Composition id="ZhangHengSheet" component={ZhangHengSheet} durationInFrames={1} fps={30} width={ZH_SHEET_W} height={ZH_SHEET_H} />
     {/* <<< END PROJECT REGISTRATIONS — wipe_project.ps1 resets the file <<< */}
   </>
 );
