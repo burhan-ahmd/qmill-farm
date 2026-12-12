@@ -148,13 +148,16 @@ export const EratosthenesWorld: React.FC = () => {
   const dir = heroX(clamp01(u + 0.008)) - heroX(clamp01(u - 0.008)) < -0.001 ? -1 : 1;
   cast.hero.position.x = hx;
   cast.hero.position.z = 0;
-  // Scribe trails behind the hero, offset toward camera (+z) so he reads
-  // beside/behind, never hidden directly behind the hero silhouette.
-  cast.scribe.position.x = hx - dir * 1.15;
-  cast.scribe.position.z = 0.55;
+  // Scribe trails behind-side of the hero, AWAY from camera (-z) so he
+  // never occludes the hero (QA audit f85/f365/f505: camera-side BG
+  // characters hid the hero). Wider x offset keeps both faces clear.
+  cast.scribe.position.x = hx - dir * 1.45;
+  cast.scribe.position.z = -0.45;
 
   // --- per-frame updates: same (frame, u) to everyone ---
-  cast.update(f, u, walking);
+  // cast.update camera-turn ke BAAD chalta hai (neeche), taake facing/look
+  // is frame ke residual se banein — chunk ki pehli frame bhi wahi ho jo
+  // sequential render mein hoti (deterministic, golden rule).
   env.update(f, u);
   lights.update(u);
   // lights rig owns fog (mutated in place by update); assign once.
@@ -166,15 +169,64 @@ export const EratosthenesWorld: React.FC = () => {
   // --- camera last, after the world is posed for this frame ---
   poseCamera(camera as THREE.PerspectiveCamera, u, f);
 
-  // 2D flat cast billboard: har character camera ki taraf yaw kare taake
-  // flat card hamesha saaf parhe (reference style), duniya 3D rehti hai.
+  // Pseudo-3D turn (reference technique): character front plane duniya mein
+  // oriented hai, camera ghume to front side bhi ghoomti hai — poora
+  // billboard NAHI (wahi flat-card feel deta tha). Body camera ki taraf
+  // LAGGED/smoothed yaw se ghoomta hai (pichle frames ke camera angle ka
+  // weighted average — pure function of frame, chunk-safe, jhatka nahi),
+  // har character ka halka apna 3/4 offset hai, aur bacha hua residual
+  // angle cast card ko jata hai: facing/look se chehra camera ki taraf
+  // turn hota hai, moti cutout side-shade nazar aati hai.
+  // Camera oopar/neeche ho to front plane halka pitch bhi karta hai
+  // (reference high-angle shots mein cap ka top dikhta hai).
   const cam = camera as THREE.PerspectiveCamera;
-  const faceCam = (o: THREE.Object3D) => {
+  const wrapPi = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
+  // pichle camera positions (lag ke liye) — camAt pure hai, dobara call safe
+  const lagFrames = [0, 4, 8, 12];
+  const lagWeights = [0.42, 0.3, 0.18, 0.1];
+  const lagCams = lagFrames.map((back) => {
+    const bf = Math.max(0, f - back);
+    const k = camAt(clamp01(bf / TOTAL), bf);
+    return toVec(k.pos as VecLike, new THREE.Vector3());
+  });
+  cast.root.updateMatrixWorld(true);
+  const turnChar = (o: THREE.Object3D, travelBias = 0) => {
     o.getWorldPosition(_wp);
-    o.rotation.y = Math.atan2(cam.position.x - _wp.x, cam.position.z - _wp.z);
+    const desired = Math.atan2(cam.position.x - _wp.x, cam.position.z - _wp.z);
+    let smoothed = 0;
+    lagCams.forEach((cp, i) => {
+      const yawThen = Math.atan2(cp.x - _wp.x, cp.z - _wp.z);
+      smoothed += lagWeights[i] * (desired + wrapPi(yawThen - desired));
+    });
+    // har character ka sabit 3/4 offset (naam se deterministic, ±0.11 rad)
+    let h = 7;
+    for (let i = 0; i < o.name.length; i++) h = (h * 31 + o.name.charCodeAt(i)) >>> 0;
+    const offset = ((h % 7) - 3) * 0.037 + travelBias;
+    let bodyYaw = smoothed + offset;
+    let residual = wrapPi(desired - bodyYaw);
+    // camera bohat ghum jaye to body zyada tar saath ghoom jaye — peeth
+    // camera ki taraf kabhi nahi, residual hamesha parhne layak 3/4 band mein
+    const MAX_RESIDUAL = 0.62;
+    if (Math.abs(residual) > MAX_RESIDUAL) {
+      bodyYaw = desired - Math.sign(residual) * MAX_RESIDUAL;
+      residual = Math.sign(residual) * MAX_RESIDUAL;
+    }
+    const dx = cam.position.x - _wp.x, dz = cam.position.z - _wp.z;
+    const pitch = Math.max(-0.65, Math.min(0.65,
+      Math.atan2(cam.position.y - (_wp.y + 1.05), Math.hypot(dx, dz))));
+    o.rotation.y = bodyYaw;
+    // residual angle cast card ko: facing/look/headTilt draw options se
+    // chehra camera ki taraf turn hota hai (characters3d.ts applyTurn),
+    // aur card pitch bhi wahin lagta hai — flat card wala feel nahi.
+    const applyTurn = o.userData.applyTurn as ((r: number, p: number) => void) | undefined;
+    applyTurn?.(residual, pitch);
   };
-  faceCam(cast.hero); faceCam(cast.scribe);
-  for (const child of cast.root.children) faceCam(child);
+  // chalte hue hero/scribe ka jism safar ki simt halka 3/4, chehra camera par
+  turnChar(cast.hero, walking ? dir * 0.13 : 0);
+  turnChar(cast.scribe, walking ? dir * 0.13 : 0);
+  for (const child of cast.root.children) turnChar(child);
+
+  cast.update(f, u, walking);
 
   return <primitive object={built.root} dispose={null} />;
 };

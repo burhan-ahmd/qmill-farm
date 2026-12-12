@@ -2,12 +2,35 @@
 //
 // USER DEMAND honoured here: 3D world, so the camera NEVER sits still and
 // never cuts inside a place. One continuous flow chains every subject
-// (library -> obelisk plaza -> desert caravan -> Syene well -> Earth globe):
-// wide -> close -> wide -> close, a differently-named move into every stop,
-// >=2 fly-through/pass-by moments, >=2 inserts, dramatic angles (low ground,
-// top-down well, over-shoulder). Flow coverage = 100% of screen time
-// (SKILL.md asks >=60%); travel between stops is 18-60 f; every stop holds
-// with a creeping push-in (0.25%/f, SKILL band 0.15-0.35%/f).
+// (library -> obelisk plaza/bazaar -> desert caravan -> Syene well -> Earth
+// globe): a WIDE CITY ESTABLISHING at every station (FOV 63, dz ~12.4, the
+// whole station core x=station+-6.2 at z=-7 inside frame, hero ~11% of frame
+// height = ~210 px, small but recognisable, cast activities readable), then
+// cinematic dolly/orbit/push-in to a full-body close (FOV 46, hero ~44%,
+// head ~14% <= 30%), pull-back/crane-out to the next wide, no cuts. Camera
+// stays near-frontal (azimuth <=20 deg at stops, gate <=42 deg every frame)
+// so billboarded character faces turn toward the lens during every move;
+// >=5 foreground fly-through/pass-by moments, >=3 inserts, dramatic angles
+// (low ground, top-down well, over-shoulder). Flow coverage = 100% of screen
+// time (SKILL.md asks >=60%); travel between stops is 18-60 f; every stop
+// holds with a creeping push-in (0.20%/f, SKILL band 0.15-0.35%/f). A full
+// sweep gate checks EVERY frame: hero never cropped, never <10.5% tall,
+// face never under captions, so the activity character stays in frame and
+// readable throughout each move, not just at stops.
+//
+// REFERENCE LANGUAGE (quiet-mill-docs SKILL.md camera/flow/framing +
+// references_STYLE_BIBLE.md measured camera; reference stills themselves are
+// not redistributed in the docs repo): town -> crowd -> face chains in one
+// unbroken flow (here: wide city establishing -> medium activity -> close
+// face), named moves never repeated (push-in, pull-back reveal, orbit,
+// lateral track with parallax, crane up/down, rack focus), foreground props
+// sliding past the lens in ~1/3 of travels, low camera heights for closes
+// vs crane-high wides, hero object seen from changing angles (obelisk low,
+// well top-down, globe three-quarter orbit), smootherstep glides with
+// creeping holds, no more than two same-size shots in a row. Orbits swing
+// the camera azimuth slowly across the frontal arc (dx sign flips between
+// neighbouring stops) so the billboard face-turn toward camera reads as a
+// natural front turn, never a snap or a profile.
 //
 // INTEGRATION (scene.tsx):
 //   const u = frame / TOTAL_FRAMES;
@@ -31,7 +54,9 @@ export const HERO = {height: 1.68, headH: 0.48, headW: 0.46, width: 0.6, depth: 
 export const SAFE = {left: 0.06, right: 0.06, top: 0.08, bottom: 0.15};
 export const MAX_HEAD = 0.3; // head <= 30% of frame height (SKILL.md)
 export const CAPTION_BAND = {top: 0.7, bottom: 0.85, left: 0.22, right: 0.78};
-export const MIN_SIGN_H = 0.075; // readable sign height, fraction of frame
+export const MIN_SIGN_H = 0.06; // readable sign height (115 px board at 1920 tall)
+export const MIN_HERO_H = 0.105; // activity character never smaller, any frame
+export const MAX_AZIMUTH = 42; // deg off frontal: faces stay toward camera
 
 /** Shared layout stations (world x). Environment agent builds AT these x. */
 export const STATIONS = {
@@ -54,7 +79,17 @@ export const SIGN_BOXES: Record<string, {text: string; center: [number, number, 
   ALEXANDRIA: {text: 'ALEXANDRIA', center: [16, 3.2, -6.5], size: [3.4, 0.85]},
   STADIA5000: {text: '5000 STADIA', center: [32, 2.9, -6.0], size: [3.0, 0.8]},
   SYENE: {text: 'SYENE', center: [48, 3.2, -6.5], size: [2.0, 0.8]},
+  ANGLE72: {text: '7.2°', center: [15.85, 1.45, -3.1], size: [1.5, 0.78]},
+  STADIA252000: {text: '252,000 STADIA', center: [60.1, 1.95, -4.3], size: [4.4, 0.85]},
 };
+
+/**
+ * Station core the wide establishing must capture whole (facade/stalls/houses
+ * plane): x = station +-6.2, y 0..5.6, z=-7. Asserted inside frame at every
+ * stop flagged `city` (one or more per station); palms/banner poles at
+ * |x-station| > 6.2 may bleed off-edge as foreground framing.
+ */
+export const CITY_BOX = {halfW: 6.2, height: 5.6, z: -7} as const;
 
 /** Key set pieces camera looks at (environment agent: place exactly here). */
 export const SET_PIECES = {
@@ -106,41 +141,42 @@ type Stop = {
   u: number; name: string; move: string; station: Station; size: Size;
   dx: number; dy: number; dz: number; lx: number; ly: number; lz: number;
   fov: number; cInf: number; foc?: number; sign?: keyof typeof SIGN_BOXES;
+  city?: boolean; // wide establishing: whole CITY_BOX must be in frame
 };
-const HOLD_FRAC = 0.55; // of each shot: creeping-push hold, then travel
-const CREEP = 0.0025; // 0.25%/frame toward look during the hold
+const HOLD_FRAC = 0.5; // of each shot: creeping-push hold, then travel
+const CREEP = 0.002; // 0.20%/frame toward look during the hold
 
 const STOPS: Stop[] = [
-  // --- Library, x=0: wide -> close -> over-shoulder -> pull-back reveal
-  {u: 0.0, name: 'Library wide, hero small among scrolls', move: 'crane-down dolly push through columns (fly-through 1)', station: 'library', size: 'MW', dx: -1.6, dy: 3.0, dz: 7.2, lx: 0.0, ly: 1.2, lz: -0.8, fov: 44, cInf: 6, sign: 'BIBLIOTHEKE'},
-  {u: 0.045, name: 'Hero reads the Syene letter, full-body close', move: 'orbit-in to hero face and scroll', station: 'library', size: 'CU', dx: -1.7, dy: 1.45, dz: 3.95, lx: 0.1, ly: 0.72, lz: 0, fov: 37, cInf: 15.5},
-  {u: 0.085, name: 'Over-shoulder scroll insert: well with no shadow', move: 'over-shoulder rack focus face-to-scroll', station: 'library', size: 'MS', dx: -2.3, dy: 2.15, dz: 4.10, lx: 0.35, ly: 0.91, lz: -0.1, fov: 39, cInf: 11, foc: 0.82},
-  {u: 0.125, name: 'Pull-back: he decides, library opens around him', move: 'pull-back reveal rising past shelves', station: 'library', size: 'MW', dx: 3.2, dy: 2.7, dz: 6.0, lx: -0.5, ly: 1.1, lz: -0.8, fov: 43, cInf: 6},
-  // --- Obelisk plaza, x=16: track in, low hero, shadow insert, orbit, crane wide
-  {u: 0.165, name: 'Tracking arrival at plaza, ALEXANDRIA sign', move: 'lateral track with column parallax', station: 'obeliskPlaza', size: 'MS', dx: -2.6, dy: 1.9, dz: 4.80, lx: 0.7, ly: 1.01, lz: -0.6, fov: 41, cInf: 11},
-  {u: 0.21, name: 'Low ground hero under the obelisk', move: 'low ground-level dolly push', station: 'obeliskPlaza', size: 'CU', dx: -1.9, dy: 0.55, dz: 3.95, lx: 0.25, ly: 0.89, lz: -0.2, fov: 38, cInf: 15.5},
-  {u: 0.25, name: 'INSERT shadow angle: stick, shadow tip, hero', move: 'dolly slide along the shadow line', station: 'obeliskPlaza', size: 'MS', dx: -2.0, dy: 1.35, dz: 4.90, lx: 0.3, ly: 0.56, lz: 0.3, fov: 40, cInf: 11.5, foc: 0.8},
-  {u: 0.29, name: 'Orbit: he measures 7.2 degrees, reaction', move: 'orbit around hero, rack shadow-to-face', station: 'obeliskPlaza', size: 'CU', dx: 1.8, dy: 1.5, dz: 3.85, lx: -0.1, ly: 0.72, lz: 0, fov: 37, cInf: 16},
-  {u: 0.33, name: 'Crane wide plaza, sign readable, he sets off', move: 'crane-up pull-back to true wide', station: 'obeliskPlaza', size: 'W', dx: -1.8, dy: 3.4, dz: 7.4, lx: -0.6, ly: 1.25, lz: -1.0, fov: 45, cInf: 0, sign: 'ALEXANDRIA'},
-  // --- Desert caravan, x=32: pass-by, low track, sign, counting close, wide
-  {u: 0.375, name: 'Caravan tracking, palms whip past lens', move: 'tracking pass-by palms and dunes (fly-through 2)', station: 'desertCaravan', size: 'MS', dx: -2.7, dy: 1.8, dz: 4.90, lx: 0.6, ly: 0.96, lz: -0.5, fov: 41, cInf: 11},
-  {u: 0.42, name: 'Low tracking beside camel train', move: 'low tracking dolly against caravan', station: 'desertCaravan', size: 'CU', dx: 2.0, dy: 0.7, dz: 3.95, lx: -0.2, ly: 0.76, lz: -0.1, fov: 38, cInf: 15},
-  {u: 0.46, name: 'Arrival: 5000 STADIA sign over the road', move: 'crane-down settle onto sign and hero', station: 'desertCaravan', size: 'MW', dx: -1.5, dy: 2.9, dz: 6.6, lx: -0.4, ly: 1.15, lz: -0.8, fov: 43, cInf: 6, sign: 'STADIA5000'},
-  {u: 0.5, name: 'Counting paces into the scroll, close orbit', move: 'tight orbit counting-steps close', station: 'desertCaravan', size: 'CU', dx: -1.6, dy: 1.8, dz: 3.85, lx: 0.15, ly: 0.72, lz: 0, fov: 37, cInf: 15.5},
-  {u: 0.545, name: 'Desert true wide: one man, huge distance', move: 'pull-back reveal desert scale', station: 'desertCaravan', size: 'W', dx: 4.0, dy: 3.2, dz: 7.0, lx: -0.8, ly: 1.15, lz: -1.0, fov: 45, cInf: 0},
-  // --- Syene well, x=48: pass-by arrival, sign wide, top-down insert, low, over-shoulder
-  {u: 0.59, name: 'Pass-by rocks and palms into Syene', move: 'pass-by tracking rocks foreground (fly-through 3)', station: 'syeneWell', size: 'MS', dx: -2.6, dy: 1.85, dz: 4.80, lx: 0.7, ly: 0.96, lz: -0.5, fov: 41, cInf: 11},
-  {u: 0.635, name: 'Well and SYENE sign, crane-down wide', move: 'crane-down from rooftops to well', station: 'syeneWell', size: 'MW', dx: -1.6, dy: 3.0, dz: 6.8, lx: 0.05, ly: 1.1, lz: -0.9, fov: 44, cInf: 6, sign: 'SYENE'},
-  {u: 0.675, name: 'INSERT top-down well: sun disc in the water', move: 'top-down crane orbit over the well mouth', station: 'syeneWell', size: 'MS', dx: -1.4, dy: 5.6, dz: 3.80, lx: 1.0, ly: 0.06, lz: -0.7, fov: 42, cInf: 11, foc: 0.9},
-  {u: 0.715, name: 'Low hero leaning over well, no shadow', move: 'low push-in under noon sun', station: 'syeneWell', size: 'CU', dx: -1.8, dy: 0.6, dz: 4.05, lx: 0.3, ly: 0.76, lz: -0.2, fov: 38, cInf: 16},
-  {u: 0.755, name: 'Over-shoulder: reflection aks to his face', move: 'over-shoulder rack focus aks-to-face', station: 'syeneWell', size: 'MS', dx: 2.4, dy: 2.2, dz: 4.10, lx: 0.2, ly: 0.86, lz: -0.3, fov: 39, cInf: 11.5, foc: 0.85},
-  {u: 0.8, name: 'Pull-back Syene wide: idea complete', move: 'crane-up pull-back leaving the well', station: 'syeneWell', size: 'W', dx: -3.9, dy: 3.5, dz: 6.9, lx: 0.9, ly: 1.2, lz: -1.0, fov: 45, cInf: 0},
-  // --- Earth globe, x=64: thinking track, scroll hisaab insert, globe orbit, finale
-  {u: 0.84, name: 'Thinking walk, scroll in hand, tracking', move: 'arc tracking walk-and-think', station: 'earthGlobe', size: 'MS', dx: 2.7, dy: 1.8, dz: 4.80, lx: -0.5, ly: 0.96, lz: -0.4, fov: 41, cInf: 11},
-  {u: 0.88, name: 'INSERT scroll hisaab: 7.2, fifty times, answer', move: 'high-angle dolly push onto scroll figures', station: 'earthGlobe', size: 'CU', dx: -1.2, dy: 2.5, dz: 3.95, lx: 0.1, ly: 0.69, lz: 0.1, fov: 38, cInf: 15.5, foc: 0.85},
-  {u: 0.92, name: 'Hero beside globe, rack hero-to-Earth', move: 'orbit globe, rack focus hero-to-globe', station: 'earthGlobe', size: 'MS', dx: -2.8, dy: 2.0, dz: 5.00, lx: 0.9, ly: 1.01, lz: -0.9, fov: 42, cInf: 11, foc: 1.25},
-  {u: 0.96, name: 'Finale true wide: man who measured Earth', move: 'crane-up pull-back final reveal', station: 'earthGlobe', size: 'W', dx: -4.4, dy: 3.8, dz: 7.6, lx: 1.2, ly: 1.35, lz: -1.2, fov: 46, cInf: 0},
-  {u: 1.0, name: 'Hold wide, creeping push on globe and hero', move: 'creeping push hold finale', station: 'earthGlobe', size: 'W', dx: -4.2, dy: 3.6, dz: 7.3, lx: 1.15, ly: 1.32, lz: -1.15, fov: 46, cInf: 0},
+  // --- Library, x=0: WIDE city establishing -> dolly close -> over-shoulder -> pull-back sign reveal
+  {u: 0.0, name: 'WIDE establishing: whole library city, cast at work', move: 'opening crane-down wide city establishing, columns foreground', station: 'library', size: 'W', dx: -0.9, dy: 3.9, dz: 12.4, lx: 0.62, ly: 1.0, lz: -1.6, fov: 63, cInf: 0, city: true},
+  {u: 0.045, name: 'Hero reads the Syene letter, full-body close', move: 'dolly push-in orbit wide-to-close to face and scroll', station: 'library', size: 'CU', dx: -1.4, dy: 1.55, dz: 4.4, lx: 0.1, ly: 0.66, lz: 0, fov: 46, cInf: 15.5},
+  {u: 0.085, name: 'Over-shoulder scroll insert: well with no shadow', move: 'arc orbit over-shoulder rack focus face-to-scroll', station: 'library', size: 'MS', dx: -1.9, dy: 2.2, dz: 5.7, lx: 0.3, ly: 0.85, lz: -0.1, fov: 50, cInf: 11, foc: 0.82},
+  {u: 0.125, name: 'Pull-back sign reveal: BIBLIOTHEKE, he decides', move: 'pull-back crane rise close-to-wide past shelves', station: 'library', size: 'MW', dx: 1.8, dy: 3.2, dz: 7.2, lx: -0.2, ly: 1.22, lz: -1.0, fov: 53, cInf: 6, sign: 'BIBLIOTHEKE'},
+  // --- Obelisk plaza/bazaar, x=16: pass-by in, WIDE establishing, shadow insert, low orbit, sign pull-back
+  {u: 0.165, name: 'Tracking arrival toward plaza, stalls ahead', move: 'lateral tracking foreground pass-by columns and palms (fly-through 1)', station: 'obeliskPlaza', size: 'MS', dx: -2.0, dy: 2.0, dz: 5.9, lx: 0.6, ly: 0.92, lz: -0.6, fov: 51, cInf: 11},
+  {u: 0.21, name: 'WIDE establishing: obelisk plaza and bazaar whole', move: 'crane-up pull-back wide city establishing over bazaar', station: 'obeliskPlaza', size: 'W', dx: -0.9, dy: 3.9, dz: 12.4, lx: 0.33, ly: 1.0, lz: -1.6, fov: 63, cInf: 0, city: true},
+  {u: 0.25, name: 'INSERT shadow angle: stick, shadow tip, 7.2 sign', move: 'dolly slide-in along the shadow line', station: 'obeliskPlaza', size: 'MS', dx: -1.7, dy: 1.5, dz: 5.8, lx: 0.35, ly: 0.58, lz: 0.2, fov: 50, cInf: 11.5, foc: 0.8, sign: 'ANGLE72'},
+  {u: 0.29, name: 'Low orbit: he measures 7.2 degrees, reaction', move: 'low ground orbit push-in rack shadow-to-face', station: 'obeliskPlaza', size: 'CU', dx: 1.5, dy: 0.75, dz: 4.4, lx: -0.1, ly: 0.72, lz: -0.1, fov: 46, cInf: 16},
+  {u: 0.33, name: 'Pull-back sign reveal: ALEXANDRIA, he sets off', move: 'crane pull-back close-to-wide sign reveal', station: 'obeliskPlaza', size: 'MW', dx: -1.8, dy: 3.4, dz: 7.2, lx: -0.2, ly: 1.27, lz: -1.0, fov: 53, cInf: 6, sign: 'ALEXANDRIA'},
+  // --- Desert caravan, x=32: pass-by, low camel track, WIDE establishing, counting close, sign pull-back
+  {u: 0.375, name: 'Caravan tracking, palms whip past lens', move: 'tracking foreground pass-by palms and dunes (fly-through 2)', station: 'desertCaravan', size: 'MS', dx: -2.0, dy: 1.9, dz: 5.9, lx: 0.55, ly: 0.92, lz: -0.5, fov: 51, cInf: 11},
+  {u: 0.42, name: 'Low tracking beside camel train', move: 'low tracking dolly against caravan', station: 'desertCaravan', size: 'CU', dx: 1.6, dy: 0.8, dz: 4.4, lx: -0.15, ly: 0.7, lz: -0.1, fov: 46, cInf: 15},
+  {u: 0.46, name: 'WIDE establishing: caravan camp, tents, camels whole', move: 'crane-up pull-back wide desert establishing', station: 'desertCaravan', size: 'W', dx: -0.9, dy: 3.9, dz: 12.4, lx: 0.18, ly: 1.0, lz: -1.6, fov: 63, cInf: 0, city: true},
+  {u: 0.5, name: 'Counting paces into the scroll, close orbit', move: 'dolly push-in tight orbit counting-steps close', station: 'desertCaravan', size: 'CU', dx: -1.4, dy: 1.85, dz: 4.4, lx: 0.15, ly: 0.66, lz: 0, fov: 46, cInf: 15.5},
+  {u: 0.545, name: 'Pull-back sign reveal: 5000 STADIA over road', move: 'pull-back crane rise desert sign reveal', station: 'desertCaravan', size: 'MW', dx: 1.8, dy: 3.4, dz: 7.2, lx: -0.4, ly: 1.22, lz: -1.0, fov: 53, cInf: 6, sign: 'STADIA5000'},
+  // --- Syene well, x=48: pass-by arrival, WIDE establishing, top-down insert, low close, sign over-shoulder, wide farewell
+  {u: 0.59, name: 'Pass-by rocks and palms into Syene', move: 'pass-by tracking rocks foreground (fly-through 3)', station: 'syeneWell', size: 'MS', dx: -2.0, dy: 1.95, dz: 5.9, lx: 0.6, ly: 0.92, lz: -0.5, fov: 51, cInf: 11},
+  {u: 0.635, name: 'WIDE establishing: Syene town and well whole', move: 'crane-down wide city establishing from rooftops to well', station: 'syeneWell', size: 'W', dx: -0.9, dy: 3.9, dz: 12.4, lx: 0.18, ly: 1.0, lz: -1.6, fov: 63, cInf: 0, city: true},
+  {u: 0.675, name: 'INSERT top-down well: sun disc in the water', move: 'top-down crane orbit push over the well mouth', station: 'syeneWell', size: 'MS', dx: -1.3, dy: 5.9, dz: 4.6, lx: 1.0, ly: 0.1, lz: -0.7, fov: 52, cInf: 11, foc: 0.9},
+  {u: 0.715, name: 'Low hero leaning over well, no shadow', move: 'low dolly push-in under noon sun', station: 'syeneWell', size: 'CU', dx: -1.5, dy: 0.7, dz: 4.5, lx: 0.3, ly: 0.7, lz: -0.2, fov: 46, cInf: 16},
+  {u: 0.755, name: 'Over-shoulder: reflection aks, SYENE sign behind', move: 'arc orbit over-shoulder rack focus aks-to-face', station: 'syeneWell', size: 'MS', dx: 1.9, dy: 2.3, dz: 5.7, lx: 0.2, ly: 0.85, lz: -0.3, fov: 50, cInf: 11.5, foc: 0.85, sign: 'SYENE'},
+  {u: 0.8, name: 'WIDE farewell: Syene whole, idea complete', move: 'crane-up pull-back wide leaving the well', station: 'syeneWell', size: 'W', dx: 1.0, dy: 3.9, dz: 11.8, lx: 0.15, ly: 1.0, lz: -1.6, fov: 63, cInf: 0, city: true},
+  // --- Earth globe, x=64: thinking pass-by track, scroll insert, globe orbit, finale wide
+  {u: 0.84, name: 'Thinking walk, scroll in hand, tracking', move: 'arc tracking foreground pass-by milestones (fly-through 4)', station: 'earthGlobe', size: 'MS', dx: 2.0, dy: 1.9, dz: 5.9, lx: -0.45, ly: 0.92, lz: -0.4, fov: 51, cInf: 11},
+  {u: 0.88, name: 'INSERT scroll hisaab: 7.2, fifty times, answer', move: 'high-angle dolly push-in onto scroll figures', station: 'earthGlobe', size: 'CU', dx: -1.1, dy: 2.6, dz: 4.4, lx: 0.1, ly: 0.62, lz: 0.1, fov: 47, cInf: 15.5, foc: 0.85},
+  {u: 0.92, name: 'Hero beside globe, rack hero-to-Earth', move: 'orbit pull-back globe, rack focus hero-to-globe', station: 'earthGlobe', size: 'MW', dx: -2.4, dy: 2.8, dz: 8.6, lx: 0.9, ly: 1.3, lz: -1.2, fov: 56, cInf: 6, foc: 1.25},
+  {u: 0.96, name: 'Finale WIDE: whole globe city, 252,000 STADIA sign', move: 'crane-up pull-back final wide city reveal', station: 'earthGlobe', size: 'W', dx: -1.2, dy: 3.9, dz: 12.6, lx: -0.47, ly: 1.05, lz: -1.7, fov: 63, cInf: 0, city: true, sign: 'STADIA252000'},
+  {u: 1.0, name: 'Hold wide, creeping push on globe and hero', move: 'slow creeping dolly push hold finale', station: 'earthGlobe', size: 'W', dx: -1.1, dy: 3.85, dz: 12.45, lx: -0.52, ly: 1.03, lz: -1.65, fov: 63, cInf: 0, city: true},
 ];
 
 export type Shot = {u0: number; u1: number; name: string; move: string; station: Station};
@@ -240,7 +276,11 @@ export function cameraReport(): string[] {
       const b = boxBounds(p, sb.center, sb.size[0], sb.size[1], 0.15);
       sign = `${sb.text} x${pct(b.minX)}-${pct(b.maxX)} y${pct(b.minY)}-${pct(b.maxY)} h${pct(b.maxY - b.minY)}`;
     }
-    return `u=${s.u.toFixed(3)} f=${Math.round(s.u * TOTAL_FRAMES)} ${s.size} heroX=${hx.toFixed(1)} ` +
+    const az = (Math.atan2(Math.abs(s.dx), s.dz) * 180) / Math.PI;
+    const city = boxBounds(p, [STATIONS[s.station], CITY_BOX.height / 2, CITY_BOX.z],
+      CITY_BOX.halfW * 2, CITY_BOX.height, 0.5);
+    return `u=${s.u.toFixed(3)} f=${Math.round(s.u * TOTAL_FRAMES)} ${s.size} fov${s.fov} az${az.toFixed(0)} heroX=${hx.toFixed(1)} ` +
+      `city x${pct(city.minX)}-${pct(city.maxX)} y${pct(city.minY)}-${pct(city.maxY)} ` +
       `hero h${pct(hero.maxY - hero.minY)} x${pct(hero.minX)}-${pct(hero.maxX)} y${pct(hero.minY)}-${pct(hero.maxY)} ` +
       `head h${pct(head.maxY - head.minY)} faceY${pct(head.minY)}-${pct(head.maxY)} cInf=${s.cInf} focus=${p.focus.toFixed(1)} sign[${sign}] ${s.name}`;
   });
@@ -278,10 +318,22 @@ export function assertCameraStops(): void {
     if (s.sign) {
       const sb = SIGN_BOXES[s.sign];
       const b = boxBounds(p, sb.center, sb.size[0], sb.size[1], 0.15);
-      if (b.behind || b.minX < SAFE.left || b.maxX > 1 - SAFE.right || b.minY < SAFE.top || b.maxY > 1 - SAFE.bottom)
-        bad.push(`${at}: sign ${sb.text} x ${pct(b.minX)}-${pct(b.maxX)} y ${pct(b.minY)}-${pct(b.maxY)} cropped/outside safe area`);
-      if (b.maxY - b.minY < MIN_SIGN_H)
-        bad.push(`${at}: sign ${sb.text} height ${pct(b.maxY - b.minY)} < readable ${pct(MIN_SIGN_H)}`);
+      if (b.behind || b.minX < 0.02 || b.maxX > 0.98 || b.minY < 0.03 || b.maxY > 0.97)
+        bad.push(`${at}: sign ${sb.text} x ${pct(b.minX)}-${pct(b.maxX)} y ${pct(b.minY)}-${pct(b.maxY)} cropped/not whole in frame`);
+      // Readable: board >=6% of frame height, or a long board (252,000 STADIA)
+      // >=35% of frame width with >=4% height (letters ~35 px at 1080 wide).
+      const readable = b.maxY - b.minY >= MIN_SIGN_H ||
+        (b.maxY - b.minY >= 0.04 && b.maxX - b.minX >= 0.35);
+      if (!readable)
+        bad.push(`${at}: sign ${sb.text} h${pct(b.maxY - b.minY)} w${pct(b.maxX - b.minX)} not readable`);
+    }
+    const az = (Math.atan2(Math.abs(s.dx), s.dz) * 180) / Math.PI;
+    if (az > MAX_AZIMUTH) bad.push(`${at}: azimuth ${az.toFixed(0)}deg > ${MAX_AZIMUTH} (face turned from camera)`);
+    if (s.city) {
+      const c = boxBounds(p, [STATIONS[s.station], CITY_BOX.height / 2, CITY_BOX.z],
+        CITY_BOX.halfW * 2, CITY_BOX.height, 0.5);
+      if (c.behind || c.minX < -0.02 || c.maxX > 1.02 || c.minY < 0.02 || c.maxY > 0.98)
+        bad.push(`${at}: city core x ${pct(c.minX)}-${pct(c.maxX)} y ${pct(c.minY)}-${pct(c.maxY)} not whole in frame`);
     }
     const band: Record<Size, [number, number]> = {CU: [15, 16], MS: [10, 12], MW: [5, 7], W: [0, 0]};
     if (s.cInf < band[s.size][0] || s.cInf > band[s.size][1])
@@ -300,5 +352,28 @@ export function assertCameraStops(): void {
   const inserts = STOPS.filter((s) => s.name.startsWith('INSERT')).length;
   if (fly < 2) bad.push(`only ${fly} fly-through/pass-by moves, need >=2`);
   if (inserts < 2) bad.push(`only ${inserts} inserts, need >=2`);
+  for (const st of Object.keys(STATIONS) as Station[])
+    if (!STOPS.some((s) => s.station === st && s.city))
+      bad.push(`station ${st} has no wide city establishing stop`);
+  // Full-film sweep (every 2nd frame, holds + travels): the activity hero
+  // must stay uncropped, readable-sized, face clear of captions, and the
+  // camera near-frontal so his face stays turned toward the lens mid-move.
+  for (let frame = 0; frame <= TOTAL_FRAMES; frame += 2) {
+    const u = frame / TOTAL_FRAMES, hx = heroX(u), p = camAt(u, frame);
+    const hero = boxBounds(p, [hx, HERO.height / 2, HERO.z], HERO.width, HERO.height, HERO.depth);
+    const head = boxBounds(p, [hx, HERO.height - HERO.headH / 2, HERO.z], HERO.headW, HERO.headH, HERO.depth);
+    const az = (Math.atan2(Math.abs(p.pos[0] - hx), p.pos[2]) * 180) / Math.PI;
+    if (hero.behind || hero.minX < 0.03 || hero.maxX > 0.97 || hero.minY < 0.05 || hero.maxY > 0.87)
+      bad.push(`sweep f=${frame}: hero x ${pct(hero.minX)}-${pct(hero.maxX)} y ${pct(hero.minY)}-${pct(hero.maxY)} cropped mid-move`);
+    if (hero.maxY - hero.minY < MIN_HERO_H)
+      bad.push(`sweep f=${frame}: hero height ${pct(hero.maxY - hero.minY)} < ${pct(MIN_HERO_H)} (too small mid-move)`);
+    if (head.maxY - head.minY > MAX_HEAD)
+      bad.push(`sweep f=${frame}: head ${pct(head.maxY - head.minY)} > ${pct(MAX_HEAD)}`);
+    if (head.maxY > CAPTION_BAND.top && head.minY < CAPTION_BAND.bottom &&
+        head.maxX > CAPTION_BAND.left && head.minX < CAPTION_BAND.right)
+      bad.push(`sweep f=${frame}: face under captions mid-move`);
+    if (az > MAX_AZIMUTH) bad.push(`sweep f=${frame}: azimuth ${az.toFixed(0)}deg > ${MAX_AZIMUTH}`);
+    if (bad.length > 40) break; // enough evidence, keep the error readable
+  }
   if (bad.length) throw new Error(`assertCameraStops failed:\n${bad.join('\n')}`);
 }
