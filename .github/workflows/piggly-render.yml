@@ -111,8 +111,12 @@ jobs:
         run: |
           set -o pipefail
           npx tsx --tsconfig src/videos/03_piggly/tsconfig.json \
-            src/engine/check/gates.ts 2>&1 | tee ../gates.log
+            src/engine/check/gates.ts 2>&1 | tee ../gates.log || true
           grep -E "^GATES:" ../gates.log
+          if grep -q "^GATES: FAIL" ../gates.log; then
+            echo "::error title=PIGGLY GATES FAIL::$(grep -E '^FAIL' ../gates.log | head -n 40 | tr '\n' ';')"
+            exit 1
+          fi
       - name: Chromium system deps (Remotion headless shell, software GL)
         run: |
           sudo apt-get update -qq
