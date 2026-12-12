@@ -54,7 +54,7 @@ export const TAKES: Take[] = [
     K(t('hook', 'free'), 'mother1916', 'MCU', -38, 8, 48, {move: 'arc', lead: 0.8, dur: 0.85, sy: 0.06, sx: 0.12, push: 1.05, smooth: 2})]},
   {name: 'oldworld', why: 'Smith\'s old world: clerk behind the blocking counter, over-shoulder push on "clerk", top-down barrel scoop on "barrels", low waiting faces on "waited"', keys: [
     K(R.oldworld, 'clerk1916', 'MS', 16, 20, 38, {push: 1.05, arc: 6}),
-    K(t('oldworld', 'clerk'), 'clerk1916', 'MCU', 22, 22, 36, {move: 'arc', lead: 1.0, dur: 1.05, sy: 0.06, push: 1.05, smooth: 2}),
+    K(t('oldworld', 'clerk'), 'clerk1916', 'MCU', 22, 22, 36, {move: 'arc', lead: 1.0, dur: 1.05, sy: 0.06, push: 1.05}),
     K(t('oldworld', 'barrels'), 'prop:barrelOld', 'CU', 20, 50, 36, {move: 'dolly', lead: 0.9, dur: 0.95, push: 1.05, smooth: 2}),
     K(t('oldworld', 'waited'), 'granny1916', 'ECU', -32, 7, 48, {move: 'arc', lead: 0.5, dur: 0.55, ecu: true, push: 1.04})]},
   {name: 'underdog', why: 'low on schoolboy Saunders with sacks, push on "fourteen", arc to adult Saunders watching the rival on "watched", rival low MCU as shutters fail, Saunders CU resolve on "credit"', keys: [
