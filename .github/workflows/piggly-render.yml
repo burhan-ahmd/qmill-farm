@@ -13,6 +13,9 @@
 name: piggly-render
 
 on:
+  push:
+    branches: [piggly-render]
+    paths: [".github/workflows/piggly-render.yml"]
   workflow_dispatch:
     inputs:
       publish-release:
@@ -356,7 +359,7 @@ jobs:
           if-no-files-found: warn
       # Only reached if final_check passed (previous steps succeeded).
       - name: Publish release asset piggly-wiggly.mp4 (tag piggly-wiggly-v1)
-        if: ${{ inputs.publish-release }}
+        if: ${{ github.event_name == 'push' || inputs.publish-release }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
