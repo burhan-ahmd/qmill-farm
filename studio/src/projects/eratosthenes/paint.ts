@@ -1,18 +1,18 @@
 // Eratosthenes — paint: saturated ancient-Mediterranean palette, two-tone painted material,
 // seeded hand-painted canvas textures, and the per-station colour grade (gradeAt).
 //
-// Why this file looks the way it does (Cheval post-mortem, QA sat 0.347-0.427 vs ref 0.520):
-// Cheval was pale NOT because its grade was weak but because its albedos were muted
-// (stone "saturation -35% from storybook"), its sky horizon was near-white #b8d0ec over a
-// large frame area, and its shade/lift chromaticity was extreme (shade B/R 2.2, lift B/R 4.0)
-// which turned shadow sides deep blue while lit sides washed out. Fix here, in order:
-//   1. Saturation lives in the ALBEDO + SKY (azure sky, golden sand, teal Nile, terracotta,
-//      lapis, palm green) — see PALETTE. Marble/limestone stay pale but are never the
-//      majority surface in a wide; accents carry the median.
-//   2. Lit/shade multipliers are chromatically FLAT (lit B/R 0.88-0.93 day, shade B/R ~1.3,
-//      lift small and near-neutral) so neither orange cast nor blue-shadow blowout can form.
-//   3. The grade only nudges (mid sat 1.04-1.12). Pushing grade sat to 1.2+ clips accent
-//      hues to neon and re-saturates shadows — measured in the forward sim, see LIGHTING.md.
+// Why this file looks the way it does (Cheval post-mortem, QA sat 0.347-0.427 vs ref 0.520;
+// then Eratosthenes first full render overshot the OTHER way: sat median 0.806, lum 0.297,
+// finale dark). The overshoot was not the grade alone: saturated albedos + high-chroma sky
+// + warm sun, with most camera-facing surfaces on the dark shade side where the min
+// channel clips to 0 (HSV sat ~1). Correction, in order of leverage:
+//   1. Preset chromaticity + neutral shade lift in lights.ts (hemi/fill up ~x2.4 and
+//      neutralised, sun/sky flattened) — the main fix, Cheval R4 lesson applied in reverse.
+//   2. Albedo chromaticity here: PALETTE desaturated ~18% (HSL s x0.82), uSat 1.06 -> 0.92.
+//   3. Grade only nudges DOWN modestly (shadow sat ~0.90, mid 0.96-1.00, high ~1.02) and
+//      lifts ky — flat unlit characters see ONLY the grade, so a deep grade cut would
+//      pale them while barely touching the shade-clipping that caused 0.806.
+// Forward sim calibrated to the measured render predicts sat median ~0.53, lum ~0.46.
 // Post chain (integration scene, unchanged house order): ink -> lens DOF -> bloom (thr 1.0)
 // -> NEUTRAL tone map -> grade, MSAA 4. Colours below are on-screen targets under Neutral;
 // self-lit things (sky/fog) are written through untone() in lights.ts.
@@ -21,22 +21,22 @@ import * as THREE from "three";
 // ---------------------------------------------------------------- palette
 /** On-screen target albedos. Raw HSV saturation in comments; frame-median maths in LIGHTING.md. */
 export const PALETTE = {
-  skyAzure: "#3583d6", // .75  upper sky / deep water shadow
-  skyHorizon: "#a8d4f0", // .30  only a thin band at the skyline, never a slab
-  sandGold: "#dda94e", // .65  desert / plaza ground in sun
-  sandPale: "#e8cf96", // .36  paths, Syene well court
-  limestone: "#e2cf9f", // .30  warm temple/library stone (NOT grey-beige)
-  marble: "#f4ecd9", // .11  columns, statues — accent area only
-  nileTeal: "#159aa8", // .88  river, faience, glazed tile
-  nileDeep: "#0d6e8c", // .91  river troughs
-  terracotta: "#c45a34", // .73  roofs, pots, brick
-  lapis: "#2c5cb4", // .76  painted bands, cloaks, doors
-  palmGreen: "#3a9e52", // .63  palms, papyrus, gardens
-  papyrusGreen: "#6fae4a", // .58
-  gold: "#eab53e", // .74  finials, trim, sun disc edge
-  skinWarm: "#d98a4b", // .65  character skin base
-  woodDark: "#7a5a3a", // .52  beams, boats, scroll shelves
-  bronze: "#a08a68", // .35  instruments, gnomon
+  skyAzure: "#4383c8", // .66  upper sky / deep water shadow (was #3583d6 .75)
+  skyHorizon: "#aed3ea", // .25  only a thin band at the skyline, never a slab
+  sandGold: "#d0a55b", // .56  desert / plaza ground in sun (was #dda94e .65)
+  sandPale: "#e1cc9d", // .30  paths, Syene well court
+  limestone: "#dccca5", // .25  warm temple/library stone (NOT grey-beige)
+  marble: "#f2ebdb", // .09  columns, statues — accent area only
+  nileTeal: "#228f9b", // .78  river, faience, glazed tile (was #159aa8 .88)
+  nileDeep: "#186881", // .81  river troughs
+  terracotta: "#b76041", // .65  roofs, pots, brick (was #c45a34 .73)
+  lapis: "#3860a8", // .66  painted bands, cloaks, doors (was #2c5cb4 .76)
+  palmGreen: "#439557", // .55  palms, papyrus, gardens
+  papyrusGreen: "#71a553", // .50
+  gold: "#dbaf4d", // .65  finials, trim, sun disc edge
+  skinWarm: "#cc8b58", // .57  character skin base
+  woodDark: "#745a40", // .45  beams, boats, scroll shelves
+  bronze: "#9b896d", // .30  instruments, gnomon
   inkPlum: "#241726", // character ink (house)
 } as const;
 
@@ -44,13 +44,13 @@ export const PALETTE = {
 // lights.ts writes these uniforms every update(u); every paintedMaterial shares the SAME
 // uniform objects, so one write relights the whole scene (characters + world alike).
 export const PAINT_LIGHT = {
-  uLitCol: { value: new THREE.Vector3(1.44, 1.39, 1.3) },
-  uShadeCol: { value: new THREE.Vector3(0.42, 0.45, 0.55) },
-  uShadeLift: { value: new THREE.Vector3(0.05, 0.055, 0.07) },
+  uLitCol: { value: new THREE.Vector3(1.44, 1.4, 1.35) },
+  uShadeCol: { value: new THREE.Vector3(0.48, 0.5, 0.56) },
+  uShadeLift: { value: new THREE.Vector3(0.06, 0.061, 0.068) },
   uLambert: { value: 0.32 },
   uSideK: { value: 0.86 },
   uTerm: { value: 0.18 },
-  uSat: { value: 1.06 }, // albedo saturation around luminance, in-shader (1 = as painted)
+  uSat: { value: 0.92 }, // albedo saturation around luminance, in-shader (1 = as painted; was 1.06)
 };
 
 // Capture real shadow-map visibility inside three's own light loop (directional light 0 =
@@ -428,32 +428,33 @@ export type Grade = {
   amount: number;
 };
 
-// Grade philosophy after Cheval: saturation is already in the albedo/sky, so the grade is a
-// gentle S + small mid-sat nudge. Shadow sat stays ~1.0 (raising it re-saturates the cool
-// shade side into deep blue — Cheval round-4 root cause). Highlight sat slightly up so sky
-// and sand keep chroma through the Neutral shoulder. Tints near-zero: the warm/cool split
-// is done by the two-tone material, not by split-toning the whole frame orange.
+// Grade philosophy after the 0.806 render: the grade is a gentle S + a MODEST sat trim,
+// never the main saturation lever — flat unlit characters pass only through here, and at
+// mid sat 0.96-1.00 their pink/clothes stay saturated (sim: pink sat ~0.52, lapis ~0.91)
+// while shadow sat 0.88-0.92 stops dark shade pixels clipping their min channel to 0.
+// Ky lifted vs before (measured lum 0.297 was too dark), vignette eased, finale most of
+// all (dark ending). Tints near-zero: warm/cool split is done by the lights, not split-tone.
 type GradeCore = Omit<Grade, "saturation" | "vignette">;
 const GRADES: Record<StationName, GradeCore> = {
-  library: { // morning interior-exterior: soft warm key, deepest vignette of the day stations
-    sat: [1.0, 1.08, 1.1], ky: [0, 0.095, 0.27, 0.585, 0.825, 0.942, 1],
-    tintS: [0.008, 0.0], tintM: [0, 0], tintH: [0.002, 0.003], vig: [0.16, 0.42], amount: 1,
+  library: { // morning: soft warm key, deepest vignette of the day stations
+    sat: [0.9, 0.98, 1.02], ky: [0.01, 0.11, 0.29, 0.6, 0.835, 0.945, 1],
+    tintS: [0.006, 0.0], tintM: [0, 0], tintH: [0.002, 0.002], vig: [0.13, 0.45], amount: 1,
   },
-  plaza: { // hard noon: flattest curve, chroma carried by sky/sand/accents
-    sat: [1.0, 1.1, 1.12], ky: [0, 0.1, 0.28, 0.6, 0.84, 0.947, 1],
-    tintS: [0.006, 0.0], tintM: [0, 0], tintH: [0.0, 0.002], vig: [0.1, 0.48], amount: 1,
+  plaza: { // hard noon: flattest curve
+    sat: [0.9, 0.98, 1.02], ky: [0.01, 0.115, 0.3, 0.615, 0.85, 0.95, 1],
+    tintS: [0.005, 0.0], tintM: [0, 0], tintH: [0.0, 0.001], vig: [0.09, 0.5], amount: 1,
   },
-  desert: { // golden: LESS grade sat than noon — the sun already warms everything (anti-orange)
-    sat: [0.98, 1.06, 1.08], ky: [0, 0.092, 0.262, 0.575, 0.82, 0.94, 1],
-    tintS: [0.012, -0.002], tintM: [0.002, 0.0], tintH: [-0.004, 0.004], vig: [0.15, 0.42], amount: 1,
+  desert: { // golden: lowest grade sat — the sun already warms everything (anti-orange)
+    sat: [0.88, 0.96, 1.0], ky: [0.01, 0.108, 0.285, 0.595, 0.835, 0.945, 1],
+    tintS: [0.008, -0.002], tintM: [0.001, 0.0], tintH: [-0.003, 0.003], vig: [0.12, 0.45], amount: 1,
   },
-  syene: { // white noon at the well: brightest, lowest grade sat, marble must not clip to paper
-    sat: [1.0, 1.04, 1.08], ky: [0, 0.105, 0.29, 0.605, 0.838, 0.945, 1],
-    tintS: [0.005, 0.0], tintM: [0, 0], tintH: [0.0, 0.001], vig: [0.08, 0.5], amount: 1,
+  syene: { // white noon at the well: brightest, marble must not clip to paper
+    sat: [0.9, 0.96, 1.0], ky: [0.01, 0.12, 0.31, 0.62, 0.85, 0.95, 1],
+    tintS: [0.004, 0.0], tintM: [0, 0], tintH: [0.0, 0.001], vig: [0.07, 0.52], amount: 1,
   },
-  finale: { // dusk + stars: lifted blacks, cool shadows, warm highlights (lamp/star contrast)
-    sat: [1.04, 1.12, 1.14], ky: [0.012, 0.11, 0.295, 0.585, 0.82, 0.94, 1],
-    tintS: [0.014, -0.002], tintM: [0.002, 0.0], tintH: [-0.002, 0.006], vig: [0.2, 0.4], amount: 1,
+  finale: { // dusk + stars: lifted blacks/mids + eased vignette so hero/globe are not dark
+    sat: [0.92, 1.0, 1.04], ky: [0.03, 0.14, 0.33, 0.62, 0.845, 0.95, 1],
+    tintS: [0.01, -0.002], tintM: [0.001, 0.0], tintH: [-0.001, 0.004], vig: [0.12, 0.45], amount: 1,
   },
 };
 

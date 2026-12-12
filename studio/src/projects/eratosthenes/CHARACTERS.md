@@ -88,3 +88,13 @@ scribe ke qadam tez + zyada uchhal, hero ke sust + jhuke hue.
 NaN nahi, deterministic (same inputs → same pose), idle mein 0.5s ke andar har
 character harkat karta hai. Mesh count: **2258 total** (root 1814 + hero/scribe),
 jin mein **1123 ink hulls**; ~346k triangles. `tsc --strict` saaf.
+
+## UPDATE 2026-12-12 — 2D flat style (Ustad Ji reference screenshots)
+Characters ab 2D flat hain 3D world ke andar: bara gol safed chehra, moti
+kaali outline, simple expressions, flat costume torso, patli kaali stick
+baazu/taangein, unique costume+accessories har character ke (laurel+daarhi,
+curls, sunehri band, pagri, helmet, scarf, veil...). Files: char2d-core.ts
+(flat shapes/face/stick limbs), char2d-main.ts + char2d-bg.ts (12 costumes),
+char2d-props.ts (12 flat props), char2d-anim.ts (activities/reactions 2D
+plane mein), characters3d.ts assembly (API wahi buildCast). Scene har
+character ko camera ki taraf billboard yaw karta hai.

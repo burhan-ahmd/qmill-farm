@@ -166,5 +166,15 @@ export const EratosthenesWorld: React.FC = () => {
   // --- camera last, after the world is posed for this frame ---
   poseCamera(camera as THREE.PerspectiveCamera, u, f);
 
+  // 2D flat cast billboard: har character camera ki taraf yaw kare taake
+  // flat card hamesha saaf parhe (reference style), duniya 3D rehti hai.
+  const cam = camera as THREE.PerspectiveCamera;
+  const faceCam = (o: THREE.Object3D) => {
+    o.getWorldPosition(_wp);
+    o.rotation.y = Math.atan2(cam.position.x - _wp.x, cam.position.z - _wp.z);
+  };
+  faceCam(cast.hero); faceCam(cast.scribe);
+  for (const child of cast.root.children) faceCam(child);
+
   return <primitive object={built.root} dispose={null} />;
 };
