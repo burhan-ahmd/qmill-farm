@@ -1,0 +1,370 @@
+# piggly-render — "Piggly Wiggly" (03_piggly) cloud render, 20 machines.
+# COMPLETELY SEPARATE from coldframe/Eratosthenes: own workflow name, own
+# concurrency group, own project folder (piggly/), own output + release tag.
+# Lives ONLY on branch `piggly-render` as .github/workflows/piggly-render.yml.
+# Dispatch:  gh workflow run piggly-render.yml --ref piggly-render
+# Design:    project/port/PORT-PLAN.md (Agent 14). Do not dispatch from main.
+#
+# Pipeline: verify (install+typecheck+gates+board stills+bundle+cues)
+#        -> render x20 (SILENT chunks, frames 0-1833, 1080x1920 30fps)
+#        -> stitch (concat copy + voice/bed/SFX single mux + final_check
+#                   + -14 LUFS master + contact sheet + release asset)
+
+name: piggly-render
+
+on:
+  workflow_dispatch:
+    inputs:
+      publish-release:
+        description: "Publish piggly-wiggly.mp4 to release tag piggly-wiggly-v1"
+        type: boolean
+        default: true
+
+# Never cancel a running Piggly render; queue behind itself only.
+# (Different group from coldframe => Eratosthenes render is untouched.)
+concurrency:
+  group: piggly-render
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  TOTAL_FRAMES: "1834"        # ceil(VOICE_END 61.127 * 30), timeline.ts
+  DURATION_S: "61.133"        # 1834 / 30
+  FLASH_TIMES: "10.967,31.626,47.563"  # takes.ts FLASHES: memphis/opened, growth/Nine, crash/five
+
+jobs:
+  # ---------------------------------------------------------------- verify
+  verify:
+    name: "verify: typecheck + gates + board stills"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: piggly-render   # pin: never render whatever main contains
+      - name: Decode audio (opus+base64 text push -> public/*.wav)
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+          bash piggly/decode-audio.sh
+      - name: Assert standalone piggly/ project is present
+        run: |
+          set -euo pipefail
+          test -f piggly/package.json
+          test -f piggly/remotion.config.ts
+          test -f piggly/src/videos/03_piggly/timeline.ts
+          test -f piggly/public/piggly/voice.wav
+          test -f piggly/public/piggly/bed.wav
+          # Story must be baked in, not env-selected (no silent 01_example render):
+          grep -q "03_piggly" piggly/remotion.config.ts
+          ! grep -q "process.env.VIDEO" piggly/remotion.config.ts
+          # Frame-count contract: TOTAL = ceil(VOICE_END*30) must be 1834.
+          python3 - <<'PY'
+          import math, re
+          t = open('piggly/src/videos/03_piggly/timeline.ts').read()
+          v = float(re.search(r'VOICE_END = ([\d.]+)', t).group(1))
+          total = math.ceil(v * 30)
+          print(f'VOICE_END={v} TOTAL={total}')
+          assert total == 1834, f'TOTAL {total} != 1834: chunk matrix in this workflow is stale'
+          PY
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+      - name: Cache npm + node_modules
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.npm
+            piggly/node_modules
+          key: piggly-node22-${{ hashFiles('piggly/package.json') }}
+          restore-keys: piggly-node22-
+      - name: Install (kit ships no lockfile; resolved lock is passed to chunks)
+        working-directory: piggly
+        run: npm install --no-audit --no-fund
+      - name: Type-check 03_piggly (engine + story + Root)
+        working-directory: piggly
+        run: npx tsc --noEmit -p src/videos/03_piggly/tsconfig.json 2>&1 | tee ../typecheck.log
+      - name: Dump SFX cues + verify every audio file exists
+        working-directory: piggly
+        run: |
+          set -euo pipefail
+          mkdir -p out
+          npx tsx --tsconfig src/videos/03_piggly/tsconfig.json \
+            src/engine/tools/sfx_dump.ts out/cues.json
+          # check-assets-style scan would miss AUDIO/SfxTrack paths; check explicitly.
+          python3 - <<'PY'
+          import json, os, sys
+          cues = json.load(open('out/cues.json'))
+          missing = [c['s'] for c in cues
+                     if not os.path.isfile(f"public/sfx/{c['s']}.wav")]
+          for p in ('public/piggly/voice.wav', 'public/piggly/bed.wav'):
+              if not os.path.isfile(p): missing.append(p)
+          print(f"{len(cues)} cues; missing: {missing}")
+          sys.exit(1 if missing else 0)
+          PY
+      - name: ALL gates for 03_piggly (hard fail = no render)
+        working-directory: piggly
+        run: |
+          set -o pipefail
+          npx tsx --tsconfig src/videos/03_piggly/tsconfig.json \
+            src/engine/check/gates.ts 2>&1 | tee ../gates.log
+          grep -E "^GATES:" ../gates.log
+      - name: Chromium system deps (Remotion headless shell, software GL)
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg libnss3 libatk1.0-0 libatk-bridge2.0-0 \
+            libcups2 libdrm2 libxkbcommon0 libxcomposite1 libxdamage1 libxfixes3 \
+            libxrandr2 libgbm1 libasound2t64 libpango-1.0-0 libcairo2 fonts-liberation
+      - name: Bundle once (chunks render this exact bundle)
+        working-directory: piggly
+        run: |
+          set -euo pipefail
+          npx remotion browser ensure
+          npx remotion bundle src/index.ts --out-dir out/bundle
+      - name: Board stills — 15 shots, mid-frame each, Preview comp
+        working-directory: piggly
+        run: |
+          set -euo pipefail
+          mkdir -p out/board; i=0
+          # shot:midframe from SHOT_START (identity warp, staging frame = real frame)
+          for spec in hook:44 oldworld:137 underdog:245 memphis:343 turnstile:455 \
+                      refuse:595 brassband:732 theft:874 growth:999 copycats:1087 \
+                      twist:1209 crash:1384 pinkpalace:1520 without_him:1617 punchline:1751; do
+            name="${spec%%:*}"; frame="${spec##*:}"
+            npx remotion still out/bundle Preview \
+              "out/board/$(printf '%02d' $((++i)))_${name}_f${frame}.png" \
+              --frame="$frame" --gl=swangle --timeout=300000 --log=error
+          done
+          ls -lh out/board
+      - name: Upload board + logs + cues + lockfile (QA artifact)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: piggly-verify
+          path: |
+            piggly/out/board/*.png
+            piggly/out/cues.json
+            piggly/package-lock.json
+            gates.log
+            typecheck.log
+          retention-days: 14
+          if-no-files-found: warn
+      - name: Upload bundle for chunk renders
+        uses: actions/upload-artifact@v4
+        with:
+          name: piggly-bundle
+          path: piggly/out/bundle
+          retention-days: 7
+          if-no-files-found: error
+
+  # ---------------------------------------------------------------- render
+  render:
+    name: "chunk ${{ matrix.chunk }} (frames ${{ matrix.start }}-${{ matrix.end }})"
+    needs: verify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false        # one bad chunk must not kill the other 19
+      max-parallel: 20
+      matrix:
+        include:
+          # 1834 = 14*92 + 6*91. Inclusive Remotion --frames ranges.
+          - {chunk: 0,  start: 0,    end: 91,   frames: 92}
+          - {chunk: 1,  start: 92,   end: 183,  frames: 92}
+          - {chunk: 2,  start: 184,  end: 275,  frames: 92}
+          - {chunk: 3,  start: 276,  end: 367,  frames: 92}
+          - {chunk: 4,  start: 368,  end: 459,  frames: 92}
+          - {chunk: 5,  start: 460,  end: 551,  frames: 92}
+          - {chunk: 6,  start: 552,  end: 643,  frames: 92}
+          - {chunk: 7,  start: 644,  end: 735,  frames: 92}
+          - {chunk: 8,  start: 736,  end: 827,  frames: 92}
+          - {chunk: 9,  start: 828,  end: 919,  frames: 92}
+          - {chunk: 10, start: 920,  end: 1011, frames: 92}
+          - {chunk: 11, start: 1012, end: 1103, frames: 92}
+          - {chunk: 12, start: 1104, end: 1195, frames: 92}
+          - {chunk: 13, start: 1196, end: 1287, frames: 92}
+          - {chunk: 14, start: 1288, end: 1378, frames: 91}
+          - {chunk: 15, start: 1379, end: 1469, frames: 91}
+          - {chunk: 16, start: 1470, end: 1560, frames: 91}
+          - {chunk: 17, start: 1561, end: 1651, frames: 91}
+          - {chunk: 18, start: 1652, end: 1742, frames: 91}
+          - {chunk: 19, start: 1743, end: 1833, frames: 91}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: piggly-render
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+      - name: Cache npm + node_modules
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.npm
+            piggly/node_modules
+          key: piggly-node22-${{ hashFiles('piggly/package.json') }}
+          restore-keys: piggly-node22-
+      - name: Get verify-resolved lockfile (identical deps on all 20 runners)
+        uses: actions/download-artifact@v4
+        with:
+          name: piggly-verify
+          path: verify-artifact
+      - name: Install exact deps
+        working-directory: piggly
+        run: |
+          set -euo pipefail
+          cp ../verify-artifact/piggly/package-lock.json package-lock.json
+          npm ci --no-audit --no-fund
+      - name: Get bundle from verify
+        uses: actions/download-artifact@v4
+        with:
+          name: piggly-bundle
+          path: piggly/out/bundle
+      - name: Chromium system deps + ffmpeg
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg libnss3 libatk1.0-0 libatk-bridge2.0-0 \
+            libcups2 libdrm2 libxkbcommon0 libxcomposite1 libxdamage1 libxfixes3 \
+            libxrandr2 libgbm1 libasound2t64 libpango-1.0-0 libcairo2 fonts-liberation
+      # SILENT chunk, triple-locked (see PORT-PLAN §4):
+      #  1. props {"voice":false} + piggly-copy Video.tsx patch gates voice+bed+SfxTrack
+      #  2. --muted: Remotion writes no audio track
+      #  3. stitch maps video only (-map 0:v), chunk audio can never leak in
+      # concurrency=1 + gl=swangle per references/10_STABILITY.md (concurrency=2 tears frames).
+      - name: Render silent chunk ${{ matrix.chunk }}
+        working-directory: piggly
+        run: |
+          set -euo pipefail
+          npx remotion browser ensure
+          mkdir -p out/chunks
+          time npx remotion render out/bundle Video \
+            "out/chunks/chunk-$(printf '%02d' ${{ matrix.chunk }}).mp4" \
+            --frames=${{ matrix.start }}-${{ matrix.end }} \
+            --codec=h264 --crf=16 --concurrency=1 --gl=swangle \
+            --muted --props='{"voice":false}' \
+            --timeout=300000 --log=info
+      - name: Verify chunk (exact frames, 1080x1920, no audio track)
+        working-directory: piggly
+        run: |
+          set -euo pipefail
+          F="out/chunks/chunk-$(printf '%02d' ${{ matrix.chunk }}).mp4"
+          ffprobe -v error -show_entries stream=codec_type,width,height,r_frame_rate \
+            -of csv=p=0 "$F"
+          N=$(ffprobe -v error -count_frames -select_streams v:0 \
+              -show_entries stream=nb_read_frames -of csv=p=0 "$F")
+          echo "chunk ${{ matrix.chunk }} frames=$N expected=${{ matrix.frames }}"
+          test "$N" = "${{ matrix.frames }}"
+          A=$(ffprobe -v error -select_streams a -show_entries stream=index -of csv=p=0 "$F" | wc -l)
+          test "$A" = "0" || { echo "chunk has an audio track - silent-chunk lock failed"; exit 1; }
+          ls -lh "$F"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: piggly-chunk-${{ matrix.chunk }}
+          path: piggly/out/chunks/chunk-*.mp4
+          retention-days: 7
+          if-no-files-found: error
+
+  # ---------------------------------------------------------------- stitch
+  stitch:
+    name: "stitch + single audio mux + final_check + release"
+    needs: [verify, render]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: write          # only this job may create the release
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: piggly-render
+      - name: Tools (ffmpeg + python numpy/Pillow for kit tools)
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg
+          python3 -m pip install --quiet numpy pillow
+          bash piggly/decode-audio.sh
+      - name: Download 20 chunks + cues
+        uses: actions/download-artifact@v4
+        with:
+          pattern: piggly-chunk-*
+          path: chunks
+          merge-multiple: true
+      - uses: actions/download-artifact@v4
+        with:
+          name: piggly-verify
+          path: verify-artifact
+      - name: Concat frame-exact (stream copy, video only)
+        run: |
+          set -euo pipefail
+          ls -lh chunks/
+          test "$(ls chunks/chunk-*.mp4 | wc -l)" = "20"
+          for i in $(seq -w 0 19); do echo "file '$PWD/chunks/chunk-$i.mp4'"; done > concat.txt
+          cat concat.txt
+          ffmpeg -v error -y -f concat -safe 0 -i concat.txt \
+            -map 0:v -c:v copy -an silent.mp4
+          N=$(ffprobe -v error -count_frames -select_streams v:0 \
+              -show_entries stream=nb_read_frames -of csv=p=0 silent.mp4)
+          echo "stitched frames=$N expected=$TOTAL_FRAMES"
+          test "$N" = "$TOTAL_FRAMES"
+          ffprobe -v error -show_entries format=duration -of csv=p=0 silent.mp4
+      # Single audio build (never per-chunk): voice + SFX via kit mix_sfx.py
+      # (cues normalised to 0.30 x voice active-RMS, voice samples untouched),
+      # then bed at file level (bed.wav is pre-levelled -28 LUFS, ~12 dB under
+      # voice; Video.tsx plays it at gain 1.0), trimmed to picture length.
+      - name: Mix voice + SFX + bed once
+        run: |
+          set -euo pipefail
+          python3 piggly/src/engine/tools/mix_sfx.py \
+            piggly/public/piggly/voice.wav \
+            verify-artifact/piggly/out/cues.json \
+            piggly/public/sfx mix_voice_sfx.wav 0.30 61.18
+          ffmpeg -v error -y -i mix_voice_sfx.wav -i piggly/public/piggly/bed.wav \
+            -filter_complex "[1:a]atrim=0:${DURATION_S},asetpts=PTS-STARTPTS[bed];[0:a][bed]amix=inputs=2:duration=first:normalize=0[a]" \
+            -map "[a]" -c:a pcm_f32le premix.wav
+          ffmpeg -v error -y -i silent.mp4 -i premix.wav \
+            -map 0:v -map 1:a -c:v copy -c:a aac -b:a 320k \
+            -t "$DURATION_S" -movflags +faststart premaster.mp4
+          ls -lh premaster.mp4
+      - name: final_check + master to -14 LUFS / -1.5 dBTP
+        run: |
+          set -o pipefail
+          python3 piggly/src/engine/tools/final_check.py premaster.mp4 \
+            piggly/public/piggly/voice.wav --flash "$FLASH_TIMES" \
+            --master piggly-wiggly.mp4 2>&1 | tee final_check.log
+          echo "--- re-check mastered deliverable ---"
+          python3 piggly/src/engine/tools/final_check.py piggly-wiggly.mp4 \
+            piggly/public/piggly/voice.wav --flash "$FLASH_TIMES" \
+            2>&1 | tee -a final_check.log
+          ffprobe -v error -show_entries stream=codec_type,codec_name,width,height,r_frame_rate \
+            -show_entries format=duration,size -of default=noprint_wrappers=1 piggly-wiggly.mp4
+      - name: Contact sheet (whole video, every 0.5 s)
+        run: |
+          set -euo pipefail
+          python3 piggly/src/engine/tools/sheet.py piggly-wiggly.mp4 contact 0.5
+          ls -lh contact/
+      - name: Upload final + contact sheet + logs (always, even on check FAIL)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: piggly-final
+          path: |
+            piggly-wiggly.mp4
+            premaster.mp4
+            contact/
+            final_check.log
+          retention-days: 14
+          if-no-files-found: warn
+      # Only reached if final_check passed (previous steps succeeded).
+      - name: Publish release asset piggly-wiggly.mp4 (tag piggly-wiggly-v1)
+        if: ${{ inputs.publish-release }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          TAG="piggly-wiggly-v1"
+          # gh release create has no --clobber; upload does (coldframe precedent).
+          gh release create "$TAG" piggly-wiggly.mp4 --repo "$GITHUB_REPOSITORY" \
+            --title "Piggly Wiggly v1" \
+            --notes "03_piggly, 1834 frames, 1080x1920 30fps, run $GITHUB_RUN_ID (branch piggly-render)" \
+            || gh release upload "$TAG" piggly-wiggly.mp4 --repo "$GITHUB_REPOSITORY" --clobber
+          echo "Release: https://github.com/$GITHUB_REPOSITORY/releases/tag/$TAG"
