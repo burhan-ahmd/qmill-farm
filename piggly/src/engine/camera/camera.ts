@@ -21,8 +21,8 @@ export {TAKES, PROPS, KICKS, WHIPS, FLASHES, oldF, realOf, span, shotEndReal, T}
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 const UPW = V(0, 1, 0);
 
-const HAT_TOP: Record<string, number> = {fedora: 0.34, boater: 0.3, cloche: 0.33, cap: 0.29};
-const HAT_W: Record<string, number> = {fedora: 1.4, boater: 1.32, cloche: 1.2, cap: 1.15};
+const HAT_TOP: Record<string, number> = {fedora: 0.34, boater: 0.3, cloche: 0.33, cap: 0.29, bowler: 0.42, tophat: 0.52, widebrim: 0.33, bonnet: 0.43, newsboy: 0.38, visor: 0.25};
+const HAT_W: Record<string, number> = {fedora: 1.4, boater: 1.32, cloche: 1.2, cap: 1.15, bowler: 1.3, tophat: 1.34, widebrim: 1.62, bonnet: 1.3, newsboy: 1.22, visor: 1.08};
 export type CharPts = {head: THREE.Vector3; top: THREE.Vector3; chin: THREE.Vector3; cheekL: THREE.Vector3; cheekR: THREE.Vector3; eyes: THREE.Vector3; mouth: THREE.Vector3;
   shoulders: THREE.Vector3; hips: THREE.Vector3; feet: THREE.Vector3; footL: THREE.Vector3; footR: THREE.Vector3; handL: THREE.Vector3; handR: THREE.Vector3; basket?: THREE.Vector3; rx: number};
 /** same view / facing logic as Character in rig.tsx */
@@ -91,7 +91,9 @@ function sampleAt(sub: string[], size: Size, f: number, cam: THREE.Vector3): Sam
       const i = findPerson(st, arg); if (i < 0) continue;
       const q = charPts(st.people[i], f, cam, vel[i]);
       { const rc = q.head.clone().sub(cam).cross(UPW); if (q.cheekR.clone().sub(q.cheekL).dot(rc) < 0) { const t = q.cheekL; q.cheekL = q.cheekR; q.cheekR = t; } }   // dir flips mirror the card: keep L/R in camera order so smoothing never collapses the head width
-      if (k === 'hand') { pts.push(q.handR.clone().add(V(0, 0.08, 0)), q.handR.clone().add(V(0, -0.06, 0))); if (q.basket) pts.push(q.basket.clone().add(V(0.17, 0, 0)), q.basket.clone().add(V(-0.17, -0.02, 0)));
+      if (k === 'hand') { pts.push(q.handR.clone().add(V(0, 0.08, 0)), q.handR.clone().add(V(0, -0.06, 0)),
+          q.handR.clone().add(V(0.18, 0, 0)), q.handR.clone().add(V(-0.18, 0, 0)), q.handR.clone().add(V(0, 0, 0.18)), q.handR.clone().add(V(0, 0, -0.18)));   // +-0.18 m pad: hand ECUs otherwise solve ~0.34 m from the hand
+        if (q.basket) pts.push(q.basket.clone().add(V(0.17, 0, 0)), q.basket.clone().add(V(-0.17, -0.02, 0)));
         const c = q.basket ? q.handR.clone().lerp(q.basket, 0.5) : q.handR; anchor.add(c); na++; continue; }
       nChar++; if (!head) head = q;
       pts.push(q.top, q.chin, q.cheekL, q.cheekR);

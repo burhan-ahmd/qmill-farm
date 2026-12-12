@@ -53,7 +53,7 @@ export function stage(f: number): Stage {
         {basket: true, gaze: f < thrust ? 'cam' : [0.85, 1.35, 1.05]});
       add('mother1916', [0.85, 0, 1.05], [[0, 'idle', 'surprised'], [w('hook', 'clerks'), 'think', 'worried'],
         [thrust + 6, 'shrug', 'surprised'], [w('hook', 'free'), 'inspect', 'smirk']], {basket: true, gaze: [-0.45, 1.2, 0.9]});
-      add('clerk1916', at([[0, -0.95, 1.15], [F(1.15), -0.62, 2.15], [F(2.75), -0.62, 3.75]]),
+      add('clerk1916', at([[0, -0.95, 1.15], [F(1.15), -0.45, 2.15], [F(2.75), -0.62, 3.75]]),
         [[0, 'tiredWalk', 'tired'], [F(2.75), 'slump', 'sad']], {pace: 1.15}); // fired clerk exits, counter empty
       add('granny1916', [-2.95, 0, -0.15], [[0, 'inspect', 'worried'], [thrust, 'inspect', 'surprised']],
         {basket: true, gaze: [-3.7, 1.3, -0.4]});
@@ -71,7 +71,7 @@ export function stage(f: number): Stage {
         {gaze: [11.45, 1.35, -0.08]});
       add('farmer', [12.85, 0, 2.4], [[F(2.995), 'cross', 'neutral'], [w('oldworld', 'waited'), 'cross', 'angry']],
         {gaze: [11.6, 1.35, -0.08]});
-      add('mother1916', [13.45, 0, 2.85], [[F(2.995), 'idle', 'worried'], [w('oldworld', 'waited') + 4, 'shrug', 'tired']],
+      add('mother1916', [13.0, 0, 3.42], [[F(2.995), 'idle', 'worried'], [w('oldworld', 'waited') + 4, 'shrug', 'tired']],
         {gaze: [11.7, 1.35, -0.08]});
       break;
     }
@@ -85,7 +85,7 @@ export function stage(f: number): Stage {
         [fail, 'slump', 'shock'], [w('underdog', 'wages'), 'slump', 'sad']], {gaze: [9.25, 1.4, 6.15]});
       add('clerk1916', at([[F(6.21), 13.35, 6.25], [fail + 20, 13.0, 6.45]]),
         [[F(6.21), 'tiredWalk', 'tired'], [fail + 20, 'slump', 'sad']], {pace: 1.05});
-      add('mother1916', at([[F(6.21), 5.6, 7.15], [F(10.1), 2.4, 7.15]]),
+      add('mother1916', at([[F(6.21), 4.2, 7.15], [F(10.1), 1.0, 7.15]]),
         [[F(6.21), 'walk', 'neutral']], {basket: true, bg: true, pace: 1.0});
       if (f >= fail - 3) things.placards = [{p: [11.7, 2.45 - 0.95 * ease(k01(f, fail - 3, fail + 5)), 4.72], text: 'CLOSED'}];
       break;
@@ -215,7 +215,7 @@ export function stage(f: number): Stage {
         {basket: true, pace: 1.3, gaze: [11.85, 1.3, 2.05]});
       add('clerk1916', [11.5, 0, -0.08], [[F(35.025), 'write', 'neutral'], [w('copycats', 'copying'), 'shrug', 'tired']],
         {gaze: [11.85, 1.3, 2.05]});
-      add('saunders', at([[F(35.025), 10.45, 3.5], [F(37.45), 11.1, 3.42]]),
+      add('saunders', at([[F(35.025), 10.45, 4.65], [F(37.45), 11.1, 4.65]]),
         [[F(35.025), 'walk', 'smirk'], [w('copycats', 'him'), 'wink', 'smirk']], {pace: 0.85, gaze: [11.85, 1.3, 2.05]});
       if (f >= w('copycats', 'copying'))
         things.placards = [{p: [12.75, 1.95, 1.55], text: 'SELF-SERVICE'}];
@@ -270,7 +270,7 @@ export function stage(f: number): Stage {
     }
     case 'without_him': { // NO Saunders: stream through turnstile 'stores' 53.57, 2500 placard present on cut
       K.push(carOn([[F(52.189), 24, 14.45], [F(55.65), -24, 14.45]], f, '#3f6a4a', Math.PI, '#2a1d1a'));
-      add('mother1916', at([[F(52.189), 0.24, 4.85], [w('without_him', 'stores'), 0.24, 3.62], [F(55.6), 0.5, 1.15]]),
+      add('mother1916', at([[F(52.189), 0.24, 4.85], [w('without_him', 'stores'), 0.24, 3.62], [F(54.7), 0.24, 2.55], [F(55.6), 0.5, 1.15]]),
         [[F(52.189), 'walk', 'happy'], [F(55.6), 'present', 'grin']], {basket: true, pace: 1.55});
       add('granny1916', at([[F(52.189), -0.62, 2.75], [F(55.6), -0.62, 5.55]]),
         [[F(52.189), 'walk', 'happy'], [F(55.6), 'inspect', 'grin']], {basket: true, pace: 1.05});
