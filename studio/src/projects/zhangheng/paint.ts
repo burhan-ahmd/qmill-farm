@@ -1,0 +1,596 @@
+// Zhang Heng — paint: Eastern-Han Luoyang palette, two-tone painted material,
+// seeded hand-painted canvas textures, per-station colour grade (gradeAt).
+// Adapted from eratosthenes/paint.ts (same API shape: PALETTE, PAINT_LIGHT,
+// paintedMaterial, rng, canvasTexture, repTex, jit, *Tex, STATIONS,
+// StationName, BLEND, stationWeights, Grade, gradeAt) so the scene agent can
+// reuse the Eratosthenes integration pattern 1:1. Differences: Han palette
+// (loess / rammed earth / grey tile / vermilion rationed / aged bronze),
+// Han texture set, station names palace/workshop/jarHall/market/gate, and
+// canvasTexture is headless-safe (deterministic DataTexture fallback when
+// there is no DOM, so node/tsx build tests exercise the real code path).
+// Saturation discipline carried over from the Eratosthenes render lesson:
+// albedos are earthy/muted, saturation lives only in vermilion, banners,
+// furnace fire and polished bronze; shade side is lifted neutral in
+// lights.ts presets, grade only nudges. Post chain (integration):
+// ink -> lens DOF -> bloom (thr 1.0) -> NEUTRAL tone map -> grade.
+import * as THREE from "three";
+
+// ---------------------------------------------------------------- palette
+/** On-screen target albedos (ENVIRONMENT_A §2.5 + ENVIRONMENT_B §0.1 lock). */
+export const PALETTE = {
+  skyAzure: "#7fa8c8", // pale luminous morning, never saturated cartoon blue
+  skyHorizon: "#cfe3ec",
+  loess: "#c8a165", // packed yellow earth
+  loessPale: "#d9c7a7", // hemp / worn path
+  rammedEarth: "#b08d5f", // hangtu walls, platform sides
+  whitewash: "#e8dfce", // warm off-white hall walls, never pure white
+  roofGrey: "#6e7276", // Han grey tile
+  roofGreyPale: "#8a8f8c",
+  stoneGrey: "#9a958a", // courtyard slabs, steps, plinths
+  vermilion: "#b03a2e", // ACCENT ONLY: pillars, sign boards, gate, seals (<=~5% frame)
+  vermilionDeep: "#8c2f24",
+  timberDark: "#4a3828", // beams, workshop posts (soot range)
+  timber: "#6e4a2f", // aged timber brown
+  bronzeAged: "#7a6a3f", // jar body, patina family
+  bronzeFresh: "#b07d3c", // dragon heads, balls, toad backs
+  bronzeBright: "#e3b96a", // polished highlights / balls
+  verdigris: "#5e8a7a", // patina flecks in recesses
+  indigo: "#2e4057", // banner fields, cloth
+  hemp: "#d9c7a7",
+  millet: "#e3b341",
+  clay: "#9c6b4f", // furnace, moulds, crucibles
+  charcoal: "#24211f",
+  ash: "#cfc8bb",
+  goldAccent: "#c9a44c", // plaque characters, finials — sparing
+  jade: "#6f8f7a", // celadon accent, pine shadow green family
+  pineGreen: "#3d6b4a",
+  skinWarm: "#cc8b58", // character skin base (cast agent may reuse)
+  inkPlum: "#241726", // character ink (house)
+} as const;
+
+// ------------------------------------------------------- shared light state
+// lights.ts writes these uniforms every update(u); every paintedMaterial
+// shares the SAME uniform objects, so one write relights the whole scene.
+export const PAINT_LIGHT = {
+  uLitCol: { value: new THREE.Vector3(1.38, 1.33, 1.26) },
+  uShadeCol: { value: new THREE.Vector3(0.47, 0.49, 0.55) },
+  uShadeLift: { value: new THREE.Vector3(0.06, 0.061, 0.068) },
+  uLambert: { value: 0.32 },
+  uSideK: { value: 0.86 },
+  uTerm: { value: 0.18 },
+  uSat: { value: 0.94 }, // earthy albedos need less trimming than Eratosthenes
+};
+
+// Capture real shadow-map visibility inside three's own light loop
+// (directional light 0 = the sun). Same proven patch as eratosthenes/paint.ts
+// against three 0.176; falls back to plain Lambert if the chunk changes.
+const LFB = THREE.ShaderChunk.lights_fragment_begin
+  .replace(
+    "directLight.color *= ( directLight.visible && receiveShadow ) ? getShadow( directionalShadowMap[ i ]",
+    "sunVis = ( directLight.visible && receiveShadow ) ? getShadow( directionalShadowMap[ i ]",
+  )
+  .replace("vDirectionalShadowCoord[ i ] ) : 1.0;", "vDirectionalShadowCoord[ i ] ) : 1.0;\n\t\tdirectLight.color *= sunVis;");
+const LFB_OK = LFB.includes("directLight.color *= sunVis");
+
+const TWO_TONE = /* glsl */ `
+#if NUM_DIR_LIGHTS > 0
+{
+  vec3 sunV = directionalLights[ 0 ].direction;
+  vec3 upV = normalize( ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).xyz );
+  float ndl = max( dot( geometryNormal, sunV ), 0.0 );
+  float sunTerm = sunVis * smoothstep( 0.0, uTerm, ndl );
+  float skyK = mix( uSideK, 1.0, 0.5 + 0.5 * dot( geometryNormal, upV ) );
+  vec3 lit = uLitCol * mix( 1.0, ndl, uLambert );
+  vec3 alb = max( mix( vec3( dot( diffuseColor.rgb, vec3( 0.2126, 0.7152, 0.0722 ) ) ), diffuseColor.rgb, uSat ), 0.0 );
+  reflectedLight.directDiffuse = alb * ( mix( uShadeCol, lit, sunTerm ) * skyK )
+    + uShadeLift * LIFT_K * ( 1.0 - sunTerm );
+  reflectedLight.indirectDiffuse = vec3( 0.0 );
+}
+#endif
+`;
+const DECL =
+  "#include <common>\nuniform vec3 uLitCol; uniform vec3 uShadeCol; uniform vec3 uShadeLift;" +
+  " uniform float uLambert; uniform float uSideK; uniform float uTerm; uniform float uSat;";
+
+export type PaintedOpts = {
+  map?: THREE.Texture | null;
+  /** per-material albedo saturation multiplier baked into the colour (default 1) */
+  sat?: number;
+  /** shade-lift strength for this material (default 1; 0.5 dark props, 1.4 pale walls) */
+  liftK?: number;
+  emissive?: THREE.ColorRepresentation;
+  emissiveIntensity?: number;
+  transparent?: boolean;
+  opacity?: number;
+  side?: THREE.Side;
+  flatShading?: boolean;
+};
+
+/**
+ * Two-tone warm-lit / cool-shade material for BOTH characters and world.
+ * Requires the directional sun from lights.ts makeLights() (light index 0).
+ * NOTE: environment.ts deliberately does NOT import this (self-contained,
+ * imports only three, like eratosthenes/environment.ts) — it carries its own
+ * equivalent two-tone patch. Characters should use paintedMaterial so cast
+ * and set share the station blend.
+ */
+export function paintedMaterial(color: THREE.ColorRepresentation, opts: PaintedOpts = {}): THREE.MeshLambertMaterial {
+  const c = new THREE.Color(color);
+  if (opts.sat !== undefined && opts.sat !== 1) {
+    const hsl = { h: 0, s: 0, l: 0 };
+    c.getHSL(hsl);
+    c.setHSL(hsl.h, Math.min(1, hsl.s * opts.sat), hsl.l);
+  }
+  const m = new THREE.MeshLambertMaterial({
+    color: c,
+    map: opts.map ?? null,
+    emissive: opts.emissive ?? 0x000000,
+    emissiveIntensity: opts.emissiveIntensity ?? 1,
+    transparent: opts.transparent ?? false,
+    opacity: opts.opacity ?? 1,
+    side: opts.side ?? THREE.FrontSide,
+    flatShading: opts.flatShading ?? false,
+  });
+  if (!LFB_OK) return m;
+  const liftK = opts.liftK ?? 1;
+  m.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, PAINT_LIGHT);
+    sh.fragmentShader = sh.fragmentShader
+      .replace("#include <common>", DECL + `\n#define LIFT_K ${liftK.toFixed(3)}`)
+      .replace("#include <lights_fragment_begin>", "float sunVis = 1.0;\n" + LFB)
+      .replace("#include <lights_fragment_end>", "#include <lights_fragment_end>\n" + TWO_TONE);
+  };
+  m.customProgramCacheKey = () => "zhangPainted_" + liftK.toFixed(3);
+  return m;
+}
+
+// ------------------------------------------------------------ seeded canvas
+/** Deterministic RNG (mulberry32). Same seed -> same texture on every machine. */
+export function rng(seed: number): () => number {
+  let s = (seed >>> 0) || 1;
+  return () => {
+    s = (s + 0x6d2b79f5) >>> 0;
+    let t = s;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+const texCache = new Map<string, THREE.Texture>();
+/**
+ * Cached hand-painted canvas texture. Headless (no DOM) returns a
+ * deterministic noise DataTexture of the same size instead of throwing —
+ * build tests and chunk preflight must not need a browser. The painted
+ * detail only exists in the real render, exactly like environment.ts's
+ * pixel fallback signs.
+ */
+export function canvasTexture(
+  key: string,
+  w: number,
+  h: number,
+  seed: number,
+  draw: (g: CanvasRenderingContext2D, r: () => number) => void,
+): THREE.Texture {
+  let t = texCache.get(key);
+  if (!t) {
+    const doc = (globalThis as { document?: Document }).document;
+    if (doc?.createElement) {
+      const cv = doc.createElement("canvas");
+      cv.width = w;
+      cv.height = h;
+      draw(cv.getContext("2d")!, rng(seed));
+      t = new THREE.CanvasTexture(cv);
+    } else {
+      const r = rng(seed);
+      const data = new Uint8Array(w * h * 4);
+      for (let i = 0; i < w * h; i++) {
+        const v = 150 + Math.floor(r() * 70);
+        data[i * 4] = v; data[i * 4 + 1] = Math.floor(v * 0.88);
+        data[i * 4 + 2] = Math.floor(v * 0.72); data[i * 4 + 3] = 255;
+      }
+      t = new THREE.DataTexture(data, w, h);
+      t.flipY = true;
+    }
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.anisotropy = 8;
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.needsUpdate = true;
+    texCache.set(key, t);
+  }
+  return t;
+}
+/** clone with its own repeat (shares the image) */
+export const repTex = (t: THREE.Texture, x: number, y: number): THREE.Texture => {
+  const c = t.clone();
+  c.repeat.set(x, y);
+  c.needsUpdate = true;
+  return c;
+};
+
+const pick = <T,>(r: () => number, a: readonly T[]): T => a[Math.floor(r() * a.length) % a.length];
+const INK = "rgba(36,26,34,0.85)";
+const _jc = new THREE.Color();
+const _hsl = { h: 0, s: 0, l: 0 };
+/** per-tile colour jitter (lightness/hue/saturation) -> css hex */
+export function jit(r: () => number, hex: string, dv = 0.09, dh = 4, ds = 0.12): string {
+  _jc.set(hex).getHSL(_hsl);
+  const k = (a: number) => 1 + (r() * 2 - 1) * a;
+  _jc.setHSL((_hsl.h + ((r() * 2 - 1) * dh) / 360 + 1) % 1, Math.min(1, _hsl.s * k(ds)), Math.min(0.96, _hsl.l * k(dv)));
+  return "#" + _jc.getHexString();
+}
+/** loose painterly blotches over a base — kills the flat-slab read */
+function blotch(g: CanvasRenderingContext2D, r: () => number, w: number, h: number, cols: string[], n = 60) {
+  for (let i = 0; i < n; i++) {
+    g.fillStyle = pick(r, cols);
+    g.beginPath();
+    g.ellipse(r() * w, r() * h, 24 + r() * 70, 14 + r() * 44, r() * 3, 0, 7);
+    g.fill();
+  }
+}
+
+// ---------------------------------------------------------- Han texture set
+/** packed loess earth: 3 tones, traffic polish, grit, straw flecks */
+export const loessTex = (seed = 11) =>
+  canvasTexture("loess" + seed, 512, 512, seed, (g, r) => {
+    g.fillStyle = PALETTE.loess;
+    g.fillRect(0, 0, 512, 512);
+    blotch(g, r, 512, 512, ["rgba(217,199,167,.4)", "rgba(176,141,95,.38)", "rgba(232,214,178,.34)", "rgba(140,110,72,.3)"], 80);
+    g.lineCap = "round";
+    for (let i = 0; i < 46; i++) { // cart-rut / foot scuffs
+      const y = r() * 512;
+      g.strokeStyle = pick(r, ["rgba(122,94,58,.35)", "rgba(240,224,186,.4)"]);
+      g.lineWidth = 2 + r() * 3;
+      g.beginPath(); g.moveTo(-10, y);
+      g.bezierCurveTo(150, y - 10 - r() * 14, 360, y + 10 + r() * 12, 522, y - 4); g.stroke();
+    }
+    for (let i = 0; i < 900; i++) {
+      g.fillStyle = pick(r, ["rgba(90,68,40,.5)", "rgba(246,232,196,.65)", "rgba(70,54,34,.45)"]);
+      g.fillRect(r() * 512, r() * 512, 2.4, 2);
+    }
+    for (let i = 0; i < 90; i++) { // straw flecks
+      g.strokeStyle = "rgba(227,179,65,.55)"; g.lineWidth = 1.6;
+      const x = r() * 512, y = r() * 512;
+      g.beginPath(); g.moveTo(x, y); g.lineTo(x + 8 + r() * 14, y + (r() - 0.5) * 6); g.stroke();
+    }
+  });
+
+/** rammed earth (hangtu): horizontal compaction bands + weather streaks */
+export const rammedEarthTex = (seed = 23) =>
+  canvasTexture("rammed" + seed, 512, 512, seed, (g, r) => {
+    g.fillStyle = PALETTE.rammedEarth;
+    g.fillRect(0, 0, 512, 512);
+    for (let band = 0; band < 8; band++) {
+      g.fillStyle = jit(r, band % 2 ? "#b89468" : "#a9855a", 0.06, 3, 0.1);
+      g.fillRect(0, band * 64, 512, 60);
+      g.fillStyle = "rgba(74,56,36,.55)";
+      g.fillRect(0, band * 64 + 60, 512, 4);
+      g.fillStyle = "rgba(255,240,210,.14)";
+      g.fillRect(0, band * 64, 512, 5);
+      for (let k = 0; k < 26; k++) {
+        g.fillStyle = pick(r, ["rgba(90,68,42,.35)", "rgba(230,208,168,.3)"]);
+        g.fillRect(r() * 512, band * 64 + 8 + r() * 46, 4 + r() * 9, 3);
+      }
+    }
+    blotch(g, r, 512, 512, ["rgba(120,92,58,.22)", "rgba(238,220,182,.18)"], 34);
+    for (let i = 0; i < 14; i++) { // rain streaks
+      const x = r() * 512;
+      g.fillStyle = "rgba(80,62,40,.18)";
+      g.fillRect(x, r() * 160, 3 + r() * 5, 120 + r() * 260);
+    }
+  });
+
+/** grey Han roof tile: pan + half-round cover columns, dust in grooves */
+export const roofTileTex = (seed = 37) =>
+  canvasTexture("rooftile" + seed, 512, 512, seed, (g, r) => {
+    g.fillStyle = "#4c5054";
+    g.fillRect(0, 0, 512, 512);
+    for (let col = 0; col < 8; col++) {
+      const x = col * 64;
+      // flat pan tile
+      g.fillStyle = jit(r, "#7d8280", 0.07, 2, 0.08);
+      g.fillRect(x + 2, 0, 34, 512);
+      // half-round cover tile with cylindrical shading
+      const gr = g.createLinearGradient(x + 36, 0, x + 64, 0);
+      gr.addColorStop(0, "#565b5e"); gr.addColorStop(0.42, jit(r, "#92978f", 0.05, 2, 0.06));
+      gr.addColorStop(1, "#43484c");
+      g.fillStyle = gr;
+      g.fillRect(x + 36, 0, 28, 512);
+      g.fillStyle = "rgba(30,32,36,.6)";
+      g.fillRect(x, 0, 3, 512);
+    }
+    for (let row = 0; row < 6; row++) { // tile course joints + dust
+      g.fillStyle = "rgba(34,36,40,.5)";
+      g.fillRect(0, row * 86 + 82, 512, 4);
+      g.fillStyle = "rgba(216,204,178,.16)";
+      g.fillRect(0, row * 86 + 74, 512, 8);
+    }
+    blotch(g, r, 512, 512, ["rgba(200,192,168,.14)", "rgba(70,84,66,.16)", "rgba(150,150,144,.16)"], 40);
+    for (let i = 0; i < 10; i++) { // replaced tiles, a shade lighter
+      g.fillStyle = "rgba(178,182,172,.5)";
+      g.fillRect(Math.floor(r() * 8) * 64 + 4, Math.floor(r() * 6) * 86 + 6, 30, 72);
+    }
+  });
+
+/** warm whitewash: rain streaks, dust splash at base, hairline cracks, patch */
+export const whitewashTex = (seed = 41) =>
+  canvasTexture("whitewash" + seed, 512, 512, seed, (g, r) => {
+    g.fillStyle = PALETTE.whitewash;
+    g.fillRect(0, 0, 512, 512);
+    blotch(g, r, 512, 512, ["rgba(222,208,182,.42)", "rgba(250,244,228,.4)", "rgba(206,190,160,.34)"], 56);
+    g.fillStyle = "rgba(214,198,166,.55)"; // patched rectangle
+    g.fillRect(70 + r() * 260, 90 + r() * 200, 92, 70);
+    g.strokeStyle = "rgba(150,132,102,.5)"; g.lineWidth = 2;
+    g.strokeRect(70, 90, 92, 70);
+    for (let i = 0; i < 18; i++) {
+      const x = r() * 512;
+      g.fillStyle = "rgba(150,132,104,.16)";
+      g.fillRect(x, 0, 3 + r() * 6, 90 + r() * 240);
+    }
+    const gr = g.createLinearGradient(0, 400, 0, 512); // dust splash
+    gr.addColorStop(0, "rgba(160,132,92,0)"); gr.addColorStop(1, "rgba(160,132,92,.5)");
+    g.fillStyle = gr; g.fillRect(0, 400, 512, 112);
+    g.strokeStyle = "rgba(120,104,80,.55)"; g.lineWidth = 1.4; g.lineCap = "round";
+    for (let i = 0; i < 7; i++) { // hairline cracks
+      let x = r() * 512, y = r() * 300;
+      g.beginPath(); g.moveTo(x, y);
+      for (let k = 0; k < 5; k++) { x += (r() - 0.5) * 36; y += 22 + r() * 30; g.lineTo(x, y); }
+      g.stroke();
+    }
+  });
+
+/** dark timber planks with grain direction (soot option via seed-dark base) */
+export const timberTex = (seed = 53) =>
+  canvasTexture("timber" + seed, 256, 256, seed, (g, r) => {
+    g.fillStyle = "#5a4230";
+    g.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 4; i++) {
+      g.fillStyle = jit(r, ["#6e4a2f", "#63452c", "#775234", "#59402a"][i % 4], 0.07, 3, 0.1);
+      g.fillRect(0, i * 64, 256, 60);
+      g.fillStyle = "rgba(30,20,14,.7)";
+      g.fillRect(0, i * 64 + 60, 256, 4);
+      g.lineCap = "round";
+      for (let k = 0; k < 7; k++) {
+        g.strokeStyle = pick(r, ["rgba(46,32,20,.55)", "rgba(150,112,74,.4)"]);
+        g.lineWidth = 1.6 + r() * 1.6;
+        const y = i * 64 + 8 + r() * 46;
+        g.beginPath(); g.moveTo(-6, y);
+        g.bezierCurveTo(80, y + (r() - 0.5) * 8, 176, y + (r() - 0.5) * 8, 262, y); g.stroke();
+      }
+      // knot
+      const kx = 30 + r() * 196, ky = i * 64 + 16 + r() * 32;
+      g.strokeStyle = "rgba(40,26,16,.8)"; g.lineWidth = 2;
+      g.beginPath(); g.ellipse(kx, ky, 7, 4.6, 0.2, 0, 7); g.stroke();
+      g.beginPath(); g.ellipse(kx, ky, 3.4, 2.2, 0.2, 0, 7); g.stroke();
+    }
+  });
+
+/** aged bronze: brown-green patina, verdigris flecks, polished wear streaks */
+export const bronzeTex = (seed = 67) =>
+  canvasTexture("bronze" + seed, 512, 512, seed, (g, r) => {
+    g.fillStyle = PALETTE.bronzeAged;
+    g.fillRect(0, 0, 512, 512);
+    blotch(g, r, 512, 512, ["rgba(94,138,122,.34)", "rgba(176,125,60,.36)", "rgba(88,72,40,.4)", "rgba(227,185,106,.22)"], 90);
+    for (let i = 0; i < 420; i++) {
+      g.fillStyle = pick(r, ["rgba(94,138,122,.6)", "rgba(60,48,28,.55)", "rgba(240,205,130,.5)"]);
+      g.beginPath(); g.arc(r() * 512, r() * 512, 1 + r() * 3.4, 0, 7); g.fill();
+    }
+    g.lineCap = "round";
+    for (let i = 0; i < 22; i++) { // hand-polish streaks
+      g.strokeStyle = "rgba(240,205,130,.28)"; g.lineWidth = 3 + r() * 5;
+      const y = r() * 512;
+      g.beginPath(); g.moveTo(r() * 200, y); g.lineTo(300 + r() * 212, y + (r() - 0.5) * 30); g.stroke();
+    }
+  });
+
+/** woven silk/hemp cloth with weave direction + soft fold shading */
+export const silkTex = (seed = 71) =>
+  canvasTexture("silk" + seed, 256, 256, seed, (g, r) => {
+    g.fillStyle = "#e6d9bc";
+    g.fillRect(0, 0, 256, 256);
+    for (let x = 0; x < 256; x += 4) {
+      g.fillStyle = x % 8 ? "rgba(190,168,128,.28)" : "rgba(255,250,234,.3)";
+      g.fillRect(x, 0, 2, 256);
+    }
+    for (let y = 0; y < 256; y += 4) {
+      g.fillStyle = "rgba(170,148,110,.14)";
+      g.fillRect(0, y, 256, 1.6);
+    }
+    blotch(g, r, 256, 256, ["rgba(214,196,158,.3)", "rgba(250,242,220,.3)"], 26);
+  });
+
+/** bamboo slips: pale strips, cord holes, brushed ink columns (abstract) */
+export const bambooTex = (seed = 83) =>
+  canvasTexture("bamboo" + seed, 512, 384, seed, (g, r) => {
+    g.fillStyle = "#c9b183";
+    g.fillRect(0, 0, 512, 384);
+    for (let i = 0; i < 16; i++) {
+      const x = i * 32;
+      g.fillStyle = jit(r, i % 2 ? "#d8c096" : "#cdb488", 0.05, 3, 0.08);
+      g.fillRect(x + 1.5, 0, 29, 384);
+      g.fillStyle = "rgba(90,70,40,.55)";
+      g.fillRect(x, 0, 2.4, 384);
+      // brushed character-like stroke clusters (texture scale, not a sign)
+      for (let row = 0; row < 7; row++) {
+        const cy = 30 + row * 50;
+        g.strokeStyle = "rgba(40,32,28,.82)"; g.lineCap = "round";
+        for (let sLine = 0; sLine < 3; sLine++) {
+          g.lineWidth = 3.2 - sLine * 0.6;
+          g.beginPath();
+          g.moveTo(x + 7 + r() * 5, cy + sLine * 9);
+          g.lineTo(x + 20 + r() * 6, cy + sLine * 9 + (r() - 0.5) * 4);
+          g.stroke();
+        }
+        g.lineWidth = 2.6;
+        g.beginPath(); g.moveTo(x + 15, cy - 4); g.lineTo(x + 14 + (r() - 0.5) * 6, cy + 24); g.stroke();
+      }
+    }
+    for (const cy of [52, 330]) { // binding cords
+      g.fillStyle = "rgba(122,58,42,.85)";
+      g.fillRect(0, cy, 512, 6);
+    }
+  });
+
+/** stone slabs: varied tone, ink seams, worn centre, chisel speckle */
+export const stoneSlabTex = (seed = 97) =>
+  canvasTexture("stoneslab" + seed, 512, 512, seed, (g, r) => {
+    g.fillStyle = "#6f6a60";
+    g.fillRect(0, 0, 512, 512);
+    for (let row = 0; row < 4; row++) for (let col = 0; col < 3; col++) {
+      const x = col * 172 + (row % 2) * 52 - 26, y = row * 128;
+      g.fillStyle = jit(r, PALETTE.stoneGrey, 0.08, 2, 0.1);
+      g.beginPath();
+      g.moveTo(x + 7, y + 9); g.lineTo(x + 164, y + 5); g.lineTo(x + 168, y + 120); g.lineTo(x + 10, y + 124);
+      g.closePath(); g.fill();
+      g.strokeStyle = INK; g.lineWidth = 4; g.stroke();
+      g.fillStyle = "rgba(255,252,240,.13)";
+      g.fillRect(x + 10, y + 9, 152, 9);
+      for (let k = 0; k < 22; k++) {
+        g.fillStyle = pick(r, ["rgba(90,86,76,.4)", "rgba(232,226,210,.35)"]);
+        g.fillRect(x + 12 + r() * 148, y + 14 + r() * 100, 3.4, 2.4);
+      }
+    }
+    blotch(g, r, 512, 512, ["rgba(176,160,128,.2)", "rgba(104,110,92,.16)"], 30);
+  });
+
+/** painted star map on plaster: dot constellations, vermilion ecliptic band */
+export const starMapTex = (seed = 103) =>
+  canvasTexture("starmap" + seed, 512, 384, seed, (g, r) => {
+    g.fillStyle = "#e2d6ba";
+    g.fillRect(0, 0, 512, 384);
+    blotch(g, r, 512, 384, ["rgba(206,188,150,.4)", "rgba(244,236,214,.4)", "rgba(170,150,112,.3)"], 40);
+    g.strokeStyle = "rgba(176,58,46,.75)"; g.lineWidth = 13; g.lineCap = "round";
+    g.beginPath(); g.moveTo(-10, 300);
+    g.bezierCurveTo(150, 190, 340, 150, 522, 60); g.stroke();
+    g.strokeStyle = "rgba(46,64,87,.55)"; g.lineWidth = 2.4;
+    for (let ring = 0; ring < 3; ring++) {
+      g.beginPath(); g.arc(256, 192, 66 + ring * 52, 0, 7); g.stroke();
+    }
+    for (let c = 0; c < 11; c++) { // constellations: dots + thin lines
+      let x = 36 + r() * 440, y = 30 + r() * 324;
+      const pts: [number, number][] = [[x, y]];
+      for (let k = 0; k < 4; k++) { x += (r() - 0.42) * 74; y += (r() - 0.5) * 54; pts.push([x, y]); }
+      g.strokeStyle = "rgba(52,48,64,.6)"; g.lineWidth = 1.8;
+      g.beginPath(); pts.forEach(([px, py], i) => (i === 0 ? g.moveTo(px, py) : g.lineTo(px, py))); g.stroke();
+      for (const [px, py] of pts) {
+        g.fillStyle = "#2e3448";
+        g.beginPath(); g.arc(px, py, 3.6 + r() * 2.6, 0, 7); g.fill();
+        g.fillStyle = "rgba(255,250,230,.85)";
+        g.beginPath(); g.arc(px - 1.2, py - 1.2, 1.4, 0, 7); g.fill();
+      }
+    }
+    g.fillStyle = "rgba(176,58,46,.9)"; // seal stamp
+    g.fillRect(452, 316, 38, 38);
+    g.fillStyle = "rgba(255,244,220,.9)";
+    g.fillRect(460, 324, 9, 9); g.fillRect(474, 324, 9, 9); g.fillRect(467, 338, 9, 9);
+  });
+
+// ------------------------------------------------------------- station grade
+// Story timeline u in [0,1] (SCRIPT.md line stations): palace unveiling ->
+// workshop making -> jar hall drop -> market scepticism -> gate vindication.
+// u centres are the midpoints of each station's script share; lights.ts
+// blends presets across the same boundaries so light/sky/grade move together.
+export const STATIONS = [
+  { name: "palace", u: 0.08 },
+  { name: "workshop", u: 0.27 },
+  { name: "jarHall", u: 0.46 },
+  { name: "market", u: 0.65 },
+  { name: "gate", u: 0.88 },
+] as const;
+export type StationName = (typeof STATIONS)[number]["name"];
+/** half-width of the smooth blend window around each station boundary */
+export const BLEND = 0.035;
+
+/** blend weights over STATIONS at timeline u (smoothstep across boundaries, sums to 1) */
+export function stationWeights(u: number): number[] {
+  const w = STATIONS.map(() => 0);
+  const x = Math.min(1, Math.max(0, u));
+  for (let i = 0; i < STATIONS.length - 1; i++) {
+    const b = (STATIONS[i].u + STATIONS[i + 1].u) / 2;
+    if (x < b - BLEND) {
+      w[i] = 1;
+      return w;
+    }
+    if (x < b + BLEND) {
+      const t = (x - (b - BLEND)) / (2 * BLEND);
+      const s = t * t * (3 - 2 * t);
+      w[i] = 1 - s;
+      w[i + 1] = s;
+      return w;
+    }
+  }
+  w[STATIONS.length - 1] = 1;
+  return w;
+}
+
+export type Grade = {
+  sat: [number, number, number];
+  saturation: [number, number, number]; // alias of sat
+  ky: number[];
+  tintS: [number, number];
+  tintM: [number, number];
+  tintH: [number, number];
+  vig: [number, number];
+  vignette: [number, number]; // alias of vig
+  amount: number;
+};
+
+// Grade philosophy (Eratosthenes lesson): gentle S + modest sat trim only;
+// earthy Han albedos start muted, so mid sat ~1.0 keeps vermilion/bronze
+// alive while shadow sat <1 stops shade pixels clipping. Gate dusk lifts
+// blacks/mids so the finale jar/map never go dark.
+type GradeCore = Omit<Grade, "saturation" | "vignette">;
+const GRADES: Record<StationName, GradeCore> = {
+  palace: { // clear morning ceremony
+    sat: [0.92, 1.0, 1.02], ky: [0.01, 0.11, 0.29, 0.6, 0.835, 0.945, 1],
+    tintS: [0.004, 0.0], tintM: [0, 0], tintH: [0.002, 0.002], vig: [0.12, 0.46], amount: 1,
+  },
+  workshop: { // smoky amber interior, fire is the saturation source
+    sat: [0.9, 0.98, 1.0], ky: [0.012, 0.115, 0.3, 0.61, 0.84, 0.95, 1],
+    tintS: [0.006, -0.002], tintM: [0.001, 0.0], tintH: [-0.002, 0.003], vig: [0.15, 0.44], amount: 1,
+  },
+  jarHall: { // still noon, brightest/flattest — light must NOT dramatise the drop
+    sat: [0.92, 0.98, 1.0], ky: [0.01, 0.12, 0.31, 0.62, 0.85, 0.95, 1],
+    tintS: [0.004, 0.0], tintM: [0, 0], tintH: [0.0, 0.001], vig: [0.08, 0.52], amount: 1,
+  },
+  market: { // hard midday bustle, colours saturate in sun
+    sat: [0.92, 1.0, 1.02], ky: [0.01, 0.115, 0.3, 0.615, 0.85, 0.95, 1],
+    tintS: [0.005, 0.0], tintM: [0, 0], tintH: [0.0, 0.001], vig: [0.09, 0.5], amount: 1,
+  },
+  gate: { // golden arrival -> blue-hour hold, lifted so jar/map read
+    sat: [0.94, 1.02, 1.04], ky: [0.028, 0.14, 0.33, 0.62, 0.845, 0.95, 1],
+    tintS: [0.008, -0.002], tintM: [0.001, 0.0], tintH: [-0.001, 0.004], vig: [0.12, 0.45], amount: 1,
+  },
+};
+
+/** blended grade at timeline u — feed to the post grade effect (last in chain) */
+export function gradeAt(u: number): Grade {
+  const w = stationWeights(u);
+  const acc: Grade = {
+    sat: [0, 0, 0], saturation: [0, 0, 0], ky: [0, 0, 0, 0, 0, 0, 0],
+    tintS: [0, 0], tintM: [0, 0], tintH: [0, 0], vig: [0, 0], vignette: [0, 0], amount: 0,
+  };
+  STATIONS.forEach((s, i) => {
+    if (w[i] === 0) return;
+    const g = GRADES[s.name];
+    if (acc.amount === 0) {
+      acc.sat = [g.sat[0] * w[i], g.sat[1] * w[i], g.sat[2] * w[i]];
+      acc.ky = g.ky.map((k) => k * w[i]);
+      acc.tintS = [g.tintS[0] * w[i], g.tintS[1] * w[i]];
+      acc.tintM = [g.tintM[0] * w[i], g.tintM[1] * w[i]];
+      acc.tintH = [g.tintH[0] * w[i], g.tintH[1] * w[i]];
+      acc.vig = [g.vig[0] * w[i], g.vig[1] * w[i]];
+    } else {
+      acc.sat = [acc.sat[0] + g.sat[0] * w[i], acc.sat[1] + g.sat[1] * w[i], acc.sat[2] + g.sat[2] * w[i]];
+      acc.ky = acc.ky.map((k, j) => k + g.ky[j] * w[i]);
+      acc.tintS = [acc.tintS[0] + g.tintS[0] * w[i], acc.tintS[1] + g.tintS[1] * w[i]];
+      acc.tintM = [acc.tintM[0] + g.tintM[0] * w[i], acc.tintM[1] + g.tintM[1] * w[i]];
+      acc.tintH = [acc.tintH[0] + g.tintH[0] * w[i], acc.tintH[1] + g.tintH[1] * w[i]];
+      acc.vig = [acc.vig[0] + g.vig[0] * w[i], acc.vig[1] + g.vig[1] * w[i]];
+    }
+    acc.amount += g.amount * w[i];
+  });
+  acc.saturation = acc.sat;
+  acc.vignette = acc.vig;
+  return acc;
+}
