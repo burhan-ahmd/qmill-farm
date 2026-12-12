@@ -376,4 +376,4 @@ jobs:
             || gh release upload "$TAG" piggly-wiggly.mp4 --repo "$GITHUB_REPOSITORY" --clobber
           echo "Release: https://github.com/$GITHUB_REPOSITORY/releases/tag/$TAG"
 
-# render #4 trigger: CAMJUMP oldworld f94 fix (smooth default) 2026-12-12
+# render #5 trigger: SHIMMER gate threshold fix after render #4 stitch final_check fail 2026-12-12
