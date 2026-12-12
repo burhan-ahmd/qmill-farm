@@ -68,3 +68,115 @@ zyada detail ke saath** — zyada costume layers, zyada accessories,
 zyada expression variety, zyada activity detail. Ye file aur `cast.ts`
 is style ki reference hain; studio-level note:
 `studio/CHARACTER_STYLE_LOCK.md`.
+
+## FULL HUMAN RIG — LOCKED (Ustad Ji feedback, 2026-12-12)
+
+Ye rig **har video ke liye reusable** hai: ek hi shared skeleton/rig
+system, har character us par apni unique costume, qad, motaapa (fat
+volume), chehra aur accessories pehenta hai. Nayi video mein rig dobara
+scratch se nahi banta aur purani flat-card harkat par wapas nahi jata;
+har dafa **aur zyada detail** add hoti hai (costume layers, accessories,
+expression, activity) — rig ki quality kabhi kam nahi hoti.
+
+### Bone hierarchy — poora insani rig
+
+Har character ke ye joints lazmi hon, sab asal pivot se ghoomein
+(whole-sprite rotate/scale acting nahi hai):
+
+- **Root/hips → waist (spine) → chest → neck → head**
+- **Shoulder → upper arm → elbow → forearm → wrist → hand**
+  (dono taraf, alag alag)
+- **Hip → thigh → knee → shin → ankle → foot/shoe**
+  (dono taraf, alag alag)
+
+Har limb segment apne parent joint se juda rahe: elbow bend ho to
+forearm+hand saath chalein, knee bend ho to shin+foot saath chalein,
+waist bend ho to chest, sar aur baazu sab saath jhukein. Koi joint
+"drawn-on" nahi — bend screen par saaf parha jaye.
+
+### Accessories bone-attached — kabhi detach nahi
+
+- **Baal, topi/pagdi, daarhi, kaan, naak** — head bone ke child hain;
+  head tilt, neck turn, bend aur walk bob mein bilkul sar ke saath
+  chalein, apni jagah se phislein nahi, peeche lag nahi karein.
+- **Props (scroll, ghara, tokri, neza, qalam, theli…)** — hand/wrist
+  bone ke child hain, grip point par lock. Haath jahan jaye prop wahan;
+  do-haath carry mein dono haath prop par chipke rahein.
+- **Costume hisse** (sash, belt, collar, sleeves, skirt/hem) — apne
+  body bone (waist/chest/shoulder/hip) se attached; bend/twist mein
+  body ke saath move hon, hawa mein alag na tairen.
+- Attachment pivot har accessory ka apna anchor point hai (topi ka
+  pivot sar ke crown par, daarhi ka pivot jabde par, prop ka pivot
+  grip par) — rotation hamesha usi pivot ke gird ho.
+- Koi accessory screen/world coordinates mein alag se draw nahi hota;
+  sab transform parent bone se inherit karte hain. Extreme pose mein
+  bhi gap, overlap-shift ya floating nazar aaye to woh bug hai, style
+  nahi.
+
+### Walk cycle — asal chaal
+
+- **Leg swing**: dono taangein opposite phase mein aage-peeche swing
+  karein; **knee bend** swing-through mein saaf dikhe (taang seedhi
+  lakdi ki tarah nahi ghoomti), contact par taang taqreeban seedhi.
+- **Ankle/foot**: heel-strike se toe-off tak foot roll kare; zameen par
+  rakha paon phislay nahi (foot slide nahi).
+- **Arm swing**: baazu taangon ke opposite phase mein swing karein,
+  elbow mein halka natural bend; carry karte hue arm swing ruk jata
+  hai aur haath prop par rehte hain.
+- **Bob + lean**: har step par body halka upar-neeche bob kare
+  (do bob per full cycle), chalne ki direction mein halka forward
+  lean, waist/chest mein halki counter-rotation, sar stable rahe
+  (neck bob ko absorb kare, sar jhatke na khaye).
+
+### Acting — bend, carry, neck-turn
+
+- **Bend**: jhukna waist + hip dono se ho (sirf poora character tilt
+  nahi); sar aur baazu gravity ke saath aage aayein, ghutne halke bend
+  hon, accessories sar/body ke saath jhukein.
+- **Carry**: wazan mehsoos ho — elbows bend, wrists prop ke neeche/
+  side par grip mein, body wazan se door halka lean, qadmon mein
+  ehtiyaat (chhota step, zyada knee bend). Haath prop se kabhi alag
+  na hon, prop haath mein phislay nahi.
+- **Neck-turn**: sar neck joint se alag ghoome — yaw (daayein/baayein),
+  pitch (upar/neeche) aur tilt — jabke torso apni jagah rahe ya halka
+  peeche follow kare. Baal/topi/daarhi sar ke saath turn hon.
+- Har activity (likhna, uthana, kheenchna, ginna, ishara) inhi joints
+  se bane; frozen pose ya sirf bob/sway activity nahi hai.
+
+### Fat 3D volume — mota, gol, asal jism
+
+- Character **fat/rounded 3D volume** rakhe: pait, chest, gaal aur
+  costume mein golai aur mass mehsoos ho, patla flat card nahi.
+- Two-tone painted shading volume ko parhaye: lit side, shaded
+  crescent, side-shade; bend/turn mein shading body ke saath move ho.
+- Squash/bend mein volume preserve ho — character khinch kar patla ya
+  distort na ho, sar aur pait ki golai har pose mein qaim rahe.
+
+### White little border
+
+- Poori silhouette ke gird **chhota sa safed (white) border** lazmi hai:
+  ink outline ke bahar, har taraf barabar motaai, accessories aur
+  haath mein pakde prop ke gird bhi continuous.
+- Border pose ke saath chale, kahin toote nahi, aur canvas/card ke
+  kinare se **clip na ho** — character ke gird hamesha itni padding ho
+  ke border poora nazar aaye, extreme pose (baazu upar, bend, walk
+  swing) mein bhi.
+
+### Camera ke saath face-turn — flat feel bilkul nahi
+
+- Camera move kare to **neck/head pehle turn kare, torso halka lag se
+  follow kare**; chehra hamesha parhne layak 3/4 band mein rahe,
+  peeth kabhi camera ki taraf nahi.
+- Turn ke saath accessories, shading aur fat volume bhi turn mehsoos
+  karayein — sirf chehre ke features slide karna kaafi nahi; character
+  kagaz ka flat cutout kabhi na lage.
+
+### Workflow lock (dobara confirm)
+
+1. Pehle **saare characters ek sheet par, ek hi frame mein** Ustad Ji
+   ko dikhao — naam aur activity pose ke saath.
+2. Ustad Ji sheet approve karein, tabhi characters city/video mein
+   use hon; approval se pehle render nahi.
+3. Render hamesha **20 machines** par (chunks=20), kam nahi.
+4. Rig reusable hai: agli video mein yahi rig, naye unique characters,
+   **aur zyada detail** ke saath.
