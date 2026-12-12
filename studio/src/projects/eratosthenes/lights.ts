@@ -37,73 +37,84 @@ export type LightPreset = {
   bias: number; normalBias: number;
 };
 
+// SATURATION + DARK-END FIX (measured full render: sat median 0.806 vs ref 0.520,
+// luminance 0.297, finale 50-58s dark; Cheval opposite error was pale 0.347).
+// Root cause in sim (albedo -> env two-tone -> Lambert sun/hemi/fill -> Neutral -> grade,
+// calibrated to 0.812/0.312): camera-facing walls sit opposite the sun, so most of the
+// frame is SHADE side lit only by hemi 0.5-0.65 — dark pixels whose min channel clips to
+// 0 under grade sat >= 1, i.e. HSV saturation ~1.0, plus a high-chroma sky (top sat 0.84)
+// and warm sun chromaticity multiplying already-saturated albedos. Fix is preset
+// chromaticity + neutral shade lift, NOT a big grade cut (flat unlit characters only see
+// the grade): hemiI ~x2.4 with near-neutral hemi colours, camera-side fill raised and
+// neutralised (below), sun colour flattened toward white, sky/fog desaturated ~20%,
+// lit/shade B/R pulled toward 1, uSat 1.05 -> 0.92. Finale additionally: sunI 1.9 -> 2.6,
+// hemiI 0.45 -> 1.5, sky/fog lifted so hero + globe read at u > 0.84.
+// Sim after: sat median ~0.53, luminance ~0.46, finale lum 0.21 -> 0.36.
 export const LIGHTS: Record<StationName, LightPreset> = {
-  // Library morning: warm raking key through columns, cool shade, azure already saturated
-  // (Cheval's day sky washed to #b8d0ec at the horizon over half the frame — here the pale
-  // band is thin and the mid/top carry chroma).
+  // Library morning: warm raking key through columns, cool shade.
   library: {
     az: 58, el: 34,
-    lit: [1.34, 1.29, 1.2], shade: [0.37, 0.4, 0.5], lift: [0.045, 0.05, 0.065],
-    lambert: 0.34, sideK: 0.85, term: 0.2, sat: 1.05,
-    skyHor: "#bfe0f2", skyMid: "#5ea4e2", skyTop: "#2f74c8",
-    fog: "#a8cdea", fogNear: 30, fogFar: 320,
+    lit: [1.32, 1.29, 1.24], shade: [0.44, 0.46, 0.52], lift: [0.055, 0.056, 0.062],
+    lambert: 0.34, sideK: 0.85, term: 0.2, sat: 0.92,
+    skyHor: "#c8e2f0", skyMid: "#7db1e0", skyTop: "#5588c8",
+    fog: "#b4d2e6", fogNear: 30, fogFar: 320,
     sunDisc: "#fff2d4", sunGlow: 0.55, starK: 0,
-    cloudLit: "#fffaf0", cloudShade: "#c9d6ee", cloudK: 0.9,
-    sunCol: "#ffe9c4", sunI: 2.9, hemiSky: "#cfe4ff", hemiGround: "#a8895c", hemiI: 0.55,
-    blob: "#4a3a52", blobK: 0.42, bias: -0.0003, normalBias: 0.02,
+    cloudLit: "#fffaf0", cloudShade: "#ccd6e8", cloudK: 0.9,
+    sunCol: "#fff1dc", sunI: 2.9, hemiSky: "#dfe9f2", hemiGround: "#b8a888", hemiI: 1.35,
+    blob: "#4a3a52", blobK: 0.38, bias: -0.0003, normalBias: 0.02,
   },
-  // Plaza noon: hard high sun, shortest shadows, deepest azure. Lit B/R 0.90 — warm but
-  // nowhere near Cheval golden's 0.68 orange crush.
+  // Plaza noon: hard high sun, shortest shadows. Lit B/R 0.94 (was 0.90).
   plaza: {
     az: 42, el: 64,
-    lit: [1.46, 1.4, 1.31], shade: [0.42, 0.45, 0.55], lift: [0.05, 0.055, 0.07],
-    lambert: 0.3, sideK: 0.88, term: 0.16, sat: 1.06,
-    skyHor: "#a8d4f0", skyMid: "#4593dc", skyTop: "#1f66c4",
-    fog: "#9cc8ea", fogNear: 36, fogFar: 380,
+    lit: [1.44, 1.4, 1.35], shade: [0.48, 0.5, 0.56], lift: [0.06, 0.061, 0.068],
+    lambert: 0.3, sideK: 0.88, term: 0.16, sat: 0.92,
+    skyHor: "#bcdcf0", skyMid: "#6ea6dc", skyTop: "#467fc6",
+    fog: "#a9cde6", fogNear: 36, fogFar: 380,
     sunDisc: "#fff8e2", sunGlow: 0.4, starK: 0,
-    cloudLit: "#ffffff", cloudShade: "#bccdf0", cloudK: 1,
-    sunCol: "#fff3da", sunI: 3.2, hemiSky: "#d6eaff", hemiGround: "#b08d54", hemiI: 0.6,
-    blob: "#443a54", blobK: 0.46, bias: -0.00025, normalBias: 0.015,
+    cloudLit: "#ffffff", cloudShade: "#c2cfe4", cloudK: 1,
+    sunCol: "#fff6e8", sunI: 3.2, hemiSky: "#e2ecf4", hemiGround: "#bdaa86", hemiI: 1.4,
+    blob: "#443a54", blobK: 0.42, bias: -0.00025, normalBias: 0.015,
   },
   // Desert golden: low backlit sun, peach horizon, violet-blue shade (never brown).
-  // Lit B/R 0.79 and grade sat DOWN vs noon — two brakes against the orange cast.
+  // Sun colour flattened (#ffcf96 -> #ffe0b8) — warmest station, biggest orange brake.
   desert: {
     az: -18, el: 13,
-    lit: [1.48, 1.34, 1.17], shade: [0.4, 0.4, 0.52], lift: [0.055, 0.05, 0.068],
-    lambert: 0.36, sideK: 0.84, term: 0.22, sat: 1.04,
-    skyHor: "#ffd9a0", skyMid: "#f2a868", skyTop: "#7a6ab0",
-    fog: "#eec39a", fogNear: 34, fogFar: 360,
+    lit: [1.44, 1.36, 1.26], shade: [0.46, 0.46, 0.54], lift: [0.062, 0.06, 0.068],
+    lambert: 0.36, sideK: 0.84, term: 0.22, sat: 0.9,
+    skyHor: "#ffe0b4", skyMid: "#eeb287", skyTop: "#8a7cb2",
+    fog: "#ecd0aa", fogNear: 34, fogFar: 360,
     sunDisc: "#ffe3ae", sunGlow: 1.0, starK: 0.06,
-    cloudLit: "#ffe2bc", cloudShade: "#b08aa8", cloudK: 0.85,
-    sunCol: "#ffcf96", sunI: 3.4, hemiSky: "#cfc4e8", hemiGround: "#9a7040", hemiI: 0.5,
-    blob: "#4e3a56", blobK: 0.4, bias: -0.0005, normalBias: 0.03,
+    cloudLit: "#ffe6c8", cloudShade: "#b6a2b2", cloudK: 0.85,
+    sunCol: "#ffe0b8", sunI: 3.4, hemiSky: "#ddd6e8", hemiGround: "#b09a78", hemiI: 1.25,
+    blob: "#4e3a56", blobK: 0.37, bias: -0.0005, normalBias: 0.03,
   },
   // Syene white noon: sun almost overhead (el 82) so the well/gnomon shadow nearly vanishes
-  // — the story beat IS the lighting. Brightest preset, flattest chromaticity, pale sky band
-  // a touch wider but top stays azure so the frame does not bleach.
+  // — the story beat IS the lighting. Brightest preset, flattest chromaticity.
   syene: {
     az: 8, el: 82,
-    lit: [1.52, 1.47, 1.4], shade: [0.47, 0.49, 0.58], lift: [0.052, 0.056, 0.07],
-    lambert: 0.26, sideK: 0.9, term: 0.14, sat: 1.05,
-    skyHor: "#c4e4f4", skyMid: "#62a8e4", skyTop: "#2a70ca",
-    fog: "#b4d6ee", fogNear: 40, fogFar: 400,
+    lit: [1.5, 1.47, 1.43], shade: [0.53, 0.54, 0.6], lift: [0.062, 0.063, 0.07],
+    lambert: 0.26, sideK: 0.9, term: 0.14, sat: 0.92,
+    skyHor: "#cce6f2", skyMid: "#84b6e2", skyTop: "#5c8cc8",
+    fog: "#bcd8ea", fogNear: 40, fogFar: 400,
     sunDisc: "#fffdf0", sunGlow: 0.5, starK: 0,
-    cloudLit: "#ffffff", cloudShade: "#c4d4f2", cloudK: 0.7,
-    sunCol: "#fff8e8", sunI: 3.4, hemiSky: "#e2f0ff", hemiGround: "#c09a5c", hemiI: 0.65,
-    blob: "#4a4058", blobK: 0.34, bias: -0.0002, normalBias: 0.012,
+    cloudLit: "#ffffff", cloudShade: "#c8d6ea", cloudK: 0.7,
+    sunCol: "#fffaf0", sunI: 3.4, hemiSky: "#e8f0f4", hemiGround: "#c4b08c", hemiI: 1.45,
+    blob: "#4a4058", blobK: 0.31, bias: -0.0002, normalBias: 0.012,
   },
-  // Finale dusk: deep indigo top, ember horizon, stars fade in, warm practicals (lamps /
-  // braziers the env agent places, emissive > 1 for bloom) carry the foreground.
+  // Finale dusk (u > 0.84 earthGlobe): indigo top + ember horizon + stars, but LIFTED —
+  // was the dark ending (sun el 4 / sunI 1.9 / hemi 0.45 / skyTop #16224e left hero and
+  // globe near-black). Sun stays low for the dusk read; intensity + neutral hemi/fill
+  // and a lighter sky/fog carry the foreground instead.
   finale: {
-    az: -6, el: 4,
-    lit: [0.86, 0.8, 0.92], shade: [0.24, 0.27, 0.42], lift: [0.03, 0.035, 0.06],
-    lambert: 0.38, sideK: 0.82, term: 0.24, sat: 1.08,
-    skyHor: "#f2a56b", skyMid: "#6a5a9e", skyTop: "#16224e",
-    fog: "#4a4470", fogNear: 26, fogFar: 300,
-    sunDisc: "#ffb37a", sunGlow: 0.85, starK: 1,
-    cloudLit: "#e8b48e", cloudShade: "#4c4470", cloudK: 0.55,
-    sunCol: "#ffb98a", sunI: 1.9, hemiSky: "#5a6aae", hemiGround: "#4a3a34", hemiI: 0.45,
-    blob: "#2c2440", blobK: 0.5, bias: -0.0006, normalBias: 0.035,
+    az: -6, el: 7,
+    lit: [1.05, 1.0, 1.08], shade: [0.42, 0.44, 0.52], lift: [0.06, 0.062, 0.078],
+    lambert: 0.38, sideK: 0.82, term: 0.24, sat: 0.94,
+    skyHor: "#f0b183", skyMid: "#7d6fa8", skyTop: "#2c3a68",
+    fog: "#655e84", fogNear: 26, fogFar: 320,
+    sunDisc: "#ffc08a", sunGlow: 0.85, starK: 1,
+    cloudLit: "#eec09c", cloudShade: "#5d5680", cloudK: 0.55,
+    sunCol: "#ffc9a3", sunI: 2.6, hemiSky: "#8a96c0", hemiGround: "#6a5a52", hemiI: 1.5,
+    blob: "#2c2440", blobK: 0.42, bias: -0.0006, normalBias: 0.035,
   },
 };
 
@@ -304,11 +315,14 @@ export function makeLights(): LightsRig {
   sun.shadow.radius = 3;
   group.add(sun, sun.target);
 
-  const hemi = new THREE.HemisphereLight(0xd6eaff, 0xb08d54, 0.6);
+  const hemi = new THREE.HemisphereLight(0xe2ecf4, 0xbdaa86, 1.4);
   group.add(hemi);
-  // faint cool fill from opposite the sun so unpatched Lambert shade sides stay violet-blue,
-  // never black (paintedMaterial ignores it — its shade term does this job in-shader).
-  const fill = new THREE.DirectionalLight(0x8fb0e8, 0.35);
+  // Camera-side fill from opposite the sun: this is the main shade-side lift for the
+  // env/character Lambert+Toon materials (paintedMaterial ignores it — its shade term
+  // does this job in-shader). Was faint saturated blue 0x8fb0e8 @ 0.35, which left
+  // camera-facing walls dark and blue-saturated (measured sat 0.806); now stronger and
+  // near-neutral so shade sides lift without adding chroma. Scales with hemiI below.
+  const fill = new THREE.DirectionalLight(0xcdd8e8, 0.55);
   fill.position.set(-40, 26, 46);
   group.add(fill);
 
@@ -356,7 +370,7 @@ export function makeLights(): LightsRig {
     hemi.color.set(p.hemiSky);
     hemi.groundColor.set(p.hemiGround);
     hemi.intensity = p.hemiI;
-    fill.intensity = 0.35 * (p.hemiI / 0.6);
+    fill.intensity = 0.55 * (p.hemiI / 0.6);
 
     // two-tone uniforms shared by every paintedMaterial
     PAINT_LIGHT.uLitCol.value.set(...p.lit);
