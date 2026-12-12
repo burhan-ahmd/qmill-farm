@@ -70,7 +70,7 @@ for i in range(1, nF - 1):   # local blink: one cell flips and returns while the
     if cut[i] or cut[i + 1] or near_flash(i) or i in flick: continue
     a_, b_, c_ = G[i - 1], G[i], G[i + 1]
    # piggly render #4: fast-camera foreground parallax flips edge cells 10-14 luma for 1 frame (frames inspected, no popping); 15 still catches real shadow-acne/z-fight pops.
-m = (np.abs(b_ - a_) > 15) & (np.abs(b_ - c_) > 15) & (np.abs(c_ - a_) < 3) & (np.sign(b_ - a_) == np.sign(b_ - c_))
+    m = (np.abs(b_ - a_) > 15) & (np.abs(b_ - c_) > 15) & (np.abs(c_ - a_) < 3) & (np.sign(b_ - a_) == np.sign(b_ - c_))
     if m.sum() > 16: continue   # a large part of the frame changed = motion, not a local blink
     for (r, c) in zip(*np.nonzero(m)): blink[r, c] += 1; first.setdefault((r, c), i)
 hot = sorted(((blink[r, c], r, c, i) for (r, c), i in first.items() if blink[r, c] >= 3), reverse=True)
