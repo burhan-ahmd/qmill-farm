@@ -375,3 +375,5 @@ jobs:
             --notes "03_piggly, 1834 frames, 1080x1920 30fps, run $GITHUB_RUN_ID (branch piggly-render)" \
             || gh release upload "$TAG" piggly-wiggly.mp4 --repo "$GITHUB_REPOSITORY" --clobber
           echo "Release: https://github.com/$GITHUB_REPOSITORY/releases/tag/$TAG"
+
+# render #3 trigger: framing fixes round 2 (gates verified locally) 2026-12-12
