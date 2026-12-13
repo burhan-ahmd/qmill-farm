@@ -61,7 +61,7 @@
 //   reachL    -1..1   left reach (mirror of reach). waveL: left wave.
 //   propTiltL/R deg   held-prop wrist roll (hammer/pour/hoe/brush).
 //   shake     0..1    tremor (card jitter in characters3d).
-//   stance    0..1    standing weight-shift stepping; default 0.35 standing,
+//   stance    0..1    standing weight-shift stepping; default 0.55 standing,
 //                      ~0 only for bow/hold beats. NOBODY idles frozen.
 //   swing     -1..1   instantaneous counter-swing (= armSwing, renderer field).
 //   founderTool / apprenticeProp / teaStream / hoeRest: cast prop states.
@@ -154,8 +154,8 @@ function finalize(p: PartialPose): Pose {
     mode: p.mode ?? "stand",
     expr: p.expr ?? "neutral",
     blink: clamp01(typeof p.blink === "number" ? p.blink : p.blink ? 1 : 0),
-    tilt: clamp(p.tilt ?? 0, -14, 14),
-    headTilt: clamp(p.headTilt ?? 0, -16, 16),
+    tilt: clamp(p.tilt ?? 0, -16, 16),
+    headTilt: clamp(p.headTilt ?? 0, -19, 19),
     facing: p.facing ?? (neckYaw > 0.35 ? 1 : neckYaw < -0.35 ? -1 : 0),
     look: clamp(p.look ?? neckYaw, -1, 1),
     bend: clamp(p.bend ?? 0, -0.4, 1),
@@ -166,14 +166,14 @@ function finalize(p: PartialPose): Pose {
     fat: clamp01(p.fat ?? DEFAULT_FAT),
     armSwing: clamp(p.armSwing ?? p.swing ?? 0, -1, 1),
     stride: clamp(p.stride ?? 0, 0, 1.5),
-    bobY: clamp(p.bobY ?? 0, -0.06, 0.12),
-    swayZ: clamp(p.swayZ ?? 0, -0.08, 0.08),
+    bobY: clamp(p.bobY ?? 0, -0.075, 0.13),
+    swayZ: clamp(p.swayZ ?? 0, -0.095, 0.095),
     reachL: clamp(p.reachL ?? 0, -1, 1),
     propTiltL: clamp(p.propTiltL ?? 0, -75, 75),
     propTiltR: clamp(p.propTiltR ?? 0, -75, 75),
     shake: clamp01(p.shake ?? 0),
     // no-idle default: standing poses step in place unless a pose opts out (bow)
-    stance: clamp01(p.stance ?? ((p.mode ?? "stand") === "stand" ? 0.35 : 0)),
+    stance: clamp01(p.stance ?? ((p.mode ?? "stand") === "stand" ? 0.55 : 0)),
     swing: clamp(p.swing ?? p.armSwing ?? 0, -1, 1),
   };
   if (p.wave !== undefined) pose.wave = clamp(p.wave, -1, 1);
@@ -257,23 +257,29 @@ export function walkPose(phase: number, speed = 1): Pose {
   const s = clamp(speed, 0.2, 2);
   const ph = frac(phase);
   const swing = Math.sin(TAU * ph);
-  const stride = clamp(0.5 + 0.5 * s, 0.3, 1.45);
+  const stride = clamp(0.6 + 0.5 * s, 0.45, 1.45);
+  const stroll = s < 0.85;
   return finalize({
     phase: ph,
-    mode: s < 0.85 ? "stroll" : "march",
+    mode: stroll ? "stroll" : "march",
     expr: "neutral",
-    bend: 0.04 + 0.06 * s, // slight forward drive, more when hurrying
-    neckYaw: -0.12 * swing, // head counter-rotates against the shoulders
-    neckPitch: 0.05,
+    bend: 0.06 + 0.09 * s + 0.035 * Math.sin(2 * TAU * ph), // forward drive, pulsing per step
+    neckYaw: -0.22 * swing, // head counter-rotates against the shoulders
+    neckPitch: 0.06 + 0.06 * Math.sin(2 * TAU * ph),
     carry: 0,
-    reach: 0.08,
-    armSwing: swing * clamp(0.4 + 0.38 * s, 0, 1),
+    reach: 0.1,
+    // big counter-swing; swing (instantaneous) mirrors it for the renderer
+    armSwing: swing * clamp(0.55 + 0.45 * s, 0, 1.25),
+    swing: swing * clamp(0.55 + 0.45 * s, 0, 1.25),
     stride,
-    lift: 24 + 36 * stride, // bodyFront foot lift, design units
-    tilt: 1.2 * swing,
-    headTilt: -1.5 * swing,
-    bobY: 0.02 * s * (0.5 - 0.5 * Math.cos(2 * TAU * ph)),
-    swayZ: 0.03 * swing, // weight over the stance foot
+    // renderer halves stroll lift (x0.55) vs march (x1.25): compensate so the
+    // knee bend reads at hero-stroll speed too, not just on the march
+    lift: stroll ? 52 + 44 * stride : 34 + 30 * stride,
+    tilt: 2.2 * swing,
+    headTilt: -2.6 * swing,
+    bobY: 0.032 * s * (0.5 - 0.5 * Math.cos(2 * TAU * ph)),
+    swayZ: 0.045 * swing, // weight over the stance foot
+    stance: 0,
   });
 }
 
@@ -286,17 +292,19 @@ export function marchPose(phase: number): Pose {
     phase: ph,
     mode: "march",
     expr: "stern",
-    bend: 0.02,
-    neckYaw: -0.08 * swing,
-    neckPitch: -0.12, // chin up
-    reach: 0.12,
-    armSwing: swing * 0.95,
-    stride: 1.15,
-    lift: 78,
-    tilt: 0.6 * swing,
-    headTilt: -0.8 * swing,
-    bobY: 0.028 * Math.abs(Math.cos(TAU * ph)),
-    swayZ: 0.012 * swing,
+    bend: 0.03 + 0.025 * Math.sin(2 * TAU * ph),
+    neckYaw: -0.16 * swing,
+    neckPitch: -0.16, // chin up
+    reach: 0.14,
+    armSwing: swing * 1.2,
+    swing: swing * 1.2,
+    stride: 1.28,
+    lift: 86, // high knees
+    tilt: 1.2 * swing,
+    headTilt: -1.6 * swing,
+    bobY: 0.04 * Math.abs(Math.cos(TAU * ph)),
+    swayZ: 0.02 * swing,
+    stance: 0,
   });
 }
 
@@ -306,21 +314,26 @@ export function idlePose(t: number, seed = 0): Pose {
   const ph = seedPhase(seed);
   const breathe = Math.sin(t * 1.7 + ph);
   const wander =
-    0.45 * Math.sin(t * 0.37 + ph * 2.1) + 0.2 * Math.sin(t * 0.91 + ph);
+    0.6 * Math.sin(t * 0.37 + ph * 2.1) + 0.3 * Math.sin(t * 0.91 + ph);
+  const step = Math.sin(t * 2.1 + ph);
   return finalize({
     mode: "stand",
     expr: "neutral",
     blink: blinkAt(Math.round(t * 30), seed),
-    bend: 0.03 + 0.015 * breathe,
+    phase: frac(t * 0.42 + ph),
+    stance: 0.7, // weight-shift stepping: idle is never frozen
+    bend: 0.05 + 0.04 * breathe,
     neckYaw: wander,
-    neckPitch: 0.08 * Math.sin(t * 0.53 + ph * 1.3),
-    reach: 0.05,
-    armSwing: 0.06 * Math.sin(t * 1.3 + ph),
-    stride: 0.12, // feet planted, slight stance width
-    tilt: 0.8 * Math.sin(t * 0.45 + ph),
-    headTilt: 1.6 * Math.sin(t * 0.58 + ph * 1.7),
-    bobY: 0.006 + 0.006 * breathe,
-    swayZ: 0.012 * Math.sin(t * 0.45 + ph),
+    neckPitch: 0.18 * Math.sin(t * 0.53 + ph * 1.3),
+    reach: 0.14 + 0.12 * Math.sin(t * 1.1 + ph),
+    reachL: 0.1 + 0.12 * Math.sin(t * 1.1 + ph + Math.PI),
+    armSwing: 0.2 * step,
+    swing: 0.2 * step,
+    stride: 0.75,
+    tilt: 1.7 * Math.sin(t * 0.45 + ph),
+    headTilt: 3 * Math.sin(t * 0.58 + ph * 1.7),
+    bobY: 0.01 + 0.01 * breathe + 0.006 * Math.abs(step),
+    swayZ: 0.026 * Math.sin(t * 0.45 + ph),
   });
 }
 
@@ -331,20 +344,25 @@ export function idlePose(t: number, seed = 0): Pose {
  *  Head follows the hands down; arms reach toward the work. t adds breath. */
 export function bendPose(amount: number, t = 0): Pose {
   const a = easeInOut(amount);
+  const work = Math.sin(t * 1.9); // repeated reach-and-pull inside the stoop
   return finalize({
     mode: "stand",
     expr: a > 0.75 ? "pained" : "neutral",
-    bend: a,
-    neckPitch: 0.65 * a,
-    neckYaw: 0.1 * Math.sin(t * 0.8),
-    carry: 0.25 * a,
-    reach: 0.75 * a,
-    armSwing: 0.05 * Math.sin(t * 1.7),
-    stride: 0.35 + 0.3 * a, // widen stance as the load comes forward
-    tilt: 1.5 * a * Math.sin(t * 0.6),
-    headTilt: 2 * a,
-    bobY: -0.04 * a + 0.004 * Math.sin(t * 1.7),
-    swayZ: 0.015 * a * Math.sin(t * 0.6),
+    phase: frac(t * 0.45),
+    stance: 0.65,
+    bend: a + 0.05 * work * a + 0.02 * Math.sin(t * 1.7),
+    neckPitch: 0.82 * a + 0.1 * work,
+    neckYaw: 0.3 * Math.sin(t * 0.9),
+    carry: 0.2 * a,
+    reach: 0.85 * a + 0.16 * work,
+    reachL: 0.55 * a - 0.12 * work,
+    armSwing: 0.12 * Math.sin(t * 1.7),
+    stride: 0.5 + 0.45 * a, // widen stance as the load comes forward
+    tilt: 2.4 * a * Math.sin(t * 0.7),
+    headTilt: 3 * a + 1.5 * Math.sin(t * 0.9),
+    bobY: -0.05 * a + 0.009 * Math.sin(t * 1.9),
+    swayZ: 0.026 * a * Math.sin(t * 0.7),
+    shake: 0.12 * a,
   });
 }
 
@@ -353,21 +371,25 @@ export function bendPose(amount: number, t = 0): Pose {
  *  the gaze drops to the load. Blend with walkPose to carry while walking. */
 export function carryPose(amount: number, t = 0): Pose {
   const a = clamp01(amount);
-  const sway = Math.sin(t * 1.1);
+  const sway = Math.sin(t * 1.25);
+  const heave = Math.sin(t * 2.6); // load rises/falls with each step-shift
   return finalize({
     mode: "stand",
     expr: a > 0.8 ? "pained" : "smile_closed",
-    bend: 0.14 * a,
-    neckPitch: 0.3 * a + 0.05 * Math.sin(t * 0.9),
-    neckYaw: 0.15 * Math.sin(t * 0.5),
+    phase: frac(t * 0.45),
+    stance: 0.65,
+    bend: 0.18 * a + 0.05 * heave,
+    neckPitch: 0.35 * a + 0.14 * Math.sin(t * 0.9), // load -> path -> load
+    neckYaw: 0.35 * Math.sin(t * 0.7),
     carry: a,
-    reach: 0.2 * a,
-    armSwing: (1 - a) * 0.08 * Math.sin(t * 1.4),
-    stride: 0.3,
-    tilt: 1.6 * sway * a,
-    headTilt: -1.6 * sway * a, // head stays level over the load
-    bobY: -0.012 * a + 0.005 * Math.sin(t * 2.2),
-    swayZ: 0.02 * sway * a,
+    reach: 0.25 * a,
+    armSwing: (1 - a) * 0.14 * Math.sin(t * 1.4),
+    stride: 0.7,
+    tilt: 2.7 * sway * Math.max(a, 0.4),
+    headTilt: -2.7 * sway * Math.max(a, 0.4), // head stays level over the load
+    bobY: -0.018 * a + 0.011 * heave,
+    swayZ: 0.036 * sway * Math.max(a, 0.4),
+    shake: 0.14 * a,
   });
 }
 
@@ -379,15 +401,17 @@ export function neckTurnPose(yaw: number, pitch = 0): Pose {
   return finalize({
     mode: "stand",
     expr: "neutral",
-    bend: 0.05 + 0.12 * Math.max(0, p),
+    stance: 0.6,
+    bend: 0.06 + 0.2 * Math.max(0, p) - 0.08 * Math.max(0, -p),
     neckYaw: y,
     neckPitch: p,
-    reach: 0.05,
-    stride: 0.15,
-    tilt: 1.8 * y,
-    headTilt: 4 * y, // roll into the turn, reads as curiosity
-    bobY: 0.004 - 0.006 * Math.max(0, p),
-    swayZ: 0.01 * y,
+    reach: 0.5 * Math.max(0, y) + 0.08, // arm gestures toward the look
+    reachL: 0.5 * Math.max(0, -y) + 0.08,
+    stride: 0.7,
+    tilt: 3.2 * y,
+    headTilt: 6 * y, // roll into the turn, reads as curiosity
+    bobY: 0.009 - 0.012 * Math.max(0, p) + 0.006 * Math.max(0, -p),
+    swayZ: 0.022 * y,
   });
 }
 
@@ -399,16 +423,18 @@ export function wavePose(t: number): Pose {
     mode: "stand",
     expr: bounce > 0.7 ? "laugh" : "grin",
     wave: w,
-    bend: -0.03,
-    neckYaw: 0.35 + 0.15 * w, // look toward the waving hand / customer
-    neckPitch: -0.1,
-    reach: 0.85,
-    armSwing: 0.15 * w,
-    stride: 0.25,
-    tilt: -2 - 1.5 * w,
-    headTilt: 3 + 2 * w,
-    bobY: 0.02 * bounce,
-    swayZ: -0.025 - 0.015 * w,
+    phase: frac(t * 0.5),
+    stance: 0.65,
+    bend: -0.06 + 0.04 * Math.sin(t * 3.25),
+    neckYaw: 0.5 + 0.2 * w, // look toward the waving hand / customer
+    neckPitch: -0.18,
+    reach: 0.9,
+    armSwing: 0.22 * w,
+    stride: 0.65,
+    tilt: -3 - 2.2 * w,
+    headTilt: 4.5 + 3 * w,
+    bobY: 0.036 * bounce,
+    swayZ: -0.04 - 0.02 * w,
   });
 }
 
@@ -417,21 +443,25 @@ export function wavePose(t: number): Pose {
 export function pullPose(t: number): Pose {
   const haul = cycle01(t * (TAU / 2.4)); // 0 reaching, 1 heaved back
   const strain = smoothstep(0.7, 1, haul);
-  const tremble = strain * Math.sin(t * 31) * 0.006;
+  const tremble = strain * Math.sin(t * 31) * 0.008;
   return finalize({
     mode: "stand",
     expr: strain > 0.4 ? "stern" : "neutral",
-    bend: lerp(0.55, -0.32, haul), // fold forward -> lean back on the rope
-    neckPitch: lerp(0.35, -0.25, haul),
-    neckYaw: 0.1 * Math.sin(t * 1.3),
-    carry: lerp(0.1, 0.45, haul), // hands come into the chest on the heave
-    reach: lerp(0.95, 0.25, haul),
-    armSwing: lerp(0.5, -0.4, haul),
-    stride: 0.85, // braced stance
-    tilt: lerp(2, -3, haul),
-    headTilt: lerp(3, -4, haul),
-    bobY: lerp(0.01, -0.025, haul) + tremble,
-    swayZ: lerp(0.01, -0.04, haul) + tremble,
+    phase: frac(t * 0.45),
+    stance: 0.85,
+    bend: lerp(0.72, -0.38, haul), // fold forward -> lean back on the rope
+    neckPitch: lerp(0.5, -0.42, haul),
+    neckYaw: 0.16 * Math.sin(t * 1.3),
+    carry: lerp(0.1, 0.5, haul), // hands come into the chest on the heave
+    reach: lerp(1, 0.18, haul),
+    reachL: lerp(0.8, 0.3, haul),
+    armSwing: lerp(0.65, -0.55, haul),
+    stride: 1.05, // braced stance
+    tilt: lerp(3, -4.5, haul),
+    headTilt: lerp(4.5, -5.5, haul),
+    bobY: lerp(0.018, -0.04, haul) + tremble,
+    swayZ: lerp(0.018, -0.06, haul) + tremble,
+    shake: 0.45 * strain,
   });
 }
 
@@ -440,20 +470,25 @@ export function pullPose(t: number): Pose {
 export function liftPose(t: number): Pose {
   const up = cycle01(t * (TAU / 3.2)); // 0 crouched at the jar, 1 standing
   const strain = smoothstep(0.55, 0.85, up) * (1 - smoothstep(0.95, 1, up));
-  const tremble = smoothstep(0.8, 1, up) * Math.sin(t * 27) * 0.005;
+  const tremble = smoothstep(0.8, 1, up) * Math.sin(t * 27) * 0.007;
   return finalize({
     mode: "stand",
     expr: up > 0.92 ? "relief" : strain > 0.3 ? "pained" : "neutral",
-    bend: lerp(0.85, 0.1, up),
-    neckPitch: lerp(0.7, 0.15, up),
-    carry: lerp(0.3, 0.9, up),
-    reach: lerp(0.85, 0.3, up),
-    armSwing: lerp(0.3, -0.1, up),
-    stride: lerp(0.8, 0.4, up),
-    tilt: lerp(3, -1.5, up),
-    headTilt: lerp(4, -2, up),
-    bobY: lerp(-0.045, 0.012, up) + tremble,
-    swayZ: lerp(0.03, -0.015, up) + tremble,
+    phase: frac(t * 0.45),
+    stance: 0.7,
+    bend: lerp(0.98, 0.02, up),
+    neckPitch: lerp(0.88, 0.02, up),
+    neckYaw: 0.18 * Math.sin(t * 1.1),
+    carry: lerp(0.25, 0.98, up),
+    reach: lerp(0.95, 0.3, up),
+    reachL: lerp(0.8, 0.25, up),
+    armSwing: lerp(0.4, -0.15, up),
+    stride: lerp(1, 0.55, up),
+    tilt: lerp(4.5, -2.2, up),
+    headTilt: lerp(5.5, -3, up),
+    bobY: lerp(-0.058, 0.02, up) + tremble,
+    swayZ: lerp(0.045, -0.022, up) + tremble,
+    shake: 0.35 * strain + 0.1,
   });
 }
 
@@ -465,17 +500,20 @@ export function writePose(t: number): Pose {
   return finalize({
     mode: "stand",
     expr: "smile_closed",
-    bend: 0.38 + 0.05 * stroke,
-    neckPitch: 0.68,
-    neckYaw: lerp(-0.25, 0.35, stroke), // eyes follow the pen across
-    holdL: 0.6, // slips arm (explicit hold; right arm stays free to write)
-    reach: 0.45 + 0.18 * stroke + 0.03 * teeth, // pen arm travels
-    armSwing: 0.1 * Math.sin(t * 4.6) + 0.03 * teeth,
-    stride: 0.25,
-    tilt: 1.5 + stroke,
-    headTilt: lerp(-3, 3.5, stroke) + 0.5 * teeth,
-    bobY: -0.01 + 0.008 * Math.abs(Math.sin(t * 4.6)),
-    swayZ: 0.012 * Math.sin(t * 2.3),
+    phase: frac(t * 0.45),
+    stance: 0.55,
+    bend: 0.42 + 0.12 * stroke + 0.03 * teeth, // leans further along the line
+    neckPitch: 0.82 + 0.08 * Math.sin(t * 2.3),
+    neckYaw: lerp(-0.42, 0.58, stroke), // eyes follow the pen across
+    holdL: 0.68, // slips arm (explicit hold; right arm stays free to write)
+    reach: 0.32 + 0.5 * stroke + 0.05 * teeth, // pen arm travels the full line
+    propTiltR: 24 * Math.max(0, Math.sin(t * 4.6)) ** 2 - 8, // brush flick/dip
+    armSwing: 0.18 * Math.sin(t * 4.6) + 0.05 * teeth,
+    stride: 0.72,
+    tilt: 2 + 2.2 * stroke,
+    headTilt: lerp(-4.5, 5.5, stroke) + 0.8 * teeth,
+    bobY: -0.015 + 0.015 * Math.abs(Math.sin(t * 4.6)),
+    swayZ: 0.02 * Math.sin(t * 2.3),
   });
 }
 
@@ -487,17 +525,20 @@ export function countPose(t: number): Pose {
   return finalize({
     mode: "stand",
     expr: beat > 0.6 ? "grin" : "smile",
-    bend: lerp(0.42, 0.12, beat),
-    neckPitch: lerp(0.65, -0.05, beat), // purse -> coin at eye level
-    neckYaw: 0.2 * beat,
-    holdL: 0.65, // purse/bolt arm presents the takings
-    reach: lerp(0.3, 0.8, beat),
-    armSwing: lerp(-0.25, 0.35, beat),
-    stride: 0.3,
-    tilt: lerp(2, -2, beat),
-    headTilt: lerp(4, -3, beat) + 1.5 * nod,
-    bobY: 0.018 * nod,
-    swayZ: 0.02 * Math.sin(t * 2.2),
+    phase: frac(t * 0.45),
+    stance: 0.6,
+    bend: lerp(0.58, 0.02, beat),
+    neckPitch: lerp(0.82, -0.28, beat), // purse -> coin at eye level
+    neckYaw: 0.32 * beat + 0.1 * Math.sin(t * 2.2),
+    holdL: 0.7, // purse/bolt arm presents the takings
+    reach: lerp(0.22, 0.98, beat),
+    propTiltR: lerp(-18, 22, beat),
+    armSwing: lerp(-0.35, 0.45, beat),
+    stride: 0.72,
+    tilt: lerp(3, -3, beat),
+    headTilt: lerp(5.5, -4.5, beat) + 2 * nod,
+    bobY: 0.032 * nod,
+    swayZ: 0.03 * Math.sin(t * 2.2),
   });
 }
 
@@ -511,19 +552,22 @@ export function balancePose(t: number): Pose {
     phase: stepPhase,
     mode: "stroll",
     expr: "smile_closed",
-    bend: 0.04,
-    neckYaw: 0.3 * Math.sin(t * 0.8), // watch the path, check the jar
-    neckPitch: -0.08,
-    holdL: 0.55, // one hand steadies the load
-    reach: 0.3 + 0.15 * correct,
-    wave: 0.45 * correct, // raised free hand corrects the balance
-    armSwing: 0.35 * Math.sin(TAU * stepPhase),
-    stride: 0.55, // short careful steps
-    lift: 34,
-    tilt: 3.2 * sway,
-    headTilt: -3.2 * sway, // counter-roll: jar stays level
-    bobY: 0.014 * (0.5 - 0.5 * Math.cos(2 * TAU * stepPhase)),
-    swayZ: 0.045 * sway,
+    stance: 0,
+    bend: 0.05 + 0.04 * Math.sin(t * 2.2),
+    neckYaw: 0.45 * Math.sin(t * 0.8), // watch the path, check the jar
+    neckPitch: -0.12 + 0.18 * Math.sin(t * 1.1),
+    holdL: 0.6, // one hand steadies the load
+    reach: 0.35 + 0.25 * correct,
+    wave: 0.7 * correct, // raised free hand corrects the balance
+    armSwing: 0.5 * Math.sin(TAU * stepPhase),
+    swing: 0.5 * Math.sin(TAU * stepPhase),
+    stride: 0.88, // careful but clearly stepping
+    lift: 66,
+    tilt: 4.6 * sway,
+    headTilt: -4.6 * sway, // counter-roll: jar stays level
+    bobY: 0.026 * (0.5 - 0.5 * Math.cos(2 * TAU * stepPhase)),
+    swayZ: 0.062 * sway,
+    shake: 0.1,
   });
 }
 
@@ -536,18 +580,21 @@ export function hopPose(t: number): Pose {
   return finalize({
     mode: "stand",
     expr: air > 0.4 ? "laugh" : "grin",
-    bend: 0.5 * crouch - 0.1 * air, // fold down, stretch up
-    neckPitch: 0.4 * crouch - 0.3 * air,
-    neckYaw: 0.2 * Math.sin(t * 3.5),
+    phase: frac(t * 0.55),
+    stance: 0.65,
+    bend: 0.68 * crouch - 0.2 * air, // fold down, stretch up
+    neckPitch: 0.55 * crouch - 0.45 * air,
+    neckYaw: 0.3 * Math.sin(t * 3.5),
     carry: 0.35,
-    reach: 0.3 + 0.6 * air, // arms fly up in the air
-    wave: air > 0.05 ? 0.6 * air : undefined,
-    armSwing: 0.5 * Math.sin(t * (TAU / 0.9) - 0.6),
-    stride: 0.6, // legs tuck (renderer reads stride + bobY)
-    tilt: 3 * Math.sin(t * 3.5) * Math.max(air, crouch),
-    headTilt: -4 * air + 3 * crouch,
-    bobY: 0.085 * air - 0.035 * crouch,
-    swayZ: 0.03 * Math.sin(t * 3.5),
+    reach: 0.3 + 0.7 * air, // arms fly up in the air
+    reachL: 0.25 + 0.6 * air,
+    wave: air > 0.05 ? 0.85 * air : undefined,
+    armSwing: 0.65 * Math.sin(t * (TAU / 0.9) - 0.6),
+    stride: 0.88, // legs tuck (renderer reads stride + bobY)
+    tilt: 4.5 * Math.sin(t * 3.5) * Math.max(air, crouch),
+    headTilt: -6 * air + 4.5 * crouch,
+    bobY: 0.108 * air - 0.052 * crouch,
+    swayZ: 0.045 * Math.sin(t * 3.5),
   });
 }
 
@@ -558,17 +605,20 @@ export function pointPose(t: number): Pose {
   return finalize({
     mode: "stand",
     expr: "smile",
-    bend: -0.08, // chest open, leaning back into the gesture
-    neckYaw: 0.55 + 0.3 * sweep,
-    neckPitch: -0.55 + 0.15 * Math.cos(t * 1.4),
-    holdL: 0.35, // prop stays in the left hand while the right points
+    phase: frac(t * 0.45),
+    stance: 0.65,
+    bend: -0.18 + 0.05 * Math.sin(t * 2.8), // chest open, leaning back into it
+    neckYaw: 0.68 + 0.34 * sweep,
+    neckPitch: -0.78 + 0.2 * Math.cos(t * 1.4),
+    holdL: 0.4, // prop stays in the left hand while the right points
     reach: 1,
-    armSwing: 0.3 + 0.2 * sweep,
-    stride: 0.45, // wide planted stance
-    tilt: -2.5 + 1.5 * sweep,
-    headTilt: -4 + 2 * sweep,
-    bobY: 0.022 + 0.008 * Math.sin(t * 2.8), // tiptoe
-    swayZ: -0.02 + 0.012 * sweep,
+    propTiltR: 18 * sweep,
+    armSwing: 0.4 + 0.28 * sweep,
+    stride: 0.88, // wide planted stance, still stepping
+    tilt: -3.8 + 2.4 * sweep,
+    headTilt: -6 + 3 * sweep,
+    bobY: 0.034 + 0.012 * Math.sin(t * 2.8), // tiptoe stretch
+    swayZ: -0.032 + 0.018 * sweep,
   });
 }
 
@@ -596,18 +646,18 @@ export function hammerPose(t: number, power = 1): Pose {
   const inspect = cyc % 4 === 3 && p > 0.55; // turn workpiece with tongs, check it
   return finalize({
     mode: "stand", expr: p > 0.35 && p < 0.55 && heavy > 1 ? "pained" : "focused",
-    phase: frac(t * 0.55), stance: 0.6,
-    bend: kf(p, [[0, 0.2], [0.35, -0.15], [0.48, 0.55 * k], [0.62, 0.3], [1, 0.2]]),
-    neckPitch: kf(p, [[0, 0.3], [0.35, -0.1], [0.48, 0.5], [1, 0.3]]),
-    neckYaw: inspect ? -0.35 : -0.2 + 0.1 * Math.sin(t * 2),
-    holdL: inspect ? 0.8 : 0.5, reach: kf(p, [[0, 0.7], [0.35, 0.95], [0.48, 0.45], [1, 0.7]]),
-    propTiltR: kf(p, [[0, -20], [0.35, -55], [0.48, 35 * k], [0.65, -5], [1, -20]]),
-    propTiltL: inspect ? 20 * Math.sin(t * 9) : 4 * Math.sin(t * 3),
-    shake: p > 0.44 && p < 0.56 ? 0.5 * k : 0.08,
-    stride: 0.6, tilt: kf(p, [[0, 1], [0.35, -2], [0.48, 3], [1, 1]]),
-    headTilt: -2 + 2 * Math.sin(t * 2.2),
-    bobY: kf(p, [[0, 0], [0.35, 0.02], [0.48, -0.03], [0.7, 0.005], [1, 0]]),
-    swayZ: kf(p, [[0, 0.01], [0.48, 0.045], [1, 0.01]]),
+    phase: frac(t * 0.55), stance: 0.85,
+    bend: kf(p, [[0, 0.28], [0.35, -0.34], [0.48, 0.88 * k], [0.62, 0.42], [1, 0.28]]),
+    neckPitch: kf(p, [[0, 0.4], [0.35, -0.38], [0.48, 0.78], [1, 0.4]]),
+    neckYaw: inspect ? -0.55 : -0.28 + 0.16 * Math.sin(t * 2),
+    holdL: inspect ? 0.88 : 0.55, reach: kf(p, [[0, 0.75], [0.35, 1], [0.48, 0.32], [1, 0.75]]),
+    propTiltR: kf(p, [[0, -28], [0.35, -74], [0.48, 58 * k], [0.65, -8], [1, -28]]),
+    propTiltL: inspect ? 32 * Math.sin(t * 9) : 7 * Math.sin(t * 3),
+    shake: p > 0.44 && p < 0.56 ? 0.8 * k : 0.12,
+    stride: 0.98, tilt: kf(p, [[0, 1.5], [0.35, -3.5], [0.48, 5], [1, 1.5]]),
+    headTilt: -3 + 3 * Math.sin(t * 2.2),
+    bobY: kf(p, [[0, 0], [0.35, 0.038], [0.48, -0.052], [0.7, 0.01], [1, 0]]),
+    swayZ: kf(p, [[0, 0.016], [0.48, 0.072], [1, 0.016]]),
     founderTool: "hammer",
   });
 }
@@ -616,18 +666,20 @@ export function hammerPose(t: number, power = 1): Pose {
  *  held pour with weight tremor (max held beat ~1.8 s). */
 export function pourPose(t: number): Pose {
   const p = frac(t / 4);
-  const tilt = kf(p, [[0, -10], [0.25, 38], [0.7, 52], [0.9, 4], [1, -10]]);
+  const tilt = kf(p, [[0, -18], [0.25, 48], [0.7, 68], [0.9, 6], [1, -18]]);
+  const pour = kf(p, [[0, 0], [0.25, 1], [0.7, 1], [0.9, 0], [1, 0]]);
   return finalize({
     mode: "stand", expr: p > 0.82 ? "relief" : "focused",
-    phase: frac(t * 0.4), stance: 0.45,
-    bend: kf(p, [[0, 0.15], [0.25, 0.4], [0.7, 0.45], [0.9, 0.6], [1, 0.15]]),
-    neckPitch: kf(p, [[0, 0.3], [0.25, 0.55], [0.7, 0.55], [1, 0.3]]),
-    neckYaw: 0.2 * Math.sin(t * 0.8),
-    holdL: 0.85, holdR: 0.85, propTiltL: tilt, propTiltR: tilt,
-    shake: p > 0.25 && p < 0.7 ? 0.2 : 0.1,
-    stride: 0.55, tilt: 1.5 * Math.sin(t * 1.1), headTilt: -1.5 * Math.sin(t * 1.1),
-    bobY: -0.015 + (p > 0.25 && p < 0.7 ? 0.002 * Math.sin(t * 7) : 0.005 * Math.sin(t * 2)),
-    swayZ: 0.015 * Math.sin(t * 1.1),
+    phase: frac(t * 0.4), stance: 0.72,
+    bend: kf(p, [[0, 0.12], [0.25, 0.5], [0.7, 0.58], [0.9, 0.72], [1, 0.12]]),
+    neckPitch: kf(p, [[0, 0.32], [0.25, 0.72], [0.7, 0.78], [1, 0.32]]),
+    neckYaw: 0.38 * Math.sin(t * 0.8), // crucible lip -> mould -> back
+    holdL: 0.78 + 0.18 * pour, holdR: 0.78 + 0.18 * pour,
+    propTiltL: tilt, propTiltR: tilt,
+    shake: p > 0.25 && p < 0.7 ? 0.38 : 0.14,
+    stride: 0.92, tilt: 2.5 * Math.sin(t * 1.1), headTilt: -2.5 * Math.sin(t * 1.1),
+    bobY: -0.022 + (p > 0.25 && p < 0.7 ? 0.004 * Math.sin(t * 7) : 0.009 * Math.sin(t * 2)),
+    swayZ: 0.026 * Math.sin(t * 1.1),
     founderTool: "crucible",
   });
 }
@@ -641,17 +693,17 @@ export function bellowsPose(t: number): Pose {
   const wipe = cyc % 5 === 4 && p > 0.45 && p < 0.85;
   const base: PartialPose = {
     mode: "stand", expr: push > 0.8 ? "pained" : "grin",
-    phase: frac(t * 0.7), stance: 0.7,
-    bend: lerp(0.12, 0.75, push), neckPitch: lerp(-0.2, 0.6, push),
-    neckYaw: wipe ? 0.4 : 0.15 * Math.sin(t * 1.6),
-    holdL: 0.7, holdR: 0.7, propTiltL: -18 * push, propTiltR: -18 * push,
-    shake: 0.3 * push, stride: 0.7,
-    tilt: 2 * Math.sin(t * 2.8), headTilt: -2 * push,
-    bobY: -0.035 * push + 0.008 * Math.abs(Math.sin(t * 2.8)),
-    swayZ: 0.02 * Math.sin(t * 2.8),
+    phase: frac(t * 0.7), stance: 0.92,
+    bend: lerp(0.02, 0.95, push), neckPitch: lerp(-0.42, 0.85, push),
+    neckYaw: wipe ? 0.58 : 0.24 * Math.sin(t * 1.6),
+    holdL: 0.78, holdR: 0.78, propTiltL: -32 * push, propTiltR: -32 * push,
+    shake: 0.5 * push, stride: 1.02,
+    tilt: 3.2 * Math.sin(t * 2.8), headTilt: -3.5 * push + 1.5 * Math.sin(t * 2.8),
+    bobY: -0.058 * push + 0.016 * Math.abs(Math.sin(t * 2.8)),
+    swayZ: 0.034 * Math.sin(t * 2.8),
     apprenticeProp: "none",
   };
-  if (wipe) { delete base.holdR; base.reach = -0.65; base.propTiltR = -30; base.expr = "relief"; }
+  if (wipe) { delete base.holdR; base.reach = -0.88; base.propTiltR = -48; base.expr = "relief"; }
   return finalize(base);
 }
 
@@ -661,18 +713,18 @@ export function hoePose(t: number): Pose {
   const rest = p > 0.84;
   return finalize({
     mode: "stand", expr: rest ? "alarmed" : p > 0.4 && p < 0.6 ? "pained" : "focused",
-    phase: frac(t * 0.5), stance: rest ? 0.3 : 0.8,
-    bend: kf(p, [[0, 0.3], [0.4, -0.1], [0.52, 0.85], [0.7, 0.65], [0.85, 0.35], [1, 0.3]]),
-    neckPitch: kf(p, [[0, 0.3], [0.4, -0.15], [0.52, 0.7], [0.85, 0.3], [1, 0.3]]),
-    neckYaw: rest ? 0.5 * holdSine(t * 2.4) : 0.1 * Math.sin(t * 1.4), // listening for tremor
-    holdL: 0.45, reach: kf(p, [[0, 0.6], [0.4, 0.9], [0.52, 0.5], [0.85, 0.55], [1, 0.6]]),
-    propTiltR: kf(p, [[0, -25], [0.4, -60], [0.52, 30], [0.7, 12], [0.85, -8], [1, -25]]),
-    propTiltL: kf(p, [[0, -10], [0.4, -35], [0.52, 18], [1, -10]]),
-    shake: p > 0.48 && p < 0.6 ? 0.6 : 0.08,
-    stride: 0.8, tilt: kf(p, [[0, 1], [0.4, -2.5], [0.52, 3.5], [1, 1]]),
-    headTilt: 2 * Math.sin(t * 1.8),
-    bobY: kf(p, [[0, 0], [0.4, 0.025], [0.52, -0.04], [0.85, -0.01], [1, 0]]) + (cyc % 3 === 2 && rest ? 0.006 * Math.sin(t * 3) : 0),
-    swayZ: kf(p, [[0, 0.01], [0.52, 0.05], [1, 0.01]]),
+    phase: frac(t * 0.5), stance: rest ? 0.45 : 0.92,
+    bend: kf(p, [[0, 0.38], [0.4, -0.28], [0.52, 1], [0.7, 0.78], [0.85, 0.42], [1, 0.38]]),
+    neckPitch: kf(p, [[0, 0.4], [0.4, -0.38], [0.52, 0.88], [0.85, 0.38], [1, 0.4]]),
+    neckYaw: rest ? 0.72 * holdSine(t * 2.4) : 0.16 * Math.sin(t * 1.4), // listening for tremor
+    holdL: 0.52, reach: kf(p, [[0, 0.65], [0.4, 0.98], [0.52, 0.4], [0.85, 0.58], [1, 0.65]]),
+    propTiltR: kf(p, [[0, -34], [0.4, -74], [0.52, 50], [0.7, 18], [0.85, -12], [1, -34]]),
+    propTiltL: kf(p, [[0, -16], [0.4, -48], [0.52, 28], [1, -16]]),
+    shake: p > 0.48 && p < 0.6 ? 0.8 : 0.12,
+    stride: 1, tilt: kf(p, [[0, 1.5], [0.4, -4], [0.52, 5.5], [1, 1.5]]),
+    headTilt: 3 * Math.sin(t * 1.8),
+    bobY: kf(p, [[0, 0], [0.4, 0.042], [0.52, -0.058], [0.85, -0.016], [1, 0]]) + (cyc % 3 === 2 && rest ? 0.01 * Math.sin(t * 3) : 0),
+    swayZ: kf(p, [[0, 0.016], [0.52, 0.075], [1, 0.016]]),
     hoeRest: rest ? 0.45 : 0,
   });
 }
@@ -683,14 +735,17 @@ export function gallopPose(phase: number, speed = 1.5): Pose {
   const ph = frac(phase), swing = Math.sin(TAU * ph);
   return finalize({
     phase: ph, mode: "march", expr: "nervous",
-    bend: 0.35, neckPitch: -0.25, neckYaw: -0.1 * swing,
-    holdR: 0.7, reachL: 0.25 + 0.55 * swing, // only the free arm pumps
-    swing: swing * 0.35, armSwing: swing * 0.35,
-    stride: clamp(0.95 + 0.35 * speed, 0, 1.5), lift: 52,
-    shake: 0.2, stance: 0,
-    tilt: 3 * swing, headTilt: -3 * swing,
-    bobY: 0.045 * (0.5 - 0.5 * Math.cos(2 * TAU * ph)) + 0.01,
-    swayZ: 0.05 * swing,
+    bend: 0.44 + 0.09 * Math.sin(2 * TAU * ph), // torso surges with each stride
+    neckPitch: -0.4 + 0.12 * Math.sin(2 * TAU * ph),
+    neckYaw: -0.2 * swing,
+    holdR: 0.78, reachL: 0.35 + 0.68 * swing, // only the free arm pumps, full travel
+    propTiltR: 12 * swing, // report tube bounces in the clutch
+    swing: swing * 0.78, armSwing: swing * 0.78,
+    stride: clamp(1.05 + 0.3 * speed, 0, 1.5), lift: 64,
+    shake: 0.32, stance: 0,
+    tilt: 4.6 * swing, headTilt: -4.6 * swing,
+    bobY: 0.072 * (0.5 - 0.5 * Math.cos(2 * TAU * ph)) + 0.016, // airborne phase
+    swayZ: 0.068 * swing,
   });
 }
 
@@ -698,17 +753,17 @@ export function gallopPose(phase: number, speed = 1.5): Pose {
  *  The one planted beat: stance ~0.1, but breath keeps it alive. */
 export function bowPose(amount: number, t = 0, depth = 0.75): Pose {
   const a = easeInOut(amount);
-  const breathe = 0.02 * Math.sin(t * 1.6) * a;
+  const breathe = 0.038 * Math.sin(t * 1.6) * a;
   return finalize({
     mode: "stand", expr: a > 0.4 ? "earnest" : "neutral",
-    phase: frac(t * 0.35), stance: 0.1,
+    phase: frac(t * 0.35), stance: 0.24, // planted beat, but feet still shift
     bend: depth * a + breathe,
-    neckPitch: Math.max(0, 0.65 * a - 0.15 * (1 - a)) + 0.04 * Math.sin(t * 1.6),
-    neckYaw: 0.08 * Math.sin(t * 0.7),
-    holdL: 0.8, holdR: 0.8, shake: 0.06 * a,
-    stride: 0.3, tilt: 1.2 * Math.sin(t * 0.9), headTilt: 1.5 * Math.sin(t * 0.9),
-    bobY: -0.03 * a + 0.004 * Math.sin(t * 1.6),
-    swayZ: 0.008 * Math.sin(t * 0.9),
+    neckPitch: Math.max(0, 0.78 * a - 0.18 * (1 - a)) + 0.07 * Math.sin(t * 1.6),
+    neckYaw: 0.16 * Math.sin(t * 0.7),
+    holdL: 0.85, holdR: 0.85, shake: 0.12 * a,
+    stride: 0.58, tilt: 2.2 * Math.sin(t * 0.9), headTilt: 2.8 * Math.sin(t * 0.9),
+    bobY: -0.042 * a + 0.008 * Math.sin(t * 1.6),
+    swayZ: 0.017 * Math.sin(t * 0.9),
   });
 }
 
@@ -718,14 +773,14 @@ export function shockPose(pulse: number, t = 0, dir = 1, hop = 0.05): Pose {
   const p = clamp01(pulse);
   const base: PartialPose = {
     mode: "stand", expr: p > 0.3 ? "shock" : "alarmed", blink: 0,
-    phase: frac(t * 0.5), stance: 0.15,
-    bend: -0.2 * p + 0.05, neckYaw: 0.85 * dir * p, neckPitch: 0.4 * p,
-    holdL: 0.7, shake: 0.8 * p, stride: 0.45,
-    tilt: -3 * p * dir + 0.8 * Math.sin(t * 19) * p, headTilt: 4 * p * dir,
-    bobY: hop * p + 0.004 * Math.sin(t * 23) * p,
-    swayZ: 0.04 * p * dir,
+    phase: frac(t * 0.5), stance: 0.32,
+    bend: -0.34 * p + 0.06, neckYaw: 0.98 * dir * p, neckPitch: 0.5 * p,
+    holdL: 0.75, shake: 0.92 * p, stride: 0.72,
+    tilt: -4.8 * p * dir + 1.2 * Math.sin(t * 19) * p, headTilt: 6.5 * p * dir,
+    bobY: hop * p + 0.006 * Math.sin(t * 23) * p,
+    swayZ: 0.058 * p * dir,
   };
-  if (dir >= 0) base.reach = 0.85 * p; else base.reachL = 0.85 * p; // point at the jar
+  if (dir >= 0) base.reach = 0.98 * p; else base.reachL = 0.98 * p; // point at the jar
   return finalize(base);
 }
 
@@ -734,19 +789,21 @@ export function shockPose(pulse: number, t = 0, dir = 1, hop = 0.05): Pose {
 export function laughPointPose(t: number, power = 1): Pose {
   const p = frac(t / 2.2);
   const laugh = kf(p, [[0, 0], [0.4, 0.15], [0.58, 1], [0.75, 0.85], [1, 0]]);
+  const heave = Math.abs(Math.sin(t * 11));
   return finalize({
     mode: "stand", expr: laugh > 0.55 ? "laugh" : "grin",
-    phase: frac(t * 0.45), stance: 0.4,
-    bend: lerp(0.2, -0.25, laugh) * power + 0.04 * Math.sin(t * 3),
-    neckPitch: lerp(0.15, -0.55, laugh),
-    neckYaw: kf(p, [[0, 0.5], [0.4, 0.45], [0.75, -0.2], [1, 0.5]]) + (p > 0.8 ? 0.25 * Math.sin(t * 7) : 0),
-    holdL: lerp(0.45, 0.7, laugh), // fan, then clutching his belly
-    reach: lerp(1, 0.7, laugh) * power,
-    propTiltL: laugh > 0.4 ? 8 * Math.sin(t * 6) : 18 * Math.sin(t * 11), // fan flutter
-    shake: 0.35 * laugh, stride: 0.5,
-    tilt: -2.5 * laugh + 1.5 * Math.sin(t * 3.2), headTilt: -4 * laugh + 2 * Math.sin(t * 3.2),
-    bobY: 0.025 * laugh * Math.abs(Math.sin(t * 10)) + 0.008 * Math.sin(t * 2),
-    swayZ: 0.03 * Math.sin(t * 3.2),
+    phase: frac(t * 0.45), stance: 0.68,
+    bend: lerp(0.38, -0.38, laugh) * power + 0.07 * Math.sin(t * 5.5) * laugh,
+    neckPitch: lerp(0.32, -0.82, laugh) + 0.12 * Math.sin(t * 11) * laugh,
+    neckYaw: kf(p, [[0, 0.68], [0.4, 0.6], [0.75, -0.38], [1, 0.68]]) + (p > 0.8 ? 0.35 * Math.sin(t * 7) : 0),
+    holdL: lerp(0.42, 0.8, laugh), // fan, then clutching his belly
+    reach: lerp(1, 0.42, laugh) * power, // point -> slap belly
+    propTiltL: laugh > 0.4 ? 14 * Math.sin(t * 6) : 30 * Math.sin(t * 11), // fan flutter
+    propTiltR: 16 * Math.sin(t * 5.5) * laugh,
+    shake: 0.58 * laugh, stride: 0.88,
+    tilt: -4 * laugh + 2.4 * Math.sin(t * 3.2), headTilt: -6.5 * laugh + 3 * Math.sin(t * 3.2),
+    bobY: 0.045 * laugh * heave + 0.012 * Math.sin(t * 2),
+    swayZ: 0.048 * Math.sin(t * 3.2),
   });
 }
 
@@ -758,17 +815,17 @@ export function teaPourPose(t: number): Pose {
   const beckon = cyc % 2 === 1 && p > 0.74;
   const base: PartialPose = {
     mode: "stand", expr: beckon ? "laugh" : p > 0.55 && p < 0.74 ? "grin" : "smile_closed",
-    phase: frac(t * 0.4), stance: 0.3,
-    bend: 0.35 + 0.15 * pour, // permanent stoop + pour lean
-    neckPitch: lerp(0.25, 0.6, pour), neckYaw: lerp(0.5, -0.35, pour),
-    holdL: 0.65, reach: lerp(0.5, 0.8, pour),
-    propTiltR: 42 * pour, teaStream: pour,
-    shake: 0.05, stride: 0.35,
-    tilt: 1.5 * Math.sin(t * 1.3), headTilt: -1.5 * Math.sin(t * 1.3), // tray stays level
-    bobY: -0.01 + 0.006 * Math.sin(t * 2.1) + (beckon ? 0.015 * Math.abs(Math.sin(t * 6)) : 0),
-    swayZ: 0.015 * Math.sin(t * 1.3),
+    phase: frac(t * 0.4), stance: 0.56,
+    bend: 0.3 + 0.28 * pour, // permanent stoop + pour lean
+    neckPitch: lerp(0.28, 0.78, pour), neckYaw: lerp(0.68, -0.5, pour),
+    holdL: 0.72, reach: lerp(0.45, 0.92, pour),
+    propTiltR: 60 * pour, teaStream: pour,
+    shake: 0.1, stride: 0.72,
+    tilt: 2.4 * Math.sin(t * 1.3), headTilt: -2.4 * Math.sin(t * 1.3), // tray stays level
+    bobY: -0.014 + 0.01 * Math.sin(t * 2.1) + (beckon ? 0.03 * Math.abs(Math.sin(t * 6)) : 0),
+    swayZ: 0.026 * Math.sin(t * 1.3),
   };
-  if (beckon) { delete base.reach; base.wave = holdSine(t * 7); base.bend = 0.3; base.neckYaw = 0.45; }
+  if (beckon) { delete base.reach; base.wave = holdSine(t * 7); base.bend = 0.22; base.neckYaw = 0.62; }
   return finalize(base);
 }
 
@@ -777,21 +834,21 @@ export function presentPose(t: number): Pose {
   const cyc = Math.floor(t / 2.6), p = frac(t / 2.6);
   if (p > 0.72 && cyc % 2 === 1) { // coin-count beat, bolt still on left arm
     const c = countPose(t);
-    c.holdL = 0.7; c.stance = 0.45; c.phase = frac(t * 0.45);
+    c.holdL = 0.76; c.stance = 0.62; c.phase = frac(t * 0.45);
     return finalize(c);
   }
   const beckon = p > 0.4 && p <= 0.72;
   const base: PartialPose = {
     mode: "stand", expr: beckon ? "laugh" : "grin",
-    phase: frac(t * 0.45), stance: 0.45,
-    bend: beckon ? -0.05 : 0.12 + 0.05 * Math.sin(t * 2.4),
-    neckPitch: beckon ? -0.12 : 0.12,
-    neckYaw: 0.55 * holdSine(t * 1.5), // sweeping the crowd
-    holdL: 0.7, reach: -0.5, // presenting the bolt across her body
-    propTiltL: 6 * Math.sin(t * 2.4),
-    stride: 0.4, tilt: 2 * Math.sin(t * 2.4), headTilt: beckon ? 4 : 2 * Math.sin(t * 2.4),
-    bobY: 0.016 * Math.abs(Math.sin(t * 4.8)),
-    swayZ: 0.025 * Math.sin(t * 2.4),
+    phase: frac(t * 0.45), stance: 0.62,
+    bend: beckon ? -0.12 : 0.16 + 0.09 * Math.sin(t * 2.4),
+    neckPitch: beckon ? -0.22 : 0.18,
+    neckYaw: 0.78 * holdSine(t * 1.5), // sweeping the crowd
+    holdL: 0.76, reach: -0.68, // presenting the bolt across her body
+    propTiltL: 12 * Math.sin(t * 2.4),
+    stride: 0.78, tilt: 3.2 * Math.sin(t * 2.4), headTilt: beckon ? 6 : 3.2 * Math.sin(t * 2.4),
+    bobY: 0.028 * Math.abs(Math.sin(t * 4.8)),
+    swayZ: 0.04 * Math.sin(t * 2.4),
   };
   if (beckon) { delete base.reach; base.wave = holdSine(t * 6); }
   return finalize(base);
@@ -803,14 +860,14 @@ export function marchScanPose(t: number): Pose {
   const cyc = frac(t / 8);
   const halt = smoothstep(0.6, 0.68, cyc) * (1 - smoothstep(0.94, 1, cyc));
   const march = marchPose(t * 0.8);
-  march.holdR = 0.55; march.propTiltR = 0; // halberd stays vertical
-  march.reachL = 0.18 * Math.sin(TAU * frac(t * 0.8));
+  march.holdR = 0.6; march.propTiltR = 6 * Math.sin(TAU * frac(t * 0.8)); // halberd bobs, stays near-vertical
+  march.reachL = 0.48 * Math.sin(TAU * frac(t * 0.8));
   const scan = finalize({
-    mode: "stand", expr: "stern", phase: frac(t * 0.4), stance: 0.5,
-    bend: 0.02, neckYaw: 0.85 * holdSine(t * 1.5), neckPitch: 0.05,
-    holdR: 0.6, reachL: 0.3, stride: 0.5,
-    tilt: 1.2 * Math.sin(t * 1.5), headTilt: 2 * holdSine(t * 1.5),
-    bobY: 0.005 * Math.sin(t * 2), swayZ: 0.01 * Math.sin(t * 1.5),
+    mode: "stand", expr: "stern", phase: frac(t * 0.4), stance: 0.66,
+    bend: 0.04 + 0.04 * Math.sin(t * 1.5), neckYaw: 0.96 * holdSine(t * 1.5), neckPitch: 0.08,
+    holdR: 0.68, reachL: 0.42, stride: 0.82,
+    tilt: 2 * Math.sin(t * 1.5), headTilt: 3.4 * holdSine(t * 1.5),
+    bobY: 0.01 * Math.sin(t * 2), swayZ: 0.02 * Math.sin(t * 1.5),
   });
   return lerpPose(march, scan, halt);
 }
@@ -820,13 +877,13 @@ export function marchScanPose(t: number): Pose {
 export function writeBrushPose(t: number): Pose {
   const glance = smoothstep(0.8, 0.88, frac(t / 4.8)) * (1 - smoothstep(0.96, 1, frac(t / 4.8)));
   const w = writePose(t);
-  w.propTiltR = 18 * Math.max(0, Math.sin(t * 4.6)) ** 3; // dip at line ends
-  w.stance = 0.3; w.phase = frac(t * 0.4);
+  w.propTiltR = 32 * Math.max(0, Math.sin(t * 4.6)) ** 3 - 6; // dip at line ends
+  w.stance = 0.56; w.phase = frac(t * 0.4);
   const up = finalize({
-    mode: "stand", expr: "earnest", phase: frac(t * 0.4), stance: 0.3,
-    bend: 0.1, neckYaw: 0.45, neckPitch: -0.3,
-    holdL: 0.6, reach: 0.4, propTiltR: -12, stride: 0.3,
-    tilt: 1.5, headTilt: 3, bobY: 0.006 * Math.sin(t * 2), swayZ: 0.01 * Math.sin(t * 1.4),
+    mode: "stand", expr: "earnest", phase: frac(t * 0.4), stance: 0.56,
+    bend: 0.02, neckYaw: 0.68, neckPitch: -0.48,
+    holdL: 0.68, reach: 0.68, propTiltR: -24, stride: 0.68,
+    tilt: 2.6, headTilt: 5, bobY: 0.014 * Math.sin(t * 2), swayZ: 0.02 * Math.sin(t * 1.4),
   });
   return lerpPose(w, up, glance);
 }
@@ -835,17 +892,25 @@ export function writeBrushPose(t: number): Pose {
  *  Jar holdL while pointing; both hands present/listen. */
 export function presentListenPose(t: number): Pose {
   const p = frac(t / 5);
-  const present = carryPose(0.75, t); present.expr = "earnest"; present.neckPitch = 0.15; present.stance = 0.35; present.phase = frac(t * 0.4);
+  // present: jar cradled left, right arm sweeps the audience (never a static hold)
+  const present = carryPose(0.85, t);
+  present.expr = "earnest"; present.stance = 0.62; present.phase = frac(t * 0.4);
+  present.stride = 0.78; present.holdL = 0.68;
+  present.reach = 0.45 + 0.42 * Math.sin(t * 1.7);
+  present.bend = 0.14 + 0.1 * Math.sin(t * 1.7 + 0.8);
+  present.neckYaw = 0.55 * Math.sin(t * 0.85);
+  present.neckPitch = 0.12 + 0.16 * Math.sin(t * 1.7);
+  present.propTiltR = 16 * Math.sin(t * 1.7);
   const listen = finalize({
-    mode: "stand", expr: "earnest", phase: frac(t * 0.4), stance: 0.3,
-    bend: 0.55 + 0.045 * Math.sin(t * 1.9), neckYaw: 0.55 + 0.09 * Math.sin(t * 1.35),
-    neckPitch: 0.55 + 0.06 * Math.sin(t * 1.9 + 0.6),
-    holdL: 0.6, holdR: 0.6, shake: 0.05, stride: 0.35,
-    tilt: 2 + 1.2 * Math.sin(t * 1.35), headTilt: 5 + 1.6 * Math.sin(t * 1.35),
-    bobY: -0.02 + 0.007 * Math.sin(t * 1.9), swayZ: 0.018 * Math.sin(t * 1.35),
+    mode: "stand", expr: "earnest", phase: frac(t * 0.4), stance: 0.56,
+    bend: 0.7 + 0.07 * Math.sin(t * 1.9), neckYaw: 0.72 + 0.13 * Math.sin(t * 1.35),
+    neckPitch: 0.68 + 0.09 * Math.sin(t * 1.9 + 0.6),
+    holdL: 0.66, holdR: 0.66, shake: 0.1, stride: 0.72,
+    tilt: 3.2 + 1.9 * Math.sin(t * 1.35), headTilt: 7.5 + 2.4 * Math.sin(t * 1.35),
+    bobY: -0.032 + 0.011 * Math.sin(t * 1.9), swayZ: 0.028 * Math.sin(t * 1.35),
   });
   const point = pointPose(t);
-  point.holdL = 0.6; point.expr = "earnest"; point.stance = 0.4; point.phase = frac(t * 0.4);
+  point.holdL = 0.66; point.expr = "earnest"; point.stance = 0.66; point.phase = frac(t * 0.4);
   if (p < 0.38) return lerpPose(present, listen, smoothstep(0.3, 0.38, p));
   if (p < 0.72) return lerpPose(listen, point, smoothstep(0.64, 0.72, p));
   return lerpPose(point, present, smoothstep(0.92, 1, p));
@@ -856,14 +921,14 @@ export function presentListenPose(t: number): Pose {
 export function solemnScanPose(t: number): Pose {
   const gesture = smoothstep(0.72, 0.82, frac(t / 7)) * (1 - smoothstep(0.94, 1, frac(t / 7)));
   const base: PartialPose = {
-    mode: "stand", expr: "solemn", phase: frac(t * 0.3), stance: 0.2,
-    bend: 0.05 + 0.02 * Math.sin(t * 0.9),
-    neckYaw: 0.65 * holdSine(t * 0.9), neckPitch: 0.1 + 0.15 * Math.sin(t * 0.7),
-    holdL: 0.8, holdR: 0.8, stride: 0.25,
-    tilt: 0.8 * Math.sin(t * 0.45), headTilt: 1.2 * Math.sin(t * 0.45),
-    bobY: 0.005 * Math.sin(t * 1.7), swayZ: 0.008 * Math.sin(t * 0.45),
+    mode: "stand", expr: "solemn", phase: frac(t * 0.3), stance: 0.46,
+    bend: 0.06 + 0.045 * Math.sin(t * 0.9) + 0.03 * Math.sin(t * 1.9) + 0.1 * gesture,
+    neckYaw: 0.88 * holdSine(t * 0.9) + 0.08 * Math.sin(t * 1.7), neckPitch: 0.12 + 0.24 * Math.sin(t * 0.7) + 0.1 * Math.sin(t * 1.9),
+    holdL: 0.85, holdR: 0.85, stride: 0.58,
+    tilt: 1.5 * Math.sin(t * 0.45), headTilt: 2.2 * Math.sin(t * 0.45),
+    bobY: 0.01 * Math.sin(t * 1.7), swayZ: 0.016 * Math.sin(t * 0.45),
   };
-  if (gesture > 0.5) { delete base.holdR; base.reach = 0.5 * gesture; }
+  if (gesture > 0.5) { delete base.holdR; base.reach = 0.88 * gesture; base.propTiltR = 14 * gesture; }
   return finalize(base);
 }
 
@@ -871,26 +936,29 @@ export function solemnScanPose(t: number): Pose {
 export function carryJarWalkPose(t: number, strideK = 0.7): Pose {
   const w = walkPose(frac(t * 0.72), 0.62);
   const sway = Math.sin(TAU * frac(t * 0.72));
+  const stride = clamp(strideK * 1.38, 0.6, 1.28); // callers' relative sizes kept, knees now read
   return finalize({
-    ...w, expr: "earnest", bend: 0.16,
-    neckPitch: 0.3, neckYaw: 0.4 * Math.sin(t * 0.9),
-    holdL: 0.85, holdR: 0.85, reach: 0, reachL: 0,
-    swing: (w.swing ?? 0) * 0.15, armSwing: (w.armSwing ?? 0) * 0.15,
-    stride: strideK, lift: 30, stance: 0,
-    tilt: 2.4 * sway, headTilt: -2.4 * sway, // counter-roll: load stays level
-    bobY: (w.bobY ?? 0) * 0.6, swayZ: 0.04 * sway,
+    ...w, expr: "earnest", bend: 0.18 + 0.05 * Math.sin(2 * TAU * frac(t * 0.72)),
+    neckPitch: 0.36 + 0.12 * Math.sin(t * 0.9), neckYaw: 0.58 * Math.sin(t * 0.9),
+    holdL: 0.9, holdR: 0.9, reach: 0, reachL: 0,
+    swing: (w.swing ?? 0) * 0.2, armSwing: (w.armSwing ?? 0) * 0.2,
+    stride, lift: 38 + 36 * stride, stance: 0,
+    tilt: 3.5 * sway, headTilt: -3.5 * sway, // counter-roll: load stays level
+    bobY: (w.bobY ?? 0) * 1.2 + 0.006, swayZ: 0.056 * sway,
+    shake: 0.08,
   });
 }
 
 /** Messenger arrival stagger: bent double, hands on knees, gasping. */
 export function staggerPose(t: number): Pose {
+  const gasp = Math.sin(t * 3.6);
   return finalize({
-    mode: "stand", expr: "nervous", phase: frac(t * 0.5), stance: 0.35,
-    bend: 0.65 + 0.06 * Math.sin(t * 3.6), neckPitch: 0.45 + 0.1 * Math.sin(t * 3.6),
-    neckYaw: 0.2 * Math.sin(t * 1.8),
-    holdL: 0.7, holdR: 0.7, shake: 0.35, stride: 0.55,
-    tilt: 4 * Math.sin(t * 1.8), headTilt: 3 * Math.sin(t * 1.8),
-    bobY: -0.03 + 0.012 * Math.sin(t * 3.6), swayZ: 0.03 * Math.sin(t * 1.8),
+    mode: "stand", expr: "nervous", phase: frac(t * 0.5), stance: 0.56,
+    bend: 0.8 + 0.1 * gasp, neckPitch: 0.62 + 0.17 * gasp,
+    neckYaw: 0.32 * Math.sin(t * 1.8),
+    holdL: 0.78, holdR: 0.78, shake: 0.48, stride: 0.88,
+    tilt: 5.6 * Math.sin(t * 1.8), headTilt: 4.6 * Math.sin(t * 1.8),
+    bobY: -0.042 + 0.02 * gasp, swayZ: 0.046 * Math.sin(t * 1.8),
   });
 }
 
@@ -954,8 +1022,8 @@ function standingActivity(id: ActivityId, t: number): Pose {
         w.expr = "grin"; w.apprenticeProp = "basket"; w.neckPitch = 0.1;
         return w;
       }
-      const down = bendPose(0.8, t);
-      down.holdL = 0.7; down.holdR = 0.7; down.apprenticeProp = "basket"; down.expr = "relief";
+      const down = bendPose(0.96, t);
+      down.holdL = 0.8; down.holdR = 0.8; down.stance = 0.7; down.apprenticeProp = "basket"; down.expr = "relief";
       return lerpPose(down, bellowsPose(t), smoothstep(8.7, 9, p));
     }
     case "scribeWoman": return writeBrushPose(t);
@@ -966,7 +1034,7 @@ function standingActivity(id: ActivityId, t: number): Pose {
       // stagger -> bow+present tube -> point west, ~7 s
       const p = frac(t / 7);
       const bow = bowPose(0.9, t, 0.9); bow.expr = "earnest";
-      const point = pointPose(t); point.holdL = 0.7; point.expr = "earnest"; point.stance = 0.4; point.phase = frac(t * 0.4);
+      const point = pointPose(t); point.holdL = 0.76; point.expr = "earnest"; point.stance = 0.66; point.phase = frac(t * 0.4);
       if (p < 0.34) return lerpPose(staggerPose(t), bow, smoothstep(0.26, 0.34, p));
       if (p < 0.68) return lerpPose(bow, point, smoothstep(0.6, 0.68, p));
       return lerpPose(point, staggerPose(t), smoothstep(0.92, 1, p));
@@ -976,11 +1044,11 @@ function standingActivity(id: ActivityId, t: number): Pose {
       const p = frac(t / 9.6) * 9.6;
       if (p < 7) return hoePose(t);
       const point = finalize({
-        mode: "stand", expr: "alarmed", phase: frac(t * 0.4), stance: 0.35,
-        bend: 0.35, neckYaw: -0.5, neckPitch: 0.5,
-        holdR: 0.55, reachL: 0.9, hoeRest: 1, shake: 0.25, stride: 0.5,
-        tilt: 2 * Math.sin(t * 2), headTilt: 3,
-        bobY: 0.008 * Math.sin(t * 17), swayZ: 0.02 * Math.sin(t * 2),
+        mode: "stand", expr: "alarmed", phase: frac(t * 0.4), stance: 0.58,
+        bend: 0.46, neckYaw: -0.68, neckPitch: 0.62,
+        holdR: 0.62, reachL: 1, hoeRest: 1, shake: 0.38, stride: 0.84,
+        tilt: 3.2 * Math.sin(t * 2), headTilt: 4.5,
+        bobY: 0.014 * Math.sin(t * 17), swayZ: 0.034 * Math.sin(t * 2),
       });
       return lerpPose(point, hoePose(t), smoothstep(9.2, 9.6, p));
     }
@@ -988,8 +1056,8 @@ function standingActivity(id: ActivityId, t: number): Pose {
       // careful toad balance, occasional startled hop + recover grin
       const p = frac(t / 4.5);
       const bal = balancePose(t);
-      bal.phase = frac(t * 0.55); bal.holdL = 0.6; bal.expr = "earnest"; bal.neckPitch = 0.3;
-      const hop = hopPose(t); hop.holdL = 0.6; hop.holdR = 0.6; hop.expr = "shock"; hop.shake = 0.4;
+      bal.phase = frac(t * 0.55); bal.holdL = 0.66; bal.expr = "earnest"; bal.neckPitch = 0.42;
+      const hop = hopPose(t); hop.holdL = 0.66; hop.holdR = 0.66; hop.expr = "shock"; hop.shake = 0.52;
       const k = smoothstep(0.78, 0.86, p) * (1 - smoothstep(0.94, 1, p));
       return lerpPose(bal, hop, k);
     }
@@ -1015,61 +1083,258 @@ const BOW_DEPTH: Record<string, number> = {
 const SHOCK_DIR: Record<string, number> = { guard: -1, farmerWitness: -1 };
 const SHOCK_HOP: Record<string, number> = { servantGirl: 0.09, guard: 0.02, emperor: 0.01 };
 
+
+/** Zhang Heng per-shot gestures: the hero never just stands holding the jar.
+ *  Each shot activity string gets its own silhouette (hover / present-sweep /
+ *  grip-tug / unveil-fling / inspect-trace / count-dragons / vigil cycle /
+ *  eye-dart / shoulder-turn / quiet-scan / hand-on-jar / star-trace /
+ *  scroll-cross / receive-tube / point-west / ear-listen), all with stance
+ *  stepping, bend + neck travel and a working free arm. `a` is the activity
+ *  string normalized to lowercase letters. Returns null to fall through to
+ *  the generic mapping (bow/shock/gallop beats stay generic). */
+function heroGesturePose(a: string, t: number, frame: number): Pose | null {
+  const has = (...keys: string[]) => keys.some((k) => a.includes(k));
+  const base = { mode: "stand" as const, expr: "earnest" as const, phase: frac(t * 0.45) };
+  if (has("certain", "west", "direction")) { // point WEST with the left arm, jar clutched right
+    const pt = pointPose(t);
+    return finalize({ ...pt, expr: "earnest", stance: 0.7, stride: 0.95,
+      neckYaw: -0.88 + 0.12 * Math.sin(t * 2.2), neckPitch: 0.18,
+      holdL: undefined, holdR: 0.72, reach: 0, reachL: 0.9 + 0.1 * Math.sin(t * 2.2), propTiltL: 16 * Math.sin(t * 2.2),
+      bend: 0.16 + 0.06 * Math.sin(t * 2.2), tilt: 3.6, headTilt: 5,
+      bobY: 0.02 + 0.012 * Math.abs(Math.sin(t * 4.4)), swayZ: 0.04, shake: 0.14 });
+  }
+  if (has("inspect", "peer", "study", "mould", "mold", "jaw")) { // trace the rim, cock head, straighten + nod
+    const peer = has("peer"), study = has("study", "jaw");
+    const straighten = smoothstep(0.78, 0.86, frac(t / (study ? 2.6 : 3.6))) * (1 - smoothstep(0.94, 1, frac(t / (study ? 2.6 : 3.6))));
+    const trace = Math.sin(t * 1.9);
+    return finalize({ ...base, expr: "focused", stance: 0.62,
+      bend: lerp((peer ? 0.8 : 0.62) + 0.14 * trace, 0.12, straighten),
+      neckYaw: lerp(0.62 * Math.sin(t * 1.25), 0.3, straighten),
+      neckPitch: lerp(0.78 + 0.1 * Math.cos(t * 1.9), -0.12, straighten),
+      holdL: 0.6, reach: lerp((peer ? 0.5 : 0.64) + (peer ? 0.2 : 0.36) * trace, 0.5, straighten),
+      propTiltR: 28 * Math.cos(t * 1.9), shake: 0.1, stride: 0.82,
+      tilt: 3 * Math.sin(t * 1.25), headTilt: (peer ? 10 : 7.5) * Math.sin(t * 1.25),
+      bobY: lerp(-0.034 + 0.01 * trace, 0.016, straighten), swayZ: 0.03 * Math.sin(t * 1.25) });
+  }
+  if (has("countdragon", "dragons", "count")) { // finger taps dragon to dragon round the rim
+    const sweep = holdSine(t * 1.05), tap = Math.max(0, Math.sin(t * 5.2));
+    return finalize({ ...base, expr: "focused", stance: 0.62,
+      bend: 0.48 + 0.15 * tap + 0.05 * Math.sin(t * 2.1), neckYaw: 0.85 * sweep,
+      neckPitch: 0.55 + 0.16 * tap, holdL: 0.62, reach: 0.82 + 0.18 * sweep,
+      propTiltR: 26 * tap ** 3 - 6, shake: 0.08, stride: 0.82,
+      tilt: 2.8 * sweep, headTilt: 5 * sweep + 2 * tap,
+      bobY: -0.02 + 0.016 * tap, swayZ: 0.032 * sweep });
+  }
+  if (has("hoverhand", "hover")) { // hand hovers/trembles over the covered jar, glances to court
+    const cyc = kf(frac(t / 2.6), [[0, 0], [0.45, 1], [0.72, 1], [1, 0]]);
+    return finalize({ ...base, stance: 0.6,
+      bend: lerp(0.22, 0.62, cyc), neckPitch: lerp(0.05, 0.72, cyc),
+      neckYaw: lerp(0.62, -0.2, cyc) + 0.1 * Math.sin(t * 2.6),
+      holdL: 0.58, reach: lerp(0.5, 0.98, cyc), propTiltR: 20 * Math.sin(t * 3.4) * cyc,
+      shake: 0.22 * cyc, stride: 0.8,
+      tilt: 2.6 * Math.sin(t * 1.3), headTilt: 4.5 * Math.sin(t * 1.3),
+      bobY: lerp(0.012, -0.03, cyc) + 0.006 * Math.sin(t * 5), swayZ: 0.028 * Math.sin(t * 1.3) });
+  }
+  if (has("grip")) { // grips the cloth with both hands and tugs it side to side
+    const tug = Math.sin(t * 2.3);
+    return finalize({ ...base, stance: 0.72,
+      bend: 0.42 + 0.16 * Math.abs(tug), neckPitch: 0.5 + 0.14 * tug,
+      neckYaw: 0.4 * tug, holdL: 0.78 + 0.18 * tug, holdR: 0.78 - 0.18 * tug,
+      propTiltL: 24 * tug, propTiltR: -24 * tug, shake: 0.32, stride: 0.92,
+      tilt: 4.6 * tug, headTilt: -3.5 * tug,
+      bobY: -0.026 + 0.014 * Math.abs(tug), swayZ: 0.05 * tug });
+  }
+  if (has("unveil", "whip")) { // one-shot fling synced to cloth keys f249-284
+    const p = Math.max(0, Math.min(1, (frame - 249) / 35));
+    const fling = kf(p, [[0, 0], [0.2, 0.08], [0.55, 1], [0.8, 0.94], [1, 0.88]]);
+    return finalize({ ...base, stance: 0.76,
+      bend: lerp(0.74, -0.32, fling), neckPitch: lerp(0.7, -0.62, fling),
+      neckYaw: lerp(-0.25, 0.68, fling), holdL: 0.55,
+      reach: lerp(0.55, 1, fling), propTiltR: kf(p, [[0, -30], [0.2, -72], [0.55, 64], [0.8, 30], [1, 18]]),
+      shake: 0.18, stride: 0.96,
+      tilt: lerp(3.5, -4.5, fling), headTilt: lerp(5, -6.5, fling),
+      bobY: lerp(-0.045, 0.042, fling), swayZ: lerp(0.04, -0.05, fling) });
+  }
+  if (has("stargaze", "stars")) { // traces stars with the pointing arm, tiptoe
+    const sweep = holdSine(t * 0.95);
+    return finalize({ ...base, expr: "relief", stance: 0.68,
+      bend: -0.26 + 0.05 * Math.sin(t * 1.9), neckYaw: 0.78 * sweep,
+      neckPitch: -0.85 + 0.16 * Math.cos(t * 0.95), holdL: 0.48, reach: 0.92 + 0.08 * sweep,
+      propTiltR: 22 * sweep, stride: 0.92,
+      tilt: -4 + 2.6 * sweep, headTilt: -6.5 + 3.2 * sweep,
+      bobY: 0.038 + 0.013 * Math.sin(t * 1.9), swayZ: -0.036 + 0.02 * sweep });
+  }
+  if (has("handonjar", "handrests", "withdraw", "calm")) { // press -> lift -> withdraw, relief
+    const p = frac(t / 3 + (has("withdraw") ? 0.45 : has("rests") ? 0.18 : 0));
+    const amp = has("rests") ? 0.55 : 1; // resting hand lifts only halfway
+    const lift = amp * kf(p, [[0, 0], [0.4, 0.1], [0.62, 1], [0.85, 0.85], [1, 0]]);
+    return finalize({ ...base, expr: lift > 0.5 ? "relief" : "earnest", stance: 0.6,
+      bend: lerp(0.44, -0.16, lift), neckPitch: lerp(0.62, -0.38, lift),
+      neckYaw: lerp(-0.2, 0.55, lift), holdL: 0.52,
+      reach: lerp(0.55, 1, lift), propTiltR: 42 * lift,
+      shake: 0.2 * (1 - lift), stride: 0.8,
+      tilt: lerp(3, -3.4, lift), headTilt: lerp(4.5, -5, lift),
+      bobY: lerp(-0.028, 0.03, lift), swayZ: lerp(0.03, -0.036, lift) });
+  }
+  if (has("scroll", "cross")) { // crosses with scroll clutched left, right arm pumps/gestures
+    const w = walkPose(frame / 34, 0.82);
+    const swing = Math.sin(TAU * frac(frame / 34));
+    return finalize({ ...w, expr: "earnest", stance: 0,
+      bend: 0.14 + 0.04 * Math.sin(2 * TAU * frac(frame / 34)),
+      neckYaw: 0.42 - 0.2 * swing, neckPitch: 0.1,
+      holdL: 0.82, reach: 0.12, swing: swing * 1.05, armSwing: swing * 1.05,
+      propTiltL: 8 * swing, shake: 0.06 });
+  }
+  if (has("receive", "accept")) { // both hands out -> take tube -> pull to chest, nod
+    const p = frac(t / 3);
+    const take = kf(p, [[0, 0], [0.35, 0.15], [0.58, 1], [0.85, 1], [1, 0]]);
+    return finalize({ ...base, stance: 0.58,
+      bend: kf(p, [[0, 0.3], [0.35, 0.38], [0.58, 0.52], [0.85, 0.1], [1, 0.3]]),
+      neckPitch: kf(p, [[0, 0.2], [0.58, 0.66], [0.85, -0.1], [1, 0.2]]),
+      neckYaw: 0.4 * Math.sin(t * 1.2), carry: lerp(0.08, 0.92, take),
+      reach: lerp(0.98, 0.2, take), reachL: lerp(0.9, 0.2, take),
+      propTiltR: 18 * (1 - take), stride: 0.8,
+      tilt: 2.6 * Math.sin(t * 1.2), headTilt: 4 * Math.sin(t * 1.2),
+      bobY: kf(p, [[0, 0.008], [0.58, -0.034], [0.85, 0.02], [1, 0.008]]),
+      swayZ: 0.03 * Math.sin(t * 1.2) });
+  }
+  if (has("present")) { // present-sweep: cradle -> sweep arm to court -> point at jar
+    const p = frac(t / 3.2);
+    const gest = has("gesture"); // open explaining arm vs cradling the covered jar
+    const sweep = kf(p, [[0, 0], [0.32, 1], [0.58, 1], [0.8, 0.25], [1, 0]]);
+    return finalize({ ...base, stance: 0.64,
+      bend: kf(p, [[0, 0.24], [0.32, -0.14], [0.58, -0.08], [0.8, 0.42], [1, 0.24]]),
+      neckYaw: kf(p, [[0, -0.15], [0.32, 0.72], [0.58, 0.55], [0.8, -0.3], [1, -0.15]]),
+      neckPitch: kf(p, [[0, 0.3], [0.32, -0.28], [0.8, 0.62], [1, 0.3]]),
+      carry: lerp(gest ? 0.45 : 0.88, gest ? 0.12 : 0.32, sweep), holdL: gest ? 0.42 : 0.7,
+      reach: lerp(0.3, 1, sweep), reachL: gest ? 0.55 * sweep : 0, propTiltR: (gest ? 38 : 22) * sweep, stride: 0.84,
+      tilt: lerp(2, -3.8, sweep), headTilt: lerp(3, -5, sweep),
+      bobY: kf(p, [[0, -0.01], [0.32, 0.03], [0.8, -0.026], [1, -0.01]]),
+      swayZ: lerp(0.02, -0.042, sweep) });
+  }
+  if (has("listen", "ear")) { // ear to the jar, free hand cupped to the other ear
+    const nod = Math.sin(t * 1.9);
+    return finalize({ ...base, stance: 0.58,
+      bend: 0.74 + 0.07 * nod, neckYaw: 0.78 + 0.1 * Math.sin(t * 1.3),
+      neckPitch: 0.72 + 0.1 * nod, holdL: 0.64, reach: -0.72,
+      propTiltR: -26, shake: 0.12, stride: 0.78,
+      tilt: 3.8 + 1.8 * Math.sin(t * 1.3), headTilt: 8.5 + 2.2 * Math.sin(t * 1.3),
+      bobY: -0.038 + 0.012 * nod, swayZ: 0.032 * Math.sin(t * 1.3) });
+  }
+  if (has("vigil", "standbyjar", "stand")) { // vigil cycle: hand on jar -> listen -> scan horizon
+    const p = frac(t / 4.6);
+    const hand = finalize({ ...base, stance: 0.58, bend: 0.46 + 0.07 * Math.sin(t * 1.9),
+      neckYaw: -0.3 + 0.22 * Math.sin(t * 1.2), neckPitch: 0.66 + 0.1 * Math.sin(t * 1.9),
+      holdL: 0.58, reach: 0.62 + 0.14 * Math.sin(t * 1.9), stride: 0.78,
+      tilt: 3 + 1.6 * Math.sin(t * 1.2), headTilt: 4.5 + 2 * Math.sin(t * 1.2),
+      bobY: -0.028 + 0.01 * Math.sin(t * 1.9), swayZ: 0.028 + 0.014 * Math.sin(t * 1.2), shake: 0.14 });
+    const scan = finalize({ ...base, stance: 0.66, bend: -0.1 + 0.06 * Math.sin(t * 1.7),
+      neckYaw: 0.85 * holdSine(t * 1.1), neckPitch: -0.24 + 0.14 * Math.sin(t * 1.7),
+      holdL: 0.58, reach: 0.78 + 0.16 * Math.sin(t * 1.1), propTiltR: 20 * Math.sin(t * 1.1), stride: 0.88,
+      tilt: -3 + 1.8 * Math.sin(t * 1.1), headTilt: -4.5 + 2.4 * Math.sin(t * 1.1),
+      bobY: 0.026 + 0.01 * Math.sin(t * 1.7), swayZ: -0.034 + 0.016 * Math.sin(t * 1.1) });
+    if (p < 0.42) return lerpPose(hand, heroGesturePose("listen", t, frame)!, smoothstep(0.32, 0.42, p));
+    if (p < 0.74) return lerpPose(heroGesturePose("listen", t, frame)!, scan, smoothstep(0.64, 0.74, p));
+    return lerpPose(scan, hand, smoothstep(0.9, 1, p));
+  }
+  if (has("eyes")) { // ECU: gaze darts jar -> court -> west, head follows big
+    return finalize({ ...base, stance: 0.52,
+      bend: 0.14 + 0.08 * Math.sin(t * 2.3),
+      neckYaw: clamp(0.85 * holdSine(t * 1.8) + 0.22 * Math.sin(t * 4.6), -1, 1),
+      neckPitch: 0.42 * Math.sin(t * 2.3),
+      holdL: 0.52, reach: 0.4 + 0.3 * Math.sin(t * 1.8), shake: 0.1, stride: 0.74,
+      tilt: 2.8 * Math.sin(t * 1.8), headTilt: 6.5 * Math.sin(t * 1.8),
+      bobY: 0.012 * Math.sin(t * 2.3), swayZ: 0.032 * Math.sin(t * 1.8) });
+  }
+  if (has("quiet")) { // arms folded, slow scan with listening nods (not frozen)
+    const nod = Math.abs(Math.sin(t * 1.6));
+    return finalize({ ...base, stance: 0.6,
+      bend: 0.1 + 0.15 * nod, neckYaw: 0.82 * holdSine(t * 0.8),
+      neckPitch: 0.42 * nod - 0.08, holdL: 0.74 + 0.14 * Math.sin(t * 1.6), holdR: 0.74 - 0.14 * Math.sin(t * 1.6), stride: 0.8,
+      tilt: 2.6 * Math.sin(t * 0.8), headTilt: 4.2 * Math.sin(t * 0.8),
+      bobY: 0.014 * nod, swayZ: 0.03 * Math.sin(t * 0.8) });
+  }
+  if (has("still", "shoulder", "watch", "hover")) { // foreground shoulder: turns to the action, low gesture
+    const turn = kf(frac(t / 3.4), [[0, 0], [0.4, 1], [0.72, 1], [1, 0]]);
+    return finalize({ ...base, stance: 0.56,
+      bend: lerp(0.2, 0.02, turn), neckYaw: lerp(-0.25, 0.88, turn),
+      neckPitch: lerp(0.34, -0.06, turn), holdL: 0.48,
+      reach: lerp(0.28, 0.8, turn), propTiltR: 18 * turn, stride: 0.76,
+      tilt: lerp(3.2, -2.4, turn), headTilt: lerp(4.5, -3.5, turn),
+      bobY: lerp(-0.012, 0.02, turn) + 0.006 * Math.sin(t * 1.9),
+      swayZ: lerp(0.032, -0.028, turn) });
+  }
+  return null;
+}
+
 /** Map a shot activity string to a pose. Returns null for signature/default. */
 function poseForActivity(id: string, activity: string, t: number, frame: number, drop: number): Pose | null {
   const a = activity.toLowerCase().replace(/[^a-z]/g, "");
   if (!a || a === "signature" || a === "default" || a === "activity") return null;
   const has = (...keys: string[]) => keys.some((k) => a.includes(k));
+  if (id === "zhangHeng") { const h = heroGesturePose(a, t, frame); if (h) return h; }
   if (has("gallop", "ride", "horse", "run")) return gallopPose(frame / 18);
   if (has("sceptical", "skeptical", "brow")) { // official leans in, fan half-open, not laughing yet
-    const p = laughPointPose(t, 0.35); p.expr = "stern"; p.bend = 0.28; p.neckYaw = 0.55;
-    p.propTiltL = 10 * Math.sin(t * 5); return finalize(p);
+    const p = laughPointPose(t, 0.35); p.expr = "stern"; p.bend = 0.42 + 0.08 * Math.sin(t * 1.8);
+    p.neckYaw = 0.72; p.neckPitch = 0.34; p.reach = 0.78; p.stance = 0.62; p.stride = 0.84;
+    p.propTiltL = 18 * Math.sin(t * 5); return finalize(p);
   }
   if (has("freeze")) { // servant freezes with tray: held, trembling, not hopping
     const b = balancePose(t); b.phase = frac(t * 0.55); b.holdL = 0.65; b.holdR = 0.65;
-    b.stance = 0.1; b.shake = 0.35; b.expr = "shock"; b.neckPitch = 0.4; b.wave = undefined; b.reach = 0;
+    b.stance = 0.24; b.shake = 0.55; b.expr = "shock"; b.neckPitch = 0.5; b.wave = undefined; b.reach = 0;
+    b.neckYaw = 0.5 * Math.sin(t * 2.2); b.stride = 0.66; b.bend = 0.22 + 0.06 * Math.sin(t * 3.1);
     return finalize(b);
   }
   if (has("dragons", "countdragon")) { // finger counting dragons round the rim
-    const p = pointPose(t); p.holdL = 0.55; p.expr = "focused"; p.stance = 0.35; p.phase = frac(t * 0.4);
-    p.neckYaw = 0.7 * holdSine(t * 1.1); p.neckPitch = 0.25; p.reach = 0.85;
+    const p = pointPose(t); p.holdL = 0.62; p.expr = "focused"; p.stance = 0.62; p.phase = frac(t * 0.4);
+    p.neckYaw = 0.88 * holdSine(t * 1.05); p.neckPitch = 0.55 + 0.16 * Math.max(0, Math.sin(t * 5.2));
+    p.reach = 0.9; p.bend = 0.5; p.stride = 0.84;
+    p.propTiltR = 26 * Math.max(0, Math.sin(t * 5.2)) ** 3 - 6; p.bobY = -0.02 + 0.016 * Math.abs(Math.sin(t * 5.2));
     return finalize(p);
   }
   if (has("silk", "bolt")) return presentPose(t);
   if (has("shield")) { // farmer shields eyes, watching the road, hoe on shoulder
-    return finalize({ mode: "stand", expr: "alarmed", phase: frac(t * 0.4), stance: 0.4, bend: 0.08,
-      neckYaw: 0.6 * holdSine(t * 0.9), neckPitch: -0.2, holdR: 0.55, reachL: -0.55, hoeRest: 1,
-      stride: 0.45, tilt: 1.5 * Math.sin(t * 1.2), headTilt: 2, bobY: 0.006 * Math.sin(t * 2), swayZ: 0.012 * Math.sin(t * 1.2) });
+    return finalize({ mode: "stand", expr: "alarmed", phase: frac(t * 0.4), stance: 0.62, bend: 0.1 + 0.07 * Math.sin(t * 1.4),
+      neckYaw: 0.85 * holdSine(t * 0.9), neckPitch: -0.32, holdR: 0.62, reachL: -0.78, hoeRest: 1,
+      stride: 0.82, tilt: 2.6 * Math.sin(t * 1.2), headTilt: 3.5, bobY: 0.012 * Math.sin(t * 2), swayZ: 0.024 * Math.sin(t * 1.2) });
   }
   if (has("tongs", "seatdragon", "placeball")) { // careful two-hand placement work
-    return finalize({ mode: "stand", expr: "focused", phase: frac(t * 0.45), stance: 0.5,
-      bend: 0.5 + 0.08 * Math.sin(t * 1.8), neckPitch: 0.6, neckYaw: 0.25 * Math.sin(t * 1.1),
-      holdL: 0.55, reach: 0.8 + 0.12 * Math.sin(t * 1.8), propTiltR: 14 * Math.sin(t * 1.8),
-      shake: 0.12, stride: 0.5, tilt: 2 * Math.sin(t * 1.4), headTilt: 2,
-      bobY: -0.015 + 0.005 * Math.sin(t * 2.2), swayZ: 0.014 * Math.sin(t * 1.4),
+    return finalize({ mode: "stand", expr: "focused", phase: frac(t * 0.45), stance: 0.72,
+      bend: 0.62 + 0.14 * Math.sin(t * 1.8), neckPitch: 0.78, neckYaw: 0.42 * Math.sin(t * 1.1),
+      holdL: 0.62, reach: 0.82 + 0.18 * Math.sin(t * 1.8), propTiltR: 26 * Math.sin(t * 1.8),
+      shake: 0.2, stride: 0.88, tilt: 3.2 * Math.sin(t * 1.4), headTilt: 3.5,
+      bobY: -0.026 + 0.01 * Math.sin(t * 2.2), swayZ: 0.026 * Math.sin(t * 1.4),
       founderTool: "hammer", apprenticeProp: "none" });
   }
-  if (has("setdown", "lantern")) { const l = liftPose(t); l.expr = "smile_closed"; l.stance = 0.4; return finalize(l); }
+  if (has("setdown", "lantern")) { const l = liftPose(t); l.expr = "smile_closed"; l.stance = 0.66; return finalize(l); }
   if (has("stargaze", "stars")) {
-    const p = presentListenPose(t); p.neckPitch = -0.55; p.bend = -0.05; p.expr = "relief"; return finalize(p);
+    const p = pointPose(t); p.neckPitch = -0.82; p.bend = -0.22; p.expr = "relief"; p.stance = 0.66; p.stride = 0.9; return finalize(p);
   }
   if (has("handonjar", "handrests", "withdraw", "calm")) {
-    return finalize({ mode: "stand", expr: "relief", phase: frac(t * 0.35), stance: 0.3, bend: 0.18,
-      neckYaw: 0.25 * Math.sin(t * 0.8), neckPitch: 0.3, holdL: 0.55, reach: 0.55,
-      stride: 0.3, tilt: 1.2 * Math.sin(t * 1.1), headTilt: 1.5,
-      bobY: 0.005 * Math.sin(t * 1.7), swayZ: 0.01 * Math.sin(t * 1.1) });
+    const liftK = kf(frac(t / 3), [[0, 0], [0.4, 0.1], [0.62, 1], [0.85, 0.85], [1, 0]]);
+    return finalize({ mode: "stand", expr: "relief", phase: frac(t * 0.35), stance: 0.6,
+      bend: lerp(0.44, -0.14, liftK), neckYaw: lerp(-0.2, 0.55, liftK), neckPitch: lerp(0.6, -0.36, liftK),
+      holdL: 0.55, reach: lerp(0.55, 1, liftK), propTiltR: 40 * liftK,
+      stride: 0.8, tilt: lerp(3, -3.2, liftK), headTilt: lerp(4.5, -5, liftK),
+      bobY: lerp(-0.028, 0.028, liftK), swayZ: lerp(0.03, -0.034, liftK), shake: 0.18 * (1 - liftK) });
   }
   if (has("grip")) { // gripping cloth/spear, micro-tremble
     const p = id === "guard" ? marchScanPose(t) : presentListenPose(t);
-    p.shake = Math.max(p.shake ?? 0, 0.35); p.holdR = 0.65; return finalize(p);
+    p.shake = Math.max(p.shake ?? 0, 0.48); p.holdR = 0.72;
+    p.bend = (p.bend ?? 0) + 0.09 * Math.sin(t * 2.4); p.stance = Math.max(p.stance ?? 0, 0.6);
+    p.tilt = (p.tilt ?? 0) + 2.4 * Math.sin(t * 2.4); return finalize(p);
   }
   if (has("snap", "turntoward")) return shockPose(Math.max(drop, 0.55), t, SHOCK_DIR[id] ?? 1, SHOCK_HOP[id] ?? 0.04);
   if (has("unveil", "whip")) {
-    const p = pointPose(t); p.holdL = 0.4; p.expr = "earnest"; p.bend = 0.25; p.neckPitch = 0.2;
-    p.propTiltR = 30 * Math.sin(t * 3.2); p.stance = 0.45; p.phase = frac(t * 0.45); return finalize(p);
+    const p = pointPose(t); p.holdL = 0.5; p.expr = "earnest";
+    p.bend = 0.3 + 0.45 * Math.sin(t * 1.6); p.neckPitch = 0.2 - 0.55 * Math.sin(t * 1.6);
+    p.propTiltR = 52 * Math.sin(t * 3.2); p.stance = 0.7; p.stride = 0.92; p.phase = frac(t * 0.45);
+    p.bobY = 0.02 + 0.03 * Math.sin(t * 1.6); return finalize(p);
   }
-  if (has("rise")) { const p = solemnScanPose(t); p.bend = -0.06; p.neckPitch = -0.15; p.expr = "solemn"; return finalize(p); }
-  if (has("kneel")) { const b = bowPose(0.92, t, BOW_DEPTH[id] ?? 0.85); b.expr = "earnest"; return b; }
+  if (has("rise")) { const p = solemnScanPose(t); p.bend = -0.14 + 0.05 * Math.sin(t * 1.4);
+    p.neckPitch = -0.34; p.expr = "solemn"; p.stance = 0.52; p.stride = 0.72;
+    p.reach = 0.72; delete p.holdR; p.bobY = 0.028 + 0.01 * Math.sin(t * 1.4); return finalize(p); }
+  if (has("kneel")) { const b = bowPose(0.92, t, BOW_DEPTH[id] ?? 0.85); b.expr = "earnest"; b.bobY = (b.bobY ?? 0) - 0.34; b.stride = 0.25; b.stance = 0.08; return b; }
   if (has("shock", "startle", "react", "freeze", "clang")) {
     const pulse = drop > 0.02 ? drop : Math.exp(-2.6 * frac(t / 1.7));
     return shockPose(pulse, t, SHOCK_DIR[id] ?? 1, SHOCK_HOP[id] ?? 0.05);
@@ -1085,29 +1350,52 @@ function poseForActivity(id: string, activity: string, t: number, frame: number,
   if (has("bellows")) return bellowsPose(t);
   if (has("hoe", "farm", "dig")) return hoePose(t);
   if (has("marchscan", "patrol", "march")) return marchScanPose(t);
+  if (has("hop")) { const h = hopPose(t); if (id === "servantGirl") { h.holdL = 0.62; h.holdR = 0.62; h.expr = "shock"; h.shake = 0.45; } return finalize(h); }
+  if (has("unroll", "drawline")) { // unrolls the scroll, draws the west line
+    const draw = cycle01(t * 2.2);
+    return finalize({ mode: "stand", expr: "focused", phase: frac(t * 0.45), stance: 0.62,
+      bend: 0.4 + 0.12 * draw, neckPitch: 0.7, neckYaw: lerp(-0.5, 0.6, draw),
+      holdL: 0.74, reach: 0.38 + 0.58 * draw, propTiltR: 24 * Math.sin(t * 4.4),
+      stride: 0.82, tilt: 2.6 * Math.sin(t * 2.2), headTilt: lerp(-4, 5, draw),
+      bobY: -0.018 + 0.014 * Math.abs(Math.sin(t * 4.4)), swayZ: 0.026 * Math.sin(t * 2.2) });
+  }
+  if (has("brushstops", "stopwriting", "lookup")) { // brush halted mid-air, head up listening
+    return finalize({ mode: "stand", expr: "alarmed", phase: frac(t * 0.4), stance: 0.58,
+      bend: 0.08 + 0.06 * Math.sin(t * 1.7), neckPitch: -0.5, neckYaw: 0.78 * holdSine(t * 1.2),
+      holdL: 0.7, reach: 0.74, propTiltR: -28, shake: 0.22, stride: 0.74,
+      tilt: 2.6 * Math.sin(t * 1.2), headTilt: 5 * Math.sin(t * 1.2),
+      bobY: 0.016 + 0.008 * Math.sin(t * 1.7), swayZ: 0.026 * Math.sin(t * 1.2) });
+  }
   if (has("writebrush", "write", "record", "note", "brush")) {
     if (has("close")) { // scribe closes record, slips raised
-      return finalize({ mode: "stand", expr: "relief", phase: frac(t * 0.4), stance: 0.3, bend: -0.1,
-        neckYaw: 0.3 * Math.sin(t * 1.2), neckPitch: -0.15, holdL: 0.75, holdR: 0.75, stride: 0.3,
-        tilt: 1.5 * Math.sin(t * 1.4), headTilt: 2, bobY: 0.012 * Math.abs(Math.sin(t * 2.4)), swayZ: 0.015 * Math.sin(t * 1.4) });
+      return finalize({ mode: "stand", expr: "relief", phase: frac(t * 0.4), stance: 0.58, bend: -0.16,
+        neckYaw: 0.5 * Math.sin(t * 1.2), neckPitch: -0.3, holdL: 0.82, holdR: 0.82, stride: 0.74,
+        tilt: 2.6 * Math.sin(t * 1.4), headTilt: 3.5, bobY: 0.026 * Math.abs(Math.sin(t * 2.4)), swayZ: 0.028 * Math.sin(t * 1.4) });
     }
     return writeBrushPose(t);
   }
   if (has("solemn", "throne", "court")) return solemnScanPose(t);
   if (has("scan")) return id === "emperor" ? solemnScanPose(t) : marchScanPose(t);
-  if (has("count", "coin")) { const c = countPose(t); c.holdL = 0.7; c.stance = 0.45; c.phase = frac(t * 0.45); return finalize(c); }
+  if (has("count", "coin")) { const c = countPose(t); c.holdL = 0.76; c.stance = 0.62; c.phase = frac(t * 0.45); return finalize(c); }
   if (has("stagger", "exhaust", "gasp")) return staggerPose(t);
   if (has("bow")) { const b = bowPose(0.82 + 0.18 * Math.sin(t * 1.1), t, BOW_DEPTH[id] ?? 0.65); if (id === "emperor") b.expr = "relief"; return b; }
   if (has("receive", "report", "accept")) {
-    const p = carryPose(0.9, t); p.bend = 0.3; p.expr = "earnest"; p.holdL = 0.85; p.holdR = 0.85;
-    p.stance = 0.3; p.phase = frac(t * 0.4); p.neckPitch = 0.35;
-    return finalize(p);
+    const take = kf(frac(t / 3), [[0, 0], [0.35, 0.15], [0.58, 1], [0.85, 1], [1, 0]]);
+    return finalize({ mode: "stand", expr: "earnest", phase: frac(t * 0.4), stance: 0.56,
+      bend: kf(frac(t / 3), [[0, 0.34], [0.58, 0.56], [0.85, 0.14], [1, 0.34]]),
+      neckPitch: kf(frac(t / 3), [[0, 0.24], [0.58, 0.7], [0.85, -0.08], [1, 0.24]]),
+      neckYaw: 0.42 * Math.sin(t * 1.1), carry: lerp(0.1, 0.94, take),
+      reach: lerp(0.98, 0.2, take), reachL: lerp(0.9, 0.2, take), stride: 0.8,
+      tilt: 2.6 * Math.sin(t * 1.1), headTilt: 4 * Math.sin(t * 1.1),
+      bobY: kf(frac(t / 3), [[0, 0.01], [0.58, -0.036], [0.85, 0.022], [1, 0.01]]),
+      swayZ: 0.03 * Math.sin(t * 1.1) });
   }
   if (has("carryjarwalk", "carrywalk", "walk", "cross", "stride", "travel", "shuttle", "basket")) {
     if (id === "scribeWoman") { // slips clutched, watching the jar
       const w = walkPose(frame / 34, 0.72);
-      return finalize({ ...w, expr: "earnest", bend: 0.12, neckYaw: 0.45, neckPitch: 0.2,
-        holdL: 0.75, holdR: 0.75, swing: (w.swing ?? 0) * 0.12, armSwing: (w.armSwing ?? 0) * 0.12, stance: 0 });
+      return finalize({ ...w, expr: "earnest", bend: 0.16, neckYaw: 0.58 + 0.2 * Math.sin(t * 1.3), neckPitch: 0.24,
+        holdL: 0.82, holdR: 0.82, swing: (w.swing ?? 0) * 0.18, armSwing: (w.armSwing ?? 0) * 0.18, stance: 0,
+        bobY: (w.bobY ?? 0) * 1.15 + 0.005, shake: 0.07 });
     }
     const w = carryJarWalkPose(t, id === "servantGirl" ? 0.55 : 0.7);
     if (id === "apprenticeBoy") { w.apprenticeProp = "basket"; w.expr = "grin"; }
@@ -1118,40 +1406,49 @@ function poseForActivity(id: string, activity: string, t: number, frame: number,
       const b = balancePose(t); b.phase = frac(t * 0.55); b.holdL = 0.6; b.neckPitch = 0.3;
       return finalize(b);
     }
-    const c = carryPose(0.8, t); c.stance = 0.4; c.phase = frac(t * 0.45); return finalize(c);
+    const c = carryPose(0.85, t); c.stance = 0.66; c.phase = frac(t * 0.45); return finalize(c);
   }
   if (has("beckon", "present", "sell", "market", "wave", "fan")) {
     if (id === "marketWoman") return presentPose(t);
     if (id === "teaSeller") return teaPourPose(t);
     if (id === "zhangHeng") return presentListenPose(t);
-    if (id === "messenger") { const b = bowPose(0.9, t, 0.9); b.expr = "earnest"; return b; }
+    if (id === "messenger") { const b = bowPose(0.9 + 0.1 * Math.sin(t * 1.6), t, 0.95); b.expr = "earnest"; return b; }
     if (id === "courtOfficial") return laughPointPose(t, 0.7);
     return presentPose(t);
   }
   if (has("point", "direction", "west")) {
     if (id === "farmerWitness") {
-      return finalize({ mode: "stand", expr: "alarmed", phase: frac(t * 0.4), stance: 0.35, bend: 0.35,
-        neckYaw: -0.5, neckPitch: 0.5, holdR: 0.55, reachL: 0.9, hoeRest: 1, shake: 0.25, stride: 0.5,
-        tilt: 2 * Math.sin(t * 2), headTilt: 3, bobY: 0.008 * Math.sin(t * 17), swayZ: 0.02 * Math.sin(t * 2) });
+      return finalize({ mode: "stand", expr: "alarmed", phase: frac(t * 0.4), stance: 0.58, bend: 0.46,
+        neckYaw: -0.68, neckPitch: 0.62, holdR: 0.62, reachL: 1, hoeRest: 1, shake: 0.38, stride: 0.84,
+        tilt: 3.2 * Math.sin(t * 2), headTilt: 4.5, bobY: 0.014 * Math.sin(t * 17), swayZ: 0.034 * Math.sin(t * 2) });
     }
-    const p = pointPose(t); p.holdL = 0.6; p.stance = 0.4; p.phase = frac(t * 0.4);
+    const p = pointPose(t); p.holdL = 0.66; p.stance = 0.66; p.phase = frac(t * 0.4);
     if (id === "zhangHeng" || id === "messenger") p.expr = "earnest";
     return finalize(p);
   }
   if (has("pour")) return id === "teaSeller" ? teaPourPose(t) : pourPose(t);
+  if (has("stepback")) { // steps back from the jar, hands up, watching
+    return finalize({ mode: "stand", expr: "alarmed", phase: frac(t * 0.5), stance: 0.84,
+      bend: -0.16 + 0.08 * Math.sin(t * 2.1), neckYaw: 0.66 * holdSine(t * 1.3), neckPitch: 0.42,
+      holdL: 0.5, reach: 0.68 + 0.2 * Math.sin(t * 2.1), reachL: 0.55, shake: 0.3, stride: 0.98,
+      tilt: 3.4 * Math.sin(t * 1.3), headTilt: 5 * Math.sin(t * 1.3),
+      bobY: 0.024 * Math.abs(Math.sin(t * 4.2)), swayZ: 0.042 * Math.sin(t * 1.3),
+      founderTool: id === "bronzeFounder" ? "hammer" : undefined,
+      apprenticeProp: id === "apprenticeBoy" ? "none" : undefined });
+  }
   if (has("listen", "inspect", "study", "watch", "hover", "peer", "vigil", "witness", "sober", "quiet", "presentlisten")) {
     // watching is still work: each character watches from inside their
     // signature activity (guard scans, scribe writes, farmer rests on hoe)
     if (id === "scribeWoman") return writeBrushPose(t);
     if (id === "guard") return marchScanPose(t);
     if (id === "emperor") return solemnScanPose(t);
-    if (id === "courtOfficial") { const p = laughPointPose(t, 0.3); p.expr = "neutral"; return finalize(p); }
+    if (id === "courtOfficial") { const p = laughPointPose(t, 0.45); p.expr = "neutral"; p.bend = 0.36; p.neckYaw = 0.66; return finalize(p); }
     if (id === "farmerWitness") {
-      return finalize({ mode: "stand", expr: "alarmed", phase: frac(t * 0.4), stance: 0.35, bend: 0.3,
-        neckYaw: -0.45, neckPitch: 0.45, holdR: 0.55, reachL: 0.85, hoeRest: 1, shake: 0.2, stride: 0.5,
-        tilt: 2 * Math.sin(t * 2), headTilt: 3, bobY: 0.008 * Math.sin(t * 15), swayZ: 0.018 * Math.sin(t * 2) });
+      return finalize({ mode: "stand", expr: "alarmed", phase: frac(t * 0.4), stance: 0.58, bend: 0.42,
+        neckYaw: -0.64, neckPitch: 0.58, holdR: 0.62, reachL: 0.96, hoeRest: 1, shake: 0.32, stride: 0.84,
+        tilt: 3.2 * Math.sin(t * 2), headTilt: 4.5, bobY: 0.014 * Math.sin(t * 15), swayZ: 0.032 * Math.sin(t * 2) });
     }
-    if (id === "servantGirl") { const b = balancePose(t); b.phase = frac(t * 0.55); b.holdL = 0.6; b.neckPitch = 0.35; return finalize(b); }
+    if (id === "servantGirl") { const b = balancePose(t); b.phase = frac(t * 0.55); b.holdL = 0.66; b.neckPitch = 0.42; return finalize(b); }
     if (id === "bronzeFounder") return hammerPose(t);
     if (id === "apprenticeBoy") return bellowsPose(t);
     if (id === "marketWoman") return presentPose(t);
@@ -1208,8 +1505,8 @@ export function activityPose(
         ...pose, mode: walk.mode, phase: walk.phase, stride: walk.stride, lift: walk.lift,
         swing: (walk.swing ?? 0) * (1 - 0.8 * holdAmt),
         armSwing: (walk.armSwing ?? 0) * (1 - 0.8 * holdAmt),
-        stance: 0, bobY: (walk.bobY ?? 0) + Math.max(0, pose.bobY) * 0.4,
-        swayZ: walk.swayZ,
+        stance: 0, bobY: (walk.bobY ?? 0) * 1.15 + Math.max(0, pose.bobY) * 0.5,
+        swayZ: walk.swayZ * 1.1,
       });
     }
   }
@@ -1234,13 +1531,16 @@ export function activityPose(
   const ph = seedPhase(seed);
   pose = finalize({
     ...pose,
-    bobY: pose.bobY + 0.0035 * Math.sin(tt * 1.7 + ph),
-    swayZ: pose.swayZ + 0.005 * Math.sin(tt * 0.9 + ph),
-    neckYaw: clamp((pose.neckYaw ?? 0) + 0.04 * Math.sin(tt * 0.6 + ph * 2), -1, 1),
+    bobY: pose.bobY + 0.0065 * Math.sin(tt * 1.7 + ph),
+    swayZ: pose.swayZ + 0.009 * Math.sin(tt * 0.9 + ph),
+    neckYaw: clamp((pose.neckYaw ?? 0) + 0.075 * Math.sin(tt * 0.6 + ph * 2), -1, 1),
+    neckPitch: clamp((pose.neckPitch ?? 0) + 0.045 * Math.sin(tt * 0.85 + ph), -1, 1),
+    tilt: (pose.tilt ?? 0) + 0.9 * Math.sin(tt * 0.65 + ph),
+    headTilt: (pose.headTilt ?? 0) + 1.4 * Math.sin(tt * 0.8 + ph * 1.7),
   });
   // stance stepping phase frame-locked so chunk machines agree exactly
   if (pose.mode === "stand" && (pose.stance ?? 0) > 0.03)
-    pose.phase = frac(frame / 40 + (spec?.off ?? 0) * 0.13);
+    pose.phase = frac(frame / 33 + (spec?.off ?? 0) * 0.13); // ~0.9 s stance-step cycle
   pose.blink = (pose.shake ?? 0) > 0.45 || pose.expr === "shock" ? 0 : blinkAt(frame, seed);
   pose.fat = spec?.fat ?? DEFAULT_FAT;
   return pose;

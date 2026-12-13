@@ -9,13 +9,22 @@
 //     yahan jaan-boojh kar ghayab hai.)
 //   - FAT SIDE-SHADE EXTRUSION: har character cast.ts FAT default
 //     (0.15–0.85, rig-details spec) (toon.ts
-//     wider torso/head/limbs) + card halka x-scale, aur peeche DO
-//     stepped side-shade silhouette layers motay z-offset par, har
-//     layer pichli se halki bari aur gehri rangat wali. Camera ghume
-//     to character ke peeche gehri plum extrusion band nazar aata
-//     hai — moti cutout, flat kagaz wala feel nahi, aur safed
-//     kinara bhi nahi: side-shade character ki apni silhouette hai,
-//     material rang se multiply ho kar gehri ho jati hai.
+//     wider torso/head/limbs) + card halka x-scale, aur peeche TEEN
+//     stepped side-shade silhouette layers gehray z-offset par
+//     (kul ~0.11–0.15 m motai), har layer pichli se halki bari,
+//     halki si screen-right khiski hui aur gehri rangat wali.
+//     Front-on sirf patli si right-side shade sliver (toon light
+//     left se hai) — uniform halo/border NAHI banta; camera ghume
+//     to peeche graduated plum extrusion band khulta hai — moti
+//     cutout, flat kagaz wala feel nahi, aur safed kinara bhi
+//     nahi: side-shade character ki apni silhouette hai, material
+//     rang se multiply ho kar gehri ho jati hai.
+//   - READABILITY: SU +6% aur chotay characters ke spec scale
+//     barhaye (wide shot mein chehra/activity parhi jaye), texture
+//     resolution upar, aur alphaTest 0.5 -> 0.26 taake mipmap mein
+//     patli stick limbs/props wide shot mein ghayab na hon (0.2
+//     alpha wala contact-shadow ellipse phir bhi discard rehta
+//     hai, solid blob nahi banta).
 //   - CANVAS PADDING: design canvas 600x1000 ke gird PAD_X/PAD_TOP/
 //     PAD_BOT margins taake oonchay props (guard ka neza, emperor ka
 //     taaj, messenger ka banner) clip na hon; card geometry usi
@@ -72,19 +81,22 @@ type Spec = { id: CastId; scale: number; /** blink/shake desync seed */ phase: n
 // Order matters: [0]=hero (zhangHeng), [1]=companion (scribeWoman),
 // baqi 10. Placements/activities/visibility har frame shot se aate hain
 // (update state); buildCast placements sirf initial jagah hain.
+// Scale readability pass: chotay/youth builds ko upar uthaya taake
+// wide shot mein bhi activity parhi jaye; relative qad (emperor/
+// guard oonchay, apprentice/servant chotay) barqarar hai.
 const SPECS: Spec[] = [
-  { id: "zhangHeng", scale: 1.02, phase: 0 },
-  { id: "scribeWoman", scale: 0.98, phase: 17 },
+  { id: "zhangHeng", scale: 1.03, phase: 0 },
+  { id: "scribeWoman", scale: 1.0, phase: 17 },
   { id: "emperor", scale: 1.14, phase: 31 },
-  { id: "courtOfficial", scale: 1.04, phase: 43 },
-  { id: "bronzeFounder", scale: 1.08, phase: 7 },
-  { id: "apprenticeBoy", scale: 0.88, phase: 23 },
-  { id: "servantGirl", scale: 0.92, phase: 53 },
-  { id: "guard", scale: 1.1, phase: 67 },
-  { id: "teaSeller", scale: 0.96, phase: 11 },
-  { id: "marketWoman", scale: 0.98, phase: 37 },
-  { id: "messenger", scale: 1.05, phase: 71 },
-  { id: "farmerWitness", scale: 1.03, phase: 83 },
+  { id: "courtOfficial", scale: 1.05, phase: 43 },
+  { id: "bronzeFounder", scale: 1.09, phase: 7 },
+  { id: "apprenticeBoy", scale: 0.93, phase: 23 },
+  { id: "servantGirl", scale: 0.97, phase: 53 },
+  { id: "guard", scale: 1.11, phase: 67 },
+  { id: "teaSeller", scale: 1.0, phase: 11 },
+  { id: "marketWoman", scale: 1.01, phase: 37 },
+  { id: "messenger", scale: 1.06, phase: 71 },
+  { id: "farmerWitness", scale: 1.04, phase: 83 },
 ];
 
 export const CAST_IDS: CastId[] = SPECS.map((s) => s.id);
@@ -95,10 +107,10 @@ export const CAST_IDS: CastId[] = SPECS.map((s) => s.id);
 // bend mein bahar jate haath/props ke liye, PAD_BOT talwon ke neeche
 // side-shade extrusion ke liye. Border ke liye koi margin nahi —
 // border hai hi nahi.
-const SU = 0.00216; // metres per design unit: adult ~1.68 m
-const PAD_X = 90, PAD_TOP = 300, PAD_BOT = 40;
-const DW = 600 + 2 * PAD_X; // 780 design units wide
-const DH = 1000 + PAD_TOP + PAD_BOT; // 1340 design units tall
+const SU = 0.00229; // metres per design unit: adult ~1.78 m (+6% readability; camera HERO.height 1.68 se sync darkaar)
+const PAD_X = 125, PAD_TOP = 300, PAD_BOT = 60; // PAD_X/BOT barhaye: hoe blade/fan/tray reach+bend+propTilt extremes clip na hon
+const DW = 600 + 2 * PAD_X; // 850 design units wide
+const DH = 1000 + PAD_TOP + PAD_BOT; // 1360 design units tall
 const cardGeo = (() => {
   const g = new THREE.PlaneGeometry(DW * SU, DH * SU);
   // UV poora padded canvas hai; design x=300 canvas ke centre (PAD_X
@@ -111,12 +123,15 @@ const cardGeo = (() => {
 // ---------------- texture cache (snapped/quantized options) ----------------
 // Har numeric opt apni grid par snap hota hai PEHLE, phir key banti hai
 // aur wahi snapped opts draw hote hain — chunk-safe determinism.
+// Snap grid bareek ki hai: purani moti grid choti activity harkat
+// (look/reach/swing) ko quantize kar ke kha jati thi aur motion
+// steppy lagta tha. Grid phir bhi deterministic hai (chunk-safe).
 const SNAP: Partial<Record<keyof FrontOpts, number>> = {
-  phase: 1 / 24, look: 0.2, tilt: 1.2, headTilt: 1.2, wave: 0.2, waveL: 0.2,
-  bend: 1.6, neckYaw: 0.12, neckPitch: 2, carry: 0.08, reach: 0.1, reachL: 0.1,
-  holdL: 0.08, holdR: 0.08, propTiltL: 3, propTiltR: 3, stance: 0.05, swing: 0.1,
+  phase: 1 / 36, look: 0.12, tilt: 0.8, headTilt: 0.8, wave: 0.12, waveL: 0.12,
+  bend: 1.0, neckYaw: 0.08, neckPitch: 1.5, carry: 0.06, reach: 0.06, reachL: 0.06,
+  holdL: 0.06, holdR: 0.06, propTiltL: 2, propTiltR: 2, stance: 0.04, swing: 0.06,
   teaStream: 0.1, hoeRest: 0.1,
-  fat: 0.02, armSwing: 0.1, stride: 0.05, lift: 4, light: 0.05, seed: 1,
+  fat: 0.02, armSwing: 0.1, stride: 0.04, lift: 4, light: 0.05, seed: 1,
 };
 
 function snappedOpts(raw: FrontOpts): FrontOpts {
@@ -149,7 +164,7 @@ function optsKey(id: CastId, o: FrontOpts, hiRes: boolean): string {
 
 type TexEntry = { tex: THREE.CanvasTexture };
 const texCache = new Map<string, TexEntry>();
-const MAX_TEX = 320;
+const MAX_TEX = 224; // bareek snap + bari texture: GPU cache hadd mein rakho (miss = wahi deterministic redraw)
 
 /** Character seedha padded canvas par — NO silhouette, NO dilation,
  *  NO white border. Sirf cast.ts ki apni ink outline hai jo design
@@ -162,7 +177,7 @@ function textureFor(id: CastId, rawOpts: FrontOpts, hiRes: boolean): THREE.Canva
     texCache.delete(key); texCache.set(key, hit);
     return hit.tex;
   }
-  const k = hiRes ? 1.25 : 0.95; // px per design unit
+  const k = hiRes ? 1.35 : 1.1; // px per design unit (close-up chehra/props crisp, wide mein ink moti)
   const W = Math.round(DW * k), H = Math.round(DH * k);
 
   const cv = document.createElement("canvas");
@@ -204,27 +219,43 @@ export type CastState = {
 };
 
 /** rig normalized units -> renderer degrees (REDESIGN_ACTIVITIES §1.2):
- *  bend x26, neckPitch x24, baqi direct. swing instantaneous hai,
- *  armSwing multiplier neutral 1 (swing jeet-ta hai toon/cast mein). */
+ *  bend x26, neckPitch x24 (spec bridge, nahi chheda). Baqi activity
+ *  amplitude integration yahan barhai hai taake wide/medium shot
+ *  mein kaam parha jaye: stride/stance/swing/reach/wave/propTilt/
+ *  tilt halka boost, lekin carry/hold NAHI (haath prop grip par
+ *  rehne chahiye, overshoot grip todta hai). swing instantaneous
+ *  hai, armSwing multiplier neutral 1 (swing jeet-ta hai toon mein). */
 function rigToFront(pose: RigPose, id: CastId): FrontOpts {
   const { bobY: _bobY, swayZ: _swayZ, ...rest } = pose;
+  const stance = clamp((pose.stance ?? 0) * 1.3, 0, 1);
   return {
     ...rest,
     bend: clamp((pose.bend ?? 0) * 26, -60, 60),
     neckPitch: clamp((pose.neckPitch ?? 0) * 24, -45, 45),
     armSwing: 1,
+    stance,
+    swing: clamp((pose.swing ?? pose.armSwing ?? 0) * 1.22, -1.4, 1.4),
+    reach: clamp((pose.reach ?? 0) * 1.15, -1, 1),
+    reachL: clamp((pose.reachL ?? 0) * 1.15, -1, 1),
+    ...(pose.wave !== undefined ? { wave: clamp(pose.wave * 1.1, -1, 1) } : {}),
+    ...(pose.waveL !== undefined ? { waveL: clamp(pose.waveL * 1.1, -1, 1) } : {}),
+    propTiltL: clamp((pose.propTiltL ?? 0) * 1.18, -85, 85),
+    propTiltR: clamp((pose.propTiltR ?? 0) * 1.18, -85, 85),
+    tilt: clamp((pose.tilt ?? 0) * 1.15, -16, 16),
+    headTilt: clamp((pose.headTilt ?? 0) * 1.15, -18, 18),
     stride: pose.mode === "stand"
-      ? Math.max(pose.stride ?? 0, (pose.stance ?? 0) * 0.9)
-      : pose.stride,
+      ? Math.max(pose.stride ?? 0, stance * 1.05)
+      : clamp((pose.stride ?? 0) * 1.15, 0, 1.65),
     fat: FAT[id],
   };
 }
 
+type CardMesh = THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
 type Rig = {
   spec: Spec; group: THREE.Group; card: THREE.Group;
-  front: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
-  mid: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
-  back: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
+  front: CardMesh;
+  /** peeche ki graduated side-shade extrusion layers (front se door ki tartib) */
+  shades: CardMesh[];
   residual: number; pitch: number;
 };
 
@@ -239,41 +270,51 @@ function buildRig(spec: Spec, placement: Placement): Rig {
 
   // Fat volume: card halka chaura (x-scale centre se, ground origin wahi)
   const fat = FAT[spec.id];
-  const xScale = 1 + fat * 0.09;
-  // Peeche do stepped side-shade silhouettes motay offset par: camera
-  // ghume to character ke peeche gehri plum extrusion band nazar
-  // aata hai (moti cutout, flat kagaz nahi). Koi safed border nahi —
-  // yeh layers character ki apni silhouette hain, material rang se
-  // multiply ho kar gehri side-shade ban jati hain. Har layer pichli
-  // se halki bari hai taake kinara stepped extrusion ki tarah parhe.
-  const backMat = new THREE.MeshBasicMaterial({
-    alphaTest: 0.5, side: THREE.DoubleSide, color: new THREE.Color("#382a40"),
-  });
-  const back = new THREE.Mesh(cardGeo, backMat);
-  back.position.z = -(0.066 + fat * 0.055); // fat 0.15..0.85 -> -0.074..-0.113
-  back.scale.set(xScale * 1.055, 1.016, 1);
-  card.add(back);
+  const xScale = 1 + fat * 0.12;
+  // Peeche TEEN graduated side-shade silhouettes gehray z-offset par
+  // (kul motai fat 0.15 par ~0.11 m, 0.85 par ~0.15 m). Har layer
+  // pichli se bohat halki bari (perspective ki talafi) aur halki si
+  // screen-right khiski hui hai: front-on sirf patli right sliver
+  // dikhti hai (toon light left se — volume parha jata hai), charon
+  // taraf uniform halo/border NAHI banta. Camera ghume to graduated
+  // plum extrusion band khulta hai (moti cutout, flat kagaz nahi).
+  // Koi safed border nahi — layers character ki apni silhouette
+  // hain, material rang se multiply ho kar gehri side-shade banti
+  // hain. alphaTest front se ooncha rakha taake shade front se
+  // bahar phail kar kinara na banaye.
+  const SHADE_LAYERS = [
+    { z: 0.03 + fat * 0.02, sx: 1.01, sy: 1.003, dx: 0.006, color: "#6b5578" },
+    { z: 0.062 + fat * 0.04, sx: 1.022, sy: 1.006, dx: 0.012, color: "#4a3757" },
+    { z: 0.098 + fat * 0.062, sx: 1.036, sy: 1.01, dx: 0.018, color: "#2e2138" },
+  ];
+  const shades: CardMesh[] = [];
+  for (const layer of [...SHADE_LAYERS].reverse()) { // gehri layer pehle add (draw tartib saaf)
+    const mat = new THREE.MeshBasicMaterial({
+      alphaTest: 0.34, side: THREE.DoubleSide, color: new THREE.Color(layer.color),
+    });
+    const mesh = new THREE.Mesh(cardGeo, mat);
+    mesh.position.set(layer.dx, 0, -layer.z);
+    mesh.scale.set(xScale * layer.sx, layer.sy, 1);
+    card.add(mesh);
+    shades.unshift(mesh);
+  }
 
-  const midMat = new THREE.MeshBasicMaterial({
-    alphaTest: 0.5, side: THREE.DoubleSide, color: new THREE.Color("#5f4a68"),
-  });
-  const mid = new THREE.Mesh(cardGeo, midMat);
-  mid.position.z = -(0.032 + fat * 0.03); // fat 0.15..0.85 -> -0.037..-0.058
-  mid.scale.set(xScale * 1.028, 1.008, 1);
-  card.add(mid);
-
+  // alphaTest 0.26: mipmap mein patli limbs/props wide shot mein
+  // zinda rahein; cast.ts ka 0.2-alpha contact shadow phir bhi
+  // discard (solid blob nahi), aur AA kinara ink rang ka hai —
+  // safed border phir bhi nahi banta.
   const frontMat = new THREE.MeshBasicMaterial({
-    alphaTest: 0.5, side: THREE.DoubleSide, color: untone("#fafafa"),
+    alphaTest: 0.26, side: THREE.DoubleSide, color: untone("#fafafa"),
   });
   const front = new THREE.Mesh(cardGeo, frontMat);
   front.scale.set(xScale, 1, 1);
   front.castShadow = true;
   front.customDepthMaterial = new THREE.MeshDepthMaterial({
-    depthPacking: THREE.RGBADepthPacking, alphaTest: 0.5, side: THREE.DoubleSide,
+    depthPacking: THREE.RGBADepthPacking, alphaTest: 0.4, side: THREE.DoubleSide,
   });
   card.add(front);
 
-  const rig: Rig = { spec, group, card, front, mid, back, residual: 0, pitch: 0 };
+  const rig: Rig = { spec, group, card, front, shades, residual: 0, pitch: 0 };
   // scene.tsx camera-turn yahan deta hai (lagged yaw ke baad ka residual)
   group.userData.applyTurn = (residual: number, pitch: number) => {
     rig.residual = residual; rig.pitch = pitch;
@@ -331,32 +372,45 @@ export function buildCast(placements: Partial<Record<CastId, Placement>> = {}): 
         activity,
       });
       const opts = rigToFront(pose, s.id);
-      // camera face-turn: residual -> neckYaw + facing + look (activity
-      // gaze 0.7x rakha, camera jeet-ta hai — chehra lens ki taraf,
-      // peeth kabhi camera ki taraf nahi), bulandi -> neckPitch.
-      const r = rig.residual;
-      opts.neckYaw = clamp((opts.neckYaw ?? 0) * 0.7 + r * 1.15, -1, 1);
-      opts.neckPitch = clamp((opts.neckPitch ?? 0) - rig.pitch * 28, -45, 45);
-      opts.facing = r > 0.12 ? 1 : r < -0.12 ? -1 : (pose.facing ?? 0);
-      opts.look = clamp((opts.look ?? 0) * 0.7 + r * 1.3, -1, 1);
+      // camera face-turn: residual -> neckYaw + facing + look. Activity
+      // gaze 0.55x rakha, camera jeet-ta hai — chehra lens ki taraf,
+      // peeth kabhi camera ki taraf nahi. facing ab neckYaw ki hadd
+      // (±0.35) se banta hai, chotay residual par flip/pop nahi hota.
+      // LEKIN foreground/shoulder/back activity (OTS kandha) par turn
+      // jaan-boojh kar damp hai: woh blurred kandha/peeth hi rahe,
+      // camera ki taraf munh na kare (scene wahan residual bara deta
+      // hai, purana code use bhi full face-turn bana deta tha).
+      const foreground = /shoulder|foreground|over.?shoulder|back/i.test(activity ?? "");
+      const turnGain = foreground ? 0.12 : 1;
+      const r = rig.residual * turnGain;
+      opts.neckYaw = clamp((opts.neckYaw ?? 0) * (foreground ? 1 : 0.55) + r * 1.25, -1, 1);
+      opts.neckPitch = clamp((opts.neckPitch ?? 0) - rig.pitch * 32 * turnGain, -45, 45);
+      opts.facing = opts.neckYaw > 0.35 ? 1 : opts.neckYaw < -0.35 ? -1 : (pose.facing ?? 0);
+      opts.look = clamp((opts.look ?? 0) * (foreground ? 1 : 0.55) + r * 1.45, -1, 1);
 
-      const hiRes = s.id === "zhangHeng" || s.id === "scribeWoman" || s.id === "messenger";
+      const hiRes = s.id === "zhangHeng" || s.id === "scribeWoman" || s.id === "messenger"
+        || s.id === "emperor" || s.id === "guard" || s.id === "bronzeFounder";
       const tex = textureFor(s.id, opts, hiRes);
       if (rig.front.material.map !== tex) {
-        for (const m of [rig.front, rig.mid, rig.back]) {
+        for (const m of [rig.front, ...rig.shades]) {
           m.material.map = tex;
           m.material.needsUpdate = true;
         }
         const dm = rig.front.customDepthMaterial as THREE.MeshDepthMaterial;
         dm.map = tex; dm.needsUpdate = true;
       }
-      // shake tremor: deterministic 17-23 Hz card jitter, seed-desynced
+      // activity amplitude card par: bob upar zyada (hop/step parha
+      // jaye), neeche crouch halka (pair zameen mein na dhansein),
+      // sway 1.35x hadd ke andar. Sab frame ka pure function hai.
+      const bob = pose.bobY >= 0 ? pose.bobY * 1.3 : pose.bobY * 1.12;
+      // shake tremor: deterministic card jitter, seed-desynced
       const shake = pose.shake ?? 0;
       const jitter = shake * Math.sin(frame * 1.31 + s.phase * 2.7);
-      rig.card.position.y = pose.bobY + shake * 0.006 * Math.sin(frame * 1.47 + s.phase);
-      rig.card.rotation.z = pose.swayZ + jitter * 0.02;
+      rig.card.position.x = shake * 0.004 * Math.sin(frame * 1.73 + s.phase * 1.9);
+      rig.card.position.y = bob + shake * 0.009 * Math.sin(frame * 1.47 + s.phase);
+      rig.card.rotation.z = clamp(pose.swayZ * 1.35, -0.09, 0.09) + jitter * 0.028;
       // camera bulandi ki taraf halka pitch (front plane jhuke)
-      rig.card.rotation.x = -rig.pitch * 0.18;
+      rig.card.rotation.x = clamp(-rig.pitch * 0.22 * turnGain, -0.16, 0.16);
     }
   };
   update(0, 0, {});

@@ -1,10 +1,22 @@
 // Word-synced captions for "The Ball That Felt an Earthquake" (Zhang Heng): one word at a time in
 // the lower third, popped in on its onset and replaced by the next. The timing table lives in
-// words.ts (ESTIMATED from the 141-word narration over 0..1770 frames, words distributed by length —
-// cheval method; refine from measured Kokoro timings when the soundtrack lands); this file only
-// draws it, so re-timing the film is a data change. House style copied verbatim from
-// eratosthenes/captions.tsx (itself cheval/captions.tsx): Lilita One (152 px, sized to this film's widest card — see CAP), fill #fbf7ef,
+// words.ts (measured Kokoro line onsets/ends from TIMINGS.md, words distributed inside each line
+// by length — cheval method); this file only draws it, so re-timing the film is a data change.
+// House style copied verbatim from eratosthenes/captions.tsx (itself cheval/captions.tsx):
+// Lilita One (152 px, sized to this film's widest card — see CAP), fill #fbf7ef,
 // 13 px #17161d outline, centreY 1450, 5-frame pop.
+//
+// Placement never moves: one fixed centre for every word, so the eye never hunts and the caption
+// never jumps between shots. centreY 1450 (75.5% of 1920) is the framing.ts CAPTION_BAND
+// (y 0.70-0.85) the 24 shots are composed around — faces and readable props (dragon jaw, ball,
+// toad) sit in the upper two-thirds / on the look point, the band carries floor and foreground
+// blur. Do not chase a face or prop by moving the caption per shot; that trades a composed
+// clearance for a visible jump and breaks the band contract the shots were framed to.
+//
+// No freeze: words.ts leaves real gaps where the narration pauses (before f26, between lines,
+// after f1726). Frames outside a card's [a, b) draw nothing; a line's last word fades out over
+// its final frames and the next line's first word fades in with its pop, so silence is blank
+// rather than a stale word held on screen (the old "ball." froze for 71 frames).
 //
 // The word is drawn as flat ink-outlined type to match the world: off-white fill, a thick dark outline in the same
 // near-black the ink pass uses, and a hard offset shadow (no blur) so the card reads over both the bright market
@@ -33,12 +45,17 @@ const smooth = (x: number) => {
 };
 
 const CAP = {
-  size: 152,     // widest card "open-mouthed" is 6.40 em = 972 px at this size (+outline ~998 px): ~41 px clear of each frame edge (176 px would overflow: 1126 px)
+  size: 152,     // widest card "open-mouthed" is 6.395 em = 972 px at this size; even at the pop's
+                 // ~1.004 overshoot plus outline that is ~1002 px, ~39 px clear of each frame edge
+                 // (the house 176 px would overflow here: 1126 px). Verified against the font file.
   stroke: 13,
   ink: "#17161d",
   fill: "#fbf7ef",
-  centreY: 1450, // 75% down the frame: clear of the faces, above the 1080x1920 platform UI strips (~1630+)
-  pop: 5,        // frames the pop takes to settle
+  centreY: 1450, // 75.5% down the frame, fixed for every word: clear of faces/props composed above
+                 // the caption band, above the 1080x1920 platform UI strips (~1630+)
+  pop: 5,        // frames the pop takes to settle (shortened on cards too brief to finish it)
+  fadeIn: 5,     // opacity ramp when a word follows a pause, matched to the pop so it cannot jump in
+  fadeOut: 8,    // opacity ramp at a line's end, finishing as the card's b passes into the pause
 };
 
 export const WordCaptions: React.FC = () => {
@@ -59,14 +76,30 @@ export const WordCaptions: React.FC = () => {
   }, [handle]);
 
   const f = useCurrentFrame();
-  const card = CARDS[cardAt(f)];
-  const age = Math.max(0, f - card.a);
-  const k = clamp01(age / CAP.pop);
+  const idx = cardAt(f);
+  const card = CARDS[idx];
+  // Blank through narration pauses (and before/after the voice): never hold a
+  // stale word frozen on screen. cardAt returns the most recent card, so a
+  // frame in a gap has f >= card.b (or f < card.a before the first word).
+  if (!ready || f < card.a || f >= card.b) return null;
+  const age = f - card.a;
+  // A 4-frame card ("a") cannot finish a 5-frame pop: it would be replaced
+  // mid-rise, still shrinking back, and the next word would restart the
+  // motion — a visible pulse. Shorten the pop so every card settles on its
+  // last frame; cards of 6+ frames keep the house 5-frame pop unchanged.
+  const pop = Math.min(CAP.pop, Math.max(1, card.b - card.a - 1));
+  const k = clamp01(age / pop);
   // settle out of a small, slightly overshooting pop rather than sliding in: the word is readable from frame 1
   const scale = 0.9 + 0.1 * smooth(k) + 0.04 * Math.sin(Math.PI * k);
   const rise = (1 - smooth(k)) * 16;
-
-  if (!ready) return null;
+  // Fades only at pause boundaries — mid-line word swaps stay instant and
+  // full-opacity (house style). Position/scale are untouched by the fades,
+  // so a line ends and the next begins with no positional jump.
+  const prev = CARDS[idx - 1];
+  const next = CARDS[idx + 1];
+  let opacity = 1;
+  if (!prev || prev.b < card.a) opacity *= smooth((age + 1) / Math.min(CAP.fadeIn, Math.max(1, card.b - card.a - 2))); // visible on the onset frame itself
+  if (!next || next.a > card.b) opacity *= 1 - smooth((f - (card.b - CAP.fadeOut)) / CAP.fadeOut);
   return (
     <AbsoluteFill style={{ pointerEvents: "none" }}>
       <div
@@ -79,7 +112,7 @@ export const WordCaptions: React.FC = () => {
           style={{
             fontFamily: FONT, fontSize: CAP.size, fontWeight: 400, lineHeight: 1, letterSpacing: "-0.01em",
             color: CAP.fill, WebkitTextStroke: `${CAP.stroke}px ${CAP.ink}`, paintOrder: "stroke fill",
-            textShadow: "0 10px 0 rgba(23,22,29,0.28)", whiteSpace: "nowrap",
+            textShadow: "0 10px 0 rgba(23,22,29,0.28)", whiteSpace: "nowrap", opacity,
             transform: `translateY(${rise}px) scale(${scale})`, transformOrigin: "50% 50%",
           }}
         >

@@ -1,8 +1,13 @@
-// Word-level caption cards refined from TIMINGS.md measured line onsets (Kokoro bm_george);
-// words distributed inside each line by length, last word holds through pause, gap-free 0..1770.
+// Word-level caption cards from TIMINGS.md measured line onsets/ends (Kokoro bm_george);
+// words distributed inside each line by length. The last word of a line ends 4 frames after
+// the measured line end (fade tail in captions.tsx), then the caption is BLANK through the
+// pause — it never freezes on a stale word ("ball." used to hold 71f through the clang
+// silence). Likewise nothing shows before the voice starts (f26) or after it ends (f1726),
+// so the hook ECU and the finale pull-back play clean. Gaps are intentional: cardAt()
+// returns the most recent card and the renderer blanks frames outside [a, b).
 export type Card = { a: number; b: number; w: string; t: string };
 export const CARDS: Card[] = [
-  { a: 0, b: 33, w: "How", t: "How" },
+  { a: 26, b: 33, w: "How", t: "How" },
   { a: 33, b: 40, w: "did", t: "did" },
   { a: 40, b: 44, w: "a", t: "a" },
   { a: 44, b: 57, w: "falling", t: "falling" },
@@ -11,7 +16,7 @@ export const CARDS: Card[] = [
   { a: 77, b: 83, w: "an", t: "an" },
   { a: 83, b: 100, w: "earthquake", t: "earthquake" },
   { a: 100, b: 111, w: "nobody", t: "nobody" },
-  { a: 111, b: 132, w: "felt?", t: "felt?" },
+  { a: 111, b: 125, w: "felt?", t: "felt?" },
   { a: 132, b: 140, w: "In", t: "In" },
   { a: 140, b: 150, w: "132", t: "132" },
   { a: 150, b: 159, w: "AD,", t: "AD," },
@@ -25,7 +30,7 @@ export const CARDS: Card[] = [
   { a: 268, b: 274, w: "a", t: "a" },
   { a: 274, b: 292, w: "strange", t: "strange" },
   { a: 292, b: 307, w: "bronze", t: "bronze" },
-  { a: 307, b: 335, w: "jar.", t: "jar." },
+  { a: 307, b: 323, w: "jar.", t: "jar." },
   { a: 335, b: 345, w: "Eight", t: "Eight" },
   { a: 345, b: 358, w: "dragons", t: "dragons" },
   { a: 358, b: 372, w: "circled", t: "circled" },
@@ -38,7 +43,7 @@ export const CARDS: Card[] = [
   { a: 423, b: 433, w: "above", t: "above" },
   { a: 433, b: 439, w: "an", t: "an" },
   { a: 439, b: 460, w: "open-mouthed", t: "open-mouthed" },
-  { a: 460, b: 480, w: "toad.", t: "toad." },
+  { a: 460, b: 474, w: "toad.", t: "toad." },
   { a: 480, b: 487, w: "But", t: "But" },
   { a: 487, b: 496, w: "what", t: "what" },
   { a: 496, b: 503, w: "was", t: "was" },
@@ -46,7 +51,7 @@ export const CARDS: Card[] = [
   { a: 514, b: 527, w: "inside,", t: "inside," },
   { a: 527, b: 540, w: "waiting", t: "waiting" },
   { a: 540, b: 546, w: "to", t: "to" },
-  { a: 546, b: 573, w: "move?", t: "move?" },
+  { a: 546, b: 560, w: "move?", t: "move?" },
   { a: 573, b: 590, w: "Therefore,", t: "Therefore," },
   { a: 590, b: 598, w: "when", t: "when" },
   { a: 598, b: 605, w: "the", t: "the" },
@@ -62,7 +67,7 @@ export const CARDS: Card[] = [
   { a: 697, b: 704, w: "and", t: "and" },
   { a: 704, b: 712, w: "drop", t: "drop" },
   { a: 712, b: 719, w: "its", t: "its" },
-  { a: 719, b: 790, w: "ball.", t: "ball." },
+  { a: 719, b: 733, w: "ball.", t: "ball." },
   { a: 790, b: 797, w: "One", t: "One" },
   { a: 797, b: 806, w: "day,", t: "day," },
   { a: 806, b: 811, w: "a", t: "a" },
@@ -70,7 +75,7 @@ export const CARDS: Card[] = [
   { a: 820, b: 833, w: "clanged", t: "clanged" },
   { a: 833, b: 842, w: "into", t: "into" },
   { a: 842, b: 847, w: "a", t: "a" },
-  { a: 847, b: 874, w: "toad.", t: "toad." },
+  { a: 847, b: 861, w: "toad.", t: "toad." },
   { a: 874, b: 881, w: "Yet", t: "Yet" },
   { a: 881, b: 894, w: "Luoyang", t: "Luoyang" },
   { a: 894, b: 902, w: "felt", t: "felt" },
@@ -83,7 +88,7 @@ export const CARDS: Card[] = [
   { a: 964, b: 974, w: "Zhang", t: "Zhang" },
   { a: 974, b: 985, w: "Heng's", t: "Heng's" },
   { a: 985, b: 1000, w: "invention", t: "invention" },
-  { a: 1000, b: 1035, w: "failed?", t: "failed?" },
+  { a: 1000, b: 1017, w: "failed?", t: "failed?" },
   { a: 1035, b: 1041, w: "But", t: "But" },
   { a: 1041, b: 1047, w: "if", t: "if" },
   { a: 1047, b: 1058, w: "nothing", t: "nothing" },
@@ -94,7 +99,7 @@ export const CARDS: Card[] = [
   { a: 1093, b: 1101, w: "only", t: "only" },
   { a: 1101, b: 1108, w: "that", t: "that" },
   { a: 1108, b: 1119, w: "dragon", t: "dragon" },
-  { a: 1119, b: 1166, w: "moved?", t: "moved?" },
+  { a: 1119, b: 1133, w: "moved?", t: "moved?" },
   { a: 1166, b: 1174, w: "Days", t: "Days" },
   { a: 1174, b: 1184, w: "later,", t: "later," },
   { a: 1184, b: 1188, w: "a", t: "a" },
@@ -113,7 +118,7 @@ export const CARDS: Card[] = [
   { a: 1306, b: 1318, w: "exactly", t: "exactly" },
   { a: 1318, b: 1326, w: "that", t: "that" },
   { a: 1326, b: 1339, w: "dragon's", t: "dragon's" },
-  { a: 1339, b: 1367, w: "direction.", t: "direction." },
+  { a: 1339, b: 1359, w: "direction.", t: "direction." },
   { a: 1367, b: 1374, w: "The", t: "The" },
   { a: 1374, b: 1381, w: "jar", t: "jar" },
   { a: 1381, b: 1388, w: "had", t: "had" },
@@ -125,7 +130,7 @@ export const CARDS: Card[] = [
   { a: 1443, b: 1450, w: "for", t: "for" },
   { a: 1450, b: 1461, w: "people", t: "people" },
   { a: 1461, b: 1467, w: "to", t: "to" },
-  { a: 1467, b: 1491, w: "feel.", t: "feel." },
+  { a: 1467, b: 1481, w: "feel.", t: "feel." },
   { a: 1491, b: 1509, w: "Sometimes", t: "Sometimes" },
   { a: 1509, b: 1520, w: "truth", t: "truth" },
   { a: 1520, b: 1534, w: "arrives", t: "arrives" },
@@ -133,7 +138,7 @@ export const CARDS: Card[] = [
   { a: 1550, b: 1563, w: "before", t: "before" },
   { a: 1563, b: 1576, w: "anyone", t: "anyone" },
   { a: 1576, b: 1592, w: "believes", t: "believes" },
-  { a: 1592, b: 1615, w: "it.", t: "it." },
+  { a: 1592, b: 1604, w: "it.", t: "it." },
   { a: 1615, b: 1620, w: "A", t: "A" },
   { a: 1620, b: 1635, w: "falling", t: "falling" },
   { a: 1635, b: 1645, w: "ball", t: "ball" },
@@ -142,9 +147,14 @@ export const CARDS: Card[] = [
   { a: 1670, b: 1677, w: "an", t: "an" },
   { a: 1677, b: 1697, w: "earthquake", t: "earthquake" },
   { a: 1697, b: 1710, w: "nobody", t: "nobody" },
-  { a: 1710, b: 1770, w: "felt.", t: "felt." },
+  { a: 1710, b: 1726, w: "felt.", t: "felt." },
 ];
+/** Index of the most recent card to start at or before `frame` (0 before the
+ *  first card). During a pause this is the previous line's last card, whose
+ *  b has passed — callers must blank frames outside [a, b), as captions.tsx
+ *  does, rather than holding that word on screen. */
 export function cardAt(frame: number): number {
-  for (let i = 0; i < CARDS.length; i++) if (frame >= CARDS[i].a && frame < CARDS[i].b) return i;
-  return CARDS.length - 1;
+  let lo = 0, hi = CARDS.length - 1;
+  while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (CARDS[mid].a <= frame) lo = mid; else hi = mid - 1; }
+  return lo;
 }

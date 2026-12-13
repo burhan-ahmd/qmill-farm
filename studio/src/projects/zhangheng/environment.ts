@@ -14,6 +14,9 @@
 // at |x|>=4.8, z<=3.3 — outside the camera safe volume
 // (x -2.6..2.4, y 0.9..4.3, z +3.4..13). colliders[] exports world AABBs
 // for walls/lintels/FG/large furniture so QA can sweep the camera.
+// Jars (palace/workshop/jarHall/terrace; market+gate have none per shots
+// contract) all sit at the CONTRACT anchor local (0,0,-0.6) scale 1, west
+// ball seated (-0.78,1.72,-0.15) / landed (-0.78,0.62,-0.15).
 // Ball state is a pure function of FRAME, identical on every jar copy:
 // tremble shot 1 (f0-51) + pre-release (f738-747), seated otherwise,
 // release f748, land f762 (CLANG), resting after. Signs pair Chinese
@@ -43,6 +46,7 @@ export const BALL_LAND_FRAME = 762; // 25.39s CLANG, ball in toad mouth
 export type BallState = "tremble" | "seated" | "falling" | "resting";
 export function ballStateAtFrame(frame: number): { state: BallState; p: number; tremble: number } {
   if (frame <= BALL_TREMBLE_END) return { state: "tremble", p: 0, tremble: 1 };
+  if (frame >= 639 && frame < BALL_PRE_RELEASE) return { state: "tremble", p: 0, tremble: 0.25 + 0.75 * (frame - 639) / (BALL_PRE_RELEASE - 639) };
   if (frame < BALL_PRE_RELEASE) return { state: "seated", p: 0, tremble: 0 };
   if (frame < BALL_RELEASE_FRAME)
     return { state: "tremble", p: 0, tremble: (frame - BALL_PRE_RELEASE) / (BALL_RELEASE_FRAME - BALL_PRE_RELEASE) };
@@ -542,7 +546,7 @@ const SUN_DIR = new THREE.Vector3(-0.5, 0.82, 0.42).normalize(); // morning, cam
 const shadeUniforms = {
   uSunDir: { value: SUN_DIR },
   uWarm: { value: new THREE.Color(1.15, 1.05, 0.9) },
-  uCool: { value: new THREE.Color(0.64, 0.7, 0.92) },
+  uCool: { value: new THREE.Color(0.74, 0.79, 0.98) }, // lifted shade: interiors/corridors stay readable
 };
 function twoTone<T extends THREE.MeshLambertMaterial>(m: T): T {
   m.onBeforeCompile = (sh) => {
@@ -725,8 +729,11 @@ function sign(parent: THREE.Object3D, zh: string, en: string, x: number, y: numb
   w: number, h: number, opts: { bg?: string; fg?: string; trim?: string; posts?: boolean; ry?: number; vertical?: boolean } = {}) {
   const bg = opts.bg ?? "#3a2c22", fg = opts.fg ?? "#f2e3bc", trim = opts.trim ?? "#c9a44c";
   const g = grp(parent, x, y, z, opts.ry ?? 0);
-  const cw = 768, ch = Math.max(128, Math.round((768 * h) / w));
-  const tex = paintTex(`sign:${zh}:${en}:${bg}`, cw, ch, (c) => {
+  // canvas resolution follows board geometry: widening a board enlarges the
+  // lettering itself (readability fix is geometry, never text shrink)
+  const cw = Math.min(1536, Math.max(768, Math.round(300 * w)));
+  const ch = Math.max(128, Math.round((cw * h) / w));
+  const tex = paintTex(`sign:${zh}:${en}:${bg}:${cw}x${ch}`, cw, ch, (c) => {
     c.fillStyle = bg; c.fillRect(0, 0, cw, ch);
     // wood grain streaks
     c.fillStyle = "rgba(0,0,0,.14)";
@@ -753,6 +760,7 @@ function sign(parent: THREE.Object3D, zh: string, en: string, x: number, y: numb
     }
   });
   box(g, w + 0.2, h + 0.2, 0.13, trim, 0, -h / 2 - 0.1, -0.05, 0, true);
+  box(g, w + 0.34, 0.09, 0.18, trim, 0, -h / 2 - 0.19, -0.03, 0, true); // bottom rail
   const face = mesh(g, geo(`pl${r2(w)},${r2(h)}`, () => new THREE.PlaneGeometry(w, h)),
     new THREE.MeshBasicMaterial({ map: tex }), 0, 0, 0.03);
   face.castShadow = false;
@@ -806,13 +814,137 @@ type Anim = {
   catTail: THREE.Group | null;
   waterMats: THREE.MeshBasicMaterial[];
   practicals: { light: THREE.PointLight; base: number; phase: number; flicker: number }[];
+  unveilCloth: THREE.Group | null;
+  floorLine: THREE.Object3D[];
+  floorHead: THREE.Mesh | null;
+  horse: THREE.Group | null;
+  horseLegs: THREE.Group[];
 };
 const newAnim = (): Anim => ({
   flags: [], lanterns: [], pineCrowns: [], clouds: [], birds: [], flames: [],
   smoke: [], steam: [], armillary: null, bellows: null, lampChain: null,
   ripples: [], countingRods: null, mirrors: [], garlic: [], mapLine: [],
   mapPulse: null, gateDoors: null, dustMotes: null, catTail: null, waterMats: [], practicals: [],
+  unveilCloth: null, floorLine: [], floorHead: null, horse: null, horseLegs: [],
 });
+
+
+// ---------- v3 round2 hero props: cloth / floor-light / horse ----------
+const UNVEIL_PROFILE: [number, number][] = [
+  [1.18, 0.14], [1.17, 0.45], [1.14, 0.85], [1.12, 1.25], [1.11, 1.60],
+  [1.10, 1.92], [1.00, 2.14], [0.74, 2.32], [0.40, 2.44], [0.001, 2.50],
+];
+function buildUnveilCloth(parent: THREE.Object3D): THREE.Group {
+  const g = grp(parent, 0, 1.25, -0.6);
+  g.name = "prop:unveilCloth";
+  const drape = grp(g, 0, -1.25, 0);
+  const lathe = new THREE.LatheGeometry(UNVEIL_PROFILE.map(([x, y]) => new THREE.Vector2(x, y)), 36);
+  const pos = lathe.attributes.position as THREE.BufferAttribute;
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+    const r = Math.hypot(x, z);
+    if (r > 0.01) { const k = 1 + 0.02 * Math.sin(Math.atan2(x, z) * 9 + y * 2.2);
+      pos.setX(i, x * k); pos.setZ(i, z * k); }
+  }
+  lathe.computeVertexNormals();
+  mesh(drape, lathe, twoTone(new THREE.MeshLambertMaterial({ color: new THREE.Color("#9e2b25"), flatShading: true })));
+  const lining = mesh(drape, lathe, twoTone(new THREE.MeshLambertMaterial({ color: new THREE.Color("#5e1f2e"), side: THREE.BackSide, flatShading: true })));
+  lining.scale.setScalar(0.99);
+  torus(drape, 1.18, 0.04, mat("#c9a44c"), 0, 0.16, 0, Math.PI / 2);
+  torus(drape, 1.145, 0.025, mat("#c9a44c"), 0, 0.85, 0, Math.PI / 2);
+  torus(drape, 1.105, 0.025, mat("#c9a44c"), 0, 1.92, 0, Math.PI / 2);
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2 + 0.2, sn = Math.sin(a), cs = Math.cos(a);
+    tube(drape, [sn * 1.2, 0.18, cs * 1.2], [sn * 1.13, 1.9, cs * 1.13], 0.018, "#6e2129");
+  }
+  ball(drape, 0.09, mat("#c9a44c"), 0, 2.52, 0);
+  const tab = box(drape, 0.34, 0.5, 0.06, "#7a1f24", 1.16, 0.42, 0, 0, true);
+  tab.rotation.z = -0.18;
+  torus(drape, 0.09, 0.02, mat("#c9a44c"), 1.26, 0.66, 0);
+  return g;
+}
+export function unveilClothAt(frame: number) {
+  const K: number[][] = [
+    [51, 0, 1.25, -0.60, 0, 0, 0, 1, 1, 1],
+    [248, 0, 1.25, -0.60, 0, 0, 0, 1, 1, 1],
+    [249, 0.02, 1.27, -0.59, 0, 0.02, -0.02, 1, 1.01, 1],
+    [256, 0.14, 1.38, -0.52, -0.06, 0.10, -0.10, 1.02, 0.99, 0.98],
+    [264, 0.42, 1.72, -0.40, -0.18, 0.24, -0.38, 1.08, 0.88, 0.90],
+    [272, 0.78, 2.05, -0.28, -0.30, 0.40, -0.72, 1.12, 0.74, 0.84],
+    [280, 1.18, 2.18, -0.16, -0.34, 0.52, -1.08, 1.10, 0.62, 0.82],
+    [284, 1.42, 2.02, -0.08, -0.28, 0.58, -1.28, 1.04, 0.54, 0.84],
+    [288, 1.68, 1.78, 0, -0.20, 0.62, -1.45, 0.98, 0.45, 0.86],
+  ];
+  const f = Math.max(51, Math.min(288, frame));
+  let i = 0;
+  while (i < K.length - 2 && f > K[i + 1][0]) i++;
+  const a = K[i], b = K[i + 1];
+  const t = smooth(a[0], b[0], f);
+  const L = (j: number) => a[j] + (b[j] - a[j]) * t;
+  let x = L(1), rz = L(6);
+  if (frame >= 192 && frame < 249) { const tug = Math.sin((frame / 30) * 2.3); x += 0.02 * tug; rz += 0.012 * tug; }
+  else if (frame < 192) rz += 0.004 * Math.sin((frame / 30) * 1.7);
+  return { visible: frame >= 51 && frame < 288,
+    pos: [x, L(2), L(3)] as [number, number, number],
+    rot: [L(4), L(5), rz] as [number, number, number],
+    scale: [L(7), L(8), L(9)] as [number, number, number] };
+}
+// floor-light: west-radial emissive path floor -> west toad (shot 19)
+function buildFloorLight(A: Anim, parent: THREE.Object3D) {
+  const pts: [number, number, number][] = [
+    [-2.25, 0.04, 0.70], [-1.85, 0.04, 0.47], [-1.45, 0.06, 0.24],
+    [-1.18, 0.16, 0.08], [-0.95, 0.30, -0.05], [-0.71, 0.40, -0.19],
+  ];
+  const core = new THREE.MeshBasicMaterial({ color: new THREE.Color("#ffd98a").multiplyScalar(1.8) });
+  const segs = 24;
+  const curve = new THREE.CatmullRomCurve3(pts.map((q) => new THREE.Vector3(...q)));
+  for (let i = 0; i < segs; i++) {
+    const a = curve.getPoint(i / segs), b = curve.getPoint((i + 1) / segs);
+    const seg = tube(parent, [a.x, a.y, a.z], [b.x, b.y, b.z], 0.022, core);
+    seg.castShadow = false; seg.visible = false;
+    A.floorLine.push(seg);
+  }
+  const head = ball(parent, 0.07, core, pts[0][0], pts[0][1], pts[0][2]);
+  head.castShadow = false; head.visible = false;
+  A.floorHead = head;
+}
+// messenger horse (gate lane, shots 16-17 gallop track, 18 waits)
+function buildHorse(A: Anim, parent: THREE.Object3D) {
+  const g = grp(parent, -2.6, 0, -1.0);
+  g.name = "prop:messengerHorse";
+  const coat = "#6e4a30", dark = "#3e2a1c";
+  ball(g, 0.52, coat, 0, 1.18, 0, 0.82, 1.55, 0.72); // barrel
+  ball(g, 0.34, coat, 0.72, 1.32, 0, 0.9, 1.1, 0.75); // chest
+  const neck = tube(g, [0.78, 1.35, 0], [1.18, 1.78, 0], 0.17, coat);
+  void neck;
+  ball(g, 0.21, coat, 1.32, 1.86, 0, 0.85, 1.45, 0.7); // head
+  ball(g, 0.12, "#8a6544", 1.58, 1.76, 0, 0.8, 1.2, 0.7); // muzzle
+  for (const sz of [-0.09, 0.09]) cone(g, 0.05, 0.18, dark, 1.18, 2.02, sz, 7); // ears
+  tube(g, [0.72, 1.62, 0], [1.14, 2.02, 0], 0.07, dark); // mane
+  tube(g, [-0.82, 1.32, 0], [-1.18, 0.72, 0], 0.07, dark); // tail
+  box(g, 0.62, 0.1, 0.62, "#9e2b25", -0.02, 1.52, 0, 0, true); // saddle cloth
+  box(g, 0.44, 0.12, 0.4, "#4a3428", -0.02, 1.6, 0, 0, true); // saddle
+  tube(g, [1.5, 1.8, 0.1], [0.25, 1.68, 0.22], 0.018, dark); // rein
+  for (const [lx, lz] of [[0.62, 0.22], [0.62, -0.22], [-0.62, 0.22], [-0.62, -0.22]] as const) {
+    const leg = grp(g, lx, 1.02, lz);
+    cyl(leg, 0.075, 0.055, 0.58, coat, 0, -0.58, 0, 9);
+    cyl(leg, 0.05, 0.04, 0.48, coat, 0.03, -1.02, 0, 8);
+    box(leg, 0.16, 0.07, 0.1, dark, 0.05, -1.02, 0);
+    A.horseLegs.push(leg);
+  }
+  g.visible = false;
+  A.horse = g;
+  return g;
+}
+export function messengerHorseAt(frame: number) {
+  // gallop in shot16, track beside camera shot17, halted at gate shot18
+  if (frame < 1131 || frame >= 1428) return { visible: false, x: -2.6, z: -1.0, y: 0, ry: 0 };
+  if (frame < 1206) { const t = smooth(1131, 1206, frame);
+    return { visible: true, x: -2.6 + 2.8 * t, z: -1.0 + 0.15 * t, y: Math.abs(Math.sin(frame / 18 * Math.PI)) * 0.09, ry: 0 }; }
+  if (frame < 1287) { const t = smooth(1206, 1287, frame);
+    return { visible: true, x: 0.2 + 0.8 * t, z: -0.85 + 0.1 * t, y: Math.abs(Math.sin(frame / 18 * Math.PI)) * 0.09, ry: 0 }; }
+  return { visible: true, x: 1.35, z: -1.9, y: 0, ry: 0.5 }; // waits by gate square
+}
 
 // ---------- HERO: the bronze jar (Houfeng Didong Yi reconstruction) ----------
 // Built once per station with state changes only (ENVIRONMENT_A §6):
@@ -822,7 +954,15 @@ const newAnim = (): Anim => ({
 // toads (open mouth target, warty back, splayed feet). Dragon/rib/toad/plate
 // share one radial line at each compass point. Drop path vertical & clear.
 // Jar group is rotated so the WEST dragon faces front-left toward camera.
-export const JAR_ROTATION_Y = 0.65;
+export const JAR_ROTATION_Y = Math.PI / 6; // west dragon -> front-left, contract angle
+/** CONTRACT anchor (shots.ts/camera.ts): every jar place centre local
+ *  (0,0,-0.6) scale 1; west ball seated (-0.78,1.72,-0.15), landed
+ *  (-0.78,0.62,-0.15). Jar geometry below is built to these numbers:
+ *  ball radial 0.9007 at JAR_ROTATION_Y gives offset (-0.78,+0.45). */
+export const JAR_ANCHOR_LOCAL = { x: 0, y: 0, z: -0.6, scale: 1 } as const;
+export const JAR_BALL_RADIAL = 0.9007;
+export const JAR_BALL_SEATED_Y = 1.72;
+export const JAR_BALL_LANDED_Y = 0.62;
 const BRONZE_BODY = () => texMat("bronze", TEX.bronze(), 3, 1.4);
 function buildDragon(parent: THREE.Object3D, angle: number, seed: number, low = false) {
   // local frame: +z = outward radial, origin at jar centre axis, y absolute
@@ -830,20 +970,20 @@ function buildDragon(parent: THREE.Object3D, angle: number, seed: number, low = 
   const r = rngOf(seed);
   const fresh = "#b07d3c", bright = "#d9a854", dark = "#4a3a22";
   // collar rosette where neck leaves the shoulder
-  const collar = torus(g, 0.17, 0.055, fresh, 0, 1.52, 0.66, 0.5);
+  const collar = torus(g, 0.15, 0.05, fresh, 0, 1.7, 0.43, 0.5);
   collar.scale.set(1, 1.25, 1);
   if (!low) for (let i = 0; i < 4; i++) {
     const a = (i / 4) * Math.PI * 2 + 0.4;
-    ball(g, 0.035, bright, Math.cos(a) * 0.17, 1.52 + Math.sin(a) * 0.21, 0.7);
+    ball(g, 0.035, bright, Math.cos(a) * 0.15, 1.7 + Math.sin(a) * 0.19, 0.47);
   }
   // arched neck: question-mark curve out of shoulder, head tilting down
-  tube(g, [0, 1.44, 0.6], [0, 1.66, 0.82], 0.13, fresh);
-  tube(g, [0, 1.66, 0.82], [0, 1.74, 1.0], 0.115, fresh);
-  tube(g, [0, 1.74, 1.0], [0, 1.68, 1.14], 0.1, fresh);
+  tube(g, [0, 1.62, 0.39], [0, 1.84, 0.54], 0.12, fresh);
+  tube(g, [0, 1.84, 0.54], [0, 1.92, 0.66], 0.105, fresh);
+  tube(g, [0, 1.92, 0.66], [0, 1.86, 0.75], 0.095, fresh);
   // scale arcs on neck + crest ridge spikes
   for (let i = 0; i < 3; i++) {
     const t = i / 2;
-    const ny = 1.52 + t * 0.24, nz = 0.7 + t * 0.4;
+    const ny = 1.7 + t * 0.24, nz = 0.46 + t * 0.26;
     if (!low) {
       const sc = torus(g, 0.125 - t * 0.025, 0.02, "#8a5f2c", 0, ny, nz, 0.9 - t * 0.5);
       sc.scale.set(1, 1, 0.7);
@@ -852,7 +992,7 @@ function buildDragon(parent: THREE.Object3D, angle: number, seed: number, low = 
     spike.rotation.x = -0.55;
   }
   // head group at mouth height; jaw pivots for the drop
-  const head = grp(g, 0, 1.66, 1.16);
+  const head = grp(g, 0, 1.85, 0.76);
   ball(head, 0.155, fresh, 0, 0.05, -0.02, 0.92, 1, 1.25); // skull
   const snout = box(head, 0.21, 0.13, 0.3, fresh, 0, 0.02, 0.14, 0, true); // broad snout
   snout.rotation.x = 0.16;
@@ -885,15 +1025,15 @@ function buildDragon(parent: THREE.Object3D, angle: number, seed: number, low = 
   jawMesh.rotation.x = -0.06;
   for (const sx of [-1, 1]) for (let tI = 0; tI < (low ? 0 : 2); tI++)
     cone(jaw, 0.02, 0.06, "#e8dcc0", sx * (0.04 + tI * 0.035), -0.02, 0.18 + tI * 0.05, 5);
-  return { group: g, head, jaw, mouth: new THREE.Vector3(0, 1.56, 1.34) };
+  return { group: g, head, jaw, mouth: new THREE.Vector3(0, JAR_BALL_SEATED_Y, JAR_BALL_RADIAL) };
 }
 function buildToad(parent: THREE.Object3D, angle: number, seed: number, low = false) {
   const g = grp(parent, 0, 0, 0, angle);
   const r = rngOf(seed);
   const fresh = "#a87a3a", bright = "#c99a4e", dark = "#2e2416";
-  const base = cyl(g, 0.27, 0.3, 0.07, "#8a8578", 0, 0.32, 1.34, 16, true); // stone base on plinth ring
+  const base = cyl(g, 0.26, 0.29, 0.07, "#8a8578", 0, 0.32, 0.82, 16, true); // stone base on plinth ring
   base.name = "toadBase";
-  const body = grp(g, 0, 0.39, 1.34);
+  const body = grp(g, 0, 0.39, 0.76); // mouth z+0.14 -> radial 0.90
   ball(body, 0.21, fresh, 0, 0.1, -0.03, 0.78, 1.05, 1.2); // squat body
   ball(body, 0.16, fresh, 0, 0.17, 0.1, 0.72, 1.15, 0.95); // broad flat head, tilted up
   // open mouth: dark oval target with raised lip rim (ball 0.13 < mouth 0.2)
@@ -935,14 +1075,14 @@ export function buildBronzeJar(opts: {
   const bodyMat = clay ? mat("#c4a582") : BRONZE_BODY();
   const trimMat = clay ? mat("#b08d64") : mat("#8a5f2c");
   // octagonal plinth, two tiers (stone below, lacquered timber above)
-  cyl(inner, 1.02, 1.08, 0.18, texMat("paving", TEX.paving(), 3, 1), 0, 0, 0, 8, true);
-  cyl(inner, 0.9, 0.95, 0.15, clay ? mat("#a98a68") : mat("#4a3428"), 0, 0.18, 0, 8, true);
-  torus(inner, 0.93, 0.028, clay ? trimMat : mat("#c9a44c"), 0, 0.335, 0, Math.PI / 2);
+  cyl(inner, 0.86, 0.92, 0.18, texMat("paving", TEX.paving(), 3, 1), 0, 0, 0, 8, true);
+  cyl(inner, 0.76, 0.8, 0.15, clay ? mat("#a98a68") : mat("#4a3428"), 0, 0.18, 0, 8, true);
+  torus(inner, 0.78, 0.028, clay ? trimMat : mat("#c9a44c"), 0, 0.335, 0, Math.PI / 2);
   // direction plates on plinth faces (dragon/toad/plate radial alignment)
   DIRECTIONS.forEach((d, i) => {
     const a = (i / 8) * Math.PI * 2;
-    const plate = grp(inner, Math.sin(a) * 0.94, 0.255, Math.cos(a) * 0.94, a);
-    box(plate, 0.34, 0.15, 0.035, clay ? trimMat : mat("#3a2c22"), 0, -0.075, 0, 0, true);
+    const plate = grp(inner, Math.sin(a) * 0.7, 0.255, Math.cos(a) * 0.7, a);
+    box(plate, 0.3, 0.14, 0.035, clay ? trimMat : mat("#3a2c22"), 0, -0.07, 0, 0, true);
     const tex = paintTex(`dirplate:${d.en}`, 256, 128, (c) => {
       c.fillStyle = "#3a2c22"; c.fillRect(0, 0, 256, 128);
       c.strokeStyle = "#c9a44c"; c.lineWidth = 6;
@@ -954,7 +1094,7 @@ export function buildBronzeJar(opts: {
       c.font = "bold 30px Georgia, serif";
       c.fillText(d.en, 128, 94);
     });
-    const face = mesh(plate, geo("dirplateFace", () => new THREE.PlaneGeometry(0.32, 0.14)),
+    const face = mesh(plate, geo("dirplateFace", () => new THREE.PlaneGeometry(0.28, 0.13)),
       new THREE.MeshBasicMaterial({ map: tex }), 0, 0, 0.025);
     face.castShadow = false;
     plate.name = `direction:${d.en}`;
@@ -962,23 +1102,23 @@ export function buildBronzeJar(opts: {
   // revolved jar body profile (wine-jar: flat base, swelling belly, shoulder,
   // short neck, rolled lip) — LatheGeometry, glass-smooth silhouette
   const profile: [number, number][] = [
-    [0.001, 0.33], [0.42, 0.33], [0.48, 0.38], [0.62, 0.55], [0.74, 0.82],
-    [0.775, 1.05], [0.74, 1.28], [0.64, 1.46], [0.5, 1.58], [0.44, 1.66],
-    [0.435, 1.74], [0.47, 1.78], [0.47, 1.82], [0.42, 1.84],
+    [0.001, 0.33], [0.3, 0.33], [0.35, 0.38], [0.45, 0.55], [0.53, 0.82],
+    [0.56, 1.05], [0.53, 1.28], [0.46, 1.46], [0.36, 1.58], [0.32, 1.66],
+    [0.31, 1.74], [0.34, 1.78], [0.34, 1.82], [0.3, 1.84],
   ];
   const lathe = new THREE.LatheGeometry(
     profile.map(([x, y]) => new THREE.Vector2(x, y)), 28);
   const body = mesh(inner, lathe, bodyMat, 0, 0, 0, 0, 0, 0, false);
   body.name = "jarBody";
   // surface bands: base wave band, belly relief band, shoulder polished ring
-  torus(inner, 0.55, 0.035, trimMat, 0, 0.48, 0, Math.PI / 2);
-  torus(inner, 0.78, 0.04, trimMat, 0, 1.05, 0, Math.PI / 2);
-  torus(inner, 0.66, 0.032, clay ? trimMat : mat("#c99a4e"), 0, 1.42, 0, Math.PI / 2);
+  torus(inner, 0.4, 0.032, trimMat, 0, 0.48, 0, Math.PI / 2);
+  torus(inner, 0.57, 0.038, trimMat, 0, 1.05, 0, Math.PI / 2);
+  torus(inner, 0.48, 0.03, clay ? trimMat : mat("#c99a4e"), 0, 1.42, 0, Math.PI / 2);
   // belly band relief: cloud-scroll bumps around
   const relief: Inst[] = [];
   for (let i = 0; i < 24; i++) {
     const a = (i / 24) * Math.PI * 2;
-    relief.push({ x: Math.sin(a) * 0.79, y: 1.05 + (i % 2 ? 0.07 : -0.07), z: Math.cos(a) * 0.79, s: 0.8 });
+    relief.push({ x: Math.sin(a) * 0.57, y: 1.05 + (i % 2 ? 0.07 : -0.07), z: Math.cos(a) * 0.57, s: 0.8 });
   }
   instanced(inner, geo("reliefBump", () => new THREE.SphereGeometry(0.055, 9, 7)),
     clay ? trimMat : mat("#9a6c34"), relief);
@@ -986,24 +1126,24 @@ export function buildBronzeJar(opts: {
   for (let i = 0; i < 8; i++) {
     const a = (i / 8) * Math.PI * 2;
     const rib = grp(inner, 0, 0, 0, a);
-    tube(rib, [0, 0.52, 0.6], [0, 0.92, 0.775], 0.022, trimMat);
-    tube(rib, [0, 0.92, 0.775], [0, 1.38, 0.68], 0.022, trimMat);
+    tube(rib, [0, 0.52, 0.43], [0, 0.92, 0.56], 0.022, trimMat);
+    tube(rib, [0, 0.92, 0.56], [0, 1.38, 0.49], 0.022, trimMat);
   }
   // domed lid + seam + finial + ring handles
   const lid = grp(inner, 0, 1.84, 0);
   const domeProfile: [number, number][] = [
-    [0.46, 0], [0.455, 0.06], [0.4, 0.18], [0.3, 0.28], [0.17, 0.35], [0.05, 0.39], [0.001, 0.4],
+    [0.33, 0], [0.33, 0.03], [0.29, 0.1], [0.22, 0.15], [0.12, 0.19], [0.04, 0.21], [0.001, 0.22],
   ];
   mesh(lid, new THREE.LatheGeometry(domeProfile.map(([x, y]) => new THREE.Vector2(x, y)), 24), bodyMat);
-  torus(lid, 0.46, 0.03, trimMat, 0, 0.02, 0, Math.PI / 2); // rolled rim / seam
-  torus(lid, 0.38, 0.022, trimMat, 0, 0.16, 0, Math.PI / 2); // cloud-scroll ring
-  cyl(lid, 0.05, 0.07, 0.09, trimMat, 0, 0.38, 0, 10);
-  ball(lid, 0.085, clay ? trimMat : mat("#e3b96a"), 0, 0.53, 0); // finial sphere
-  const coil = torus(lid, 0.11, 0.028, clay ? trimMat : mat("#b07d3c"), 0, 0.44, 0, Math.PI / 2, 0, 0, Math.PI * 1.6);
+  torus(lid, 0.33, 0.028, trimMat, 0, 0.02, 0, Math.PI / 2); // rolled rim / seam
+  torus(lid, 0.27, 0.02, trimMat, 0, 0.09, 0, Math.PI / 2); // cloud-scroll ring
+  cyl(lid, 0.045, 0.06, 0.06, trimMat, 0, 0.2, 0, 10);
+  ball(lid, 0.07, clay ? trimMat : mat("#e3b96a"), 0, 0.29, 0); // finial (jar top ~2.20)
+  const coil = torus(lid, 0.09, 0.024, clay ? trimMat : mat("#b07d3c"), 0, 0.24, 0, Math.PI / 2, 0, 0, Math.PI * 1.6);
   coil.rotation.z = 0.6;
   for (const sx of [-1, 1]) {
-    ball(lid, 0.045, trimMat, sx * 0.44, 0.1, 0);
-    torus(lid, 0.09, 0.02, trimMat, sx * 0.48, -0.02, 0, 0, Math.PI / 2);
+    ball(lid, 0.045, trimMat, sx * 0.32, 0.08, 0);
+    torus(lid, 0.08, 0.02, trimMat, sx * 0.35, -0.02, 0, 0, Math.PI / 2);
   }
   // 8 dragons + 8 balls + 8 toads
   const balls: THREE.Mesh[] = [];
@@ -1017,24 +1157,25 @@ export function buildBronzeJar(opts: {
       const d = buildDragon(inner, a, 900 + i * 31, low);
       dragons.push(d.group);
       jaws.push(d.jaw);
-      const b = ball(inner, 0.082, clay ? mat("#d8c096") : mat("#eec27a"),
-        Math.sin(a) * 1.37, 1.53, Math.cos(a) * 1.37);
+      const b = ball(inner, 0.11, clay ? mat("#d8c096") : mat("#eec27a"),
+        Math.sin(a) * JAR_BALL_RADIAL, JAR_BALL_SEATED_Y, Math.cos(a) * JAR_BALL_RADIAL);
       b.name = `ball:${DIRECTIONS[i].en}`;
       balls.push(b);
     } else {
       // assembly state: empty collar socket waiting for its dragon head
       const socket = grp(inner, 0, 0, 0, a);
-      torus(socket, 0.16, 0.05, trimMat, 0, 1.52, 0.66, 0.5);
-      ball(socket, 0.09, mat("#3a2c1c"), 0, 1.52, 0.68, 1, 1, 0.6);
+      torus(socket, 0.15, 0.05, trimMat, 0, 1.7, 0.43, 0.5);
+      ball(socket, 0.09, mat("#3a2c1c"), 0, 1.7, 0.45, 1, 1, 0.6);
       dragons.push(socket);
       jaws.push(grp(socket, 0, 0, 0));
-      const b = ball(inner, 0.082, mat("#eec27a"), Math.sin(a) * 1.37, 1.53, Math.cos(a) * 1.37);
+      const b = ball(inner, 0.11, mat("#eec27a"),
+        Math.sin(a) * JAR_BALL_RADIAL, JAR_BALL_SEATED_Y, Math.cos(a) * JAR_BALL_RADIAL);
       b.visible = false; b.name = `ball:${DIRECTIONS[i].en}:unfitted`;
       balls.push(b);
     }
   }
   // instrument name plate on plinth front (south face, rotated with jar)
-  const namePlate = sign(inner, "候風地動儀", "EARTHQUAKE DETECTOR", 0, 0.16, 1.06, 1.15, 0.34,
+  const namePlate = sign(inner, "候風地動儀", "EARTHQUAKE DETECTOR", 0, 0.17, 0.86, 0.95, 0.34,
     { bg: "#3a2c22", trim: "#c9a44c" });
   namePlate.name = "sign:EARTHQUAKE DETECTOR (jar plate)";
   const handle: JarHandle = {
@@ -1052,7 +1193,7 @@ export function buildBronzeJar(opts: {
 function setJarDrop(jar: JarHandle, p: number, tremble = 0, frame = 0) {
   const i = DROP_DIRECTION_INDEX;
   const a = (i / 8) * Math.PI * 2;
-  const seatedY = 1.53, landedY = 0.74;
+  const seatedY = JAR_BALL_SEATED_Y, landedY = JAR_BALL_LANDED_Y; // contract 1.72 -> 0.62
   const fall = p <= 0 ? 0 : p >= 1 ? 1 : p * p; // gravity ease-in
   let y = seatedY + (landedY - seatedY) * fall;
   if (p >= 1 && frame > BALL_LAND_FRAME && frame < BALL_LAND_FRAME + 14) {
@@ -1060,7 +1201,7 @@ function setJarDrop(jar: JarHandle, p: number, tremble = 0, frame = 0) {
     y += Math.sin(k * Math.PI) * 0.03 * (1 - k); // settle bounce after CLANG
   }
   const b = jar.balls[i];
-  const radial = 1.37 + 0.09 * fall;
+  const radial = JAR_BALL_RADIAL; // vertical drop: x/z identical seated and landed
   // tremble: deterministic micro-jitter, tangential + vertical, jaw strains
   const tang = Math.sin(frame * 2.7) * 0.014 * tremble;
   y += Math.abs(Math.sin(frame * 3.9)) * 0.009 * tremble;
@@ -2634,6 +2775,24 @@ export function buildEnvironment(
       0, topY - 0.09, cz + d / 2 + 0.27);
     box(g, Math.min(w, 9), 0.09, 0.5, texMat("paving", TEX.paving(), 6, 1),
       0, topY - 0.18, cz + d / 2 + 0.72);
+    // dressed threshold: flush inlay bands + diamond tiles + centre medallion
+    // across the south slab (flat, h<0.06 — fills foreground, occludes nothing)
+    const tz = cz + d / 2 - 0.55, tw = Math.min(w - 1.2, 12.5);
+    for (const [dz, col] of [[0, "#8c4a3a"], [0.34, "#44586e"]] as const) {
+      const band = box(g, tw, 0.035, 0.2, col, 0, topY + 0.005, tz - dz);
+      band.castShadow = false;
+    }
+    const diamonds: Inst[] = [];
+    for (let x = -tw / 2 + 0.45; x < tw / 2; x += 0.9)
+      diamonds.push({ x, y: topY + 0.045, z: tz - 0.17, ry: Math.PI / 4,
+        c: ["#c9a44c", "#e8dfce", "#7d8a5e"][Math.abs(Math.round(x * 2)) % 3] });
+    const dia = instanced(g, geo("thresholdDiamond", () => new THREE.BoxGeometry(0.3, 0.03, 0.3)),
+      mat("#ffffff"), diamonds);
+    dia.castShadow = false;
+    const med = cyl(g, 0.62, 0.62, 0.04, "#2e4057", 0, topY + 0.01, tz - 1.05, 24);
+    med.castShadow = false;
+    const medRing = torus(g, 0.48, 0.03, basic("#e8c87a", 0.95), 0, topY + 0.06, tz - 1.05, Math.PI / 2);
+    medRing.castShadow = false;
     return f;
   };
   const glowWindow = (g: THREE.Group, x: number, y: number, z: number,
@@ -2683,9 +2842,13 @@ export function buildEnvironment(
       addCollider(key, x, (h + 2.7) / 2, dz, 0.56, h - 2.7, dw + 0.3);
       if (opts.door.leaf !== false) {
         // dark passage behind the wall + ajar leaf + light blade at its end
-        box(g, 1.7, 2.7, dw, "#1c1410", x + side * 1.05, 0, dz);
-        const blade = mesh(g, geo("doorBlade", () => new THREE.PlaneGeometry(dw * 0.7, 2.3)),
-          basic(opts.glow ?? "#ffe9b8", 0.85), x + side * 1.86, 1.25, dz,
+        box(g, 1.7, 2.7, dw, "#6e5138", x + side * 1.05, 0, dz); // warm corridor walls
+        box(g, 1.66, 0.06, dw * 0.72, basic("#f0c98a", 0.9), x + side * 1.05, 0.02, dz)
+          .castShadow = false; // lit corridor floor strip
+        box(g, 0.08, 1.5, dw * 0.8, texMat("whitewash", TEX.whitewash()),
+          x + side * 1.82, 0.75, dz); // pale end wall catches the light
+        const blade = mesh(g, geo("doorBlade", () => new THREE.PlaneGeometry(dw * 0.82, 2.45)),
+          basic(opts.glow ?? "#ffe9b8", 0.95), x + side * 1.86, 1.25, dz,
           0, side < 0 ? Math.PI / 2 : -Math.PI / 2);
         blade.castShadow = false;
         const leaf = box(g, 0.1, 2.6, dw * 0.52, "#5a2e24",
@@ -2782,7 +2945,7 @@ export function buildEnvironment(
     for (let i = 0; i < n; i++) {
       const x = (r() - 0.5) * (w - 1), z = zNorth + r() * (zSouth - zNorth);
       if (Math.abs(x) < 2.5 && z > -2.2) continue; // acting lane
-      if (Math.hypot(x, z + 4.85) < 2.7) continue; // jar clear ring
+      if (Math.hypot(x, z + 0.6) < 1.9) continue; // contract jar clear ring (0,-0.6)
       if (i % 3) stones.push({ x, y, z, s: 0.4 + r() * 0.9, ry: r() * 3,
         c: ["#b8a284", "#9a958a", "#c9b896"][Math.floor(r() * 3) % 3] });
       else shards.push({ x, y: y - 0.01, z, s: 0.55 + r() * 0.8, ry: r() * 3,
@@ -2800,6 +2963,19 @@ export function buildEnvironment(
         place(A, g, "grassTuft", x, z, { s: 0.85, seed: seed + i * 7 + (sx > 0 ? 3 : 0) });
       else place(A, g, "rockCluster", x, z, { s: 0.55, seed: seed + i * 11 + (sx > 0 ? 5 : 0) });
     }
+    // inner foreground dressing (h<=0.5, z<=3.3): low rocks/grass at |x|~3.4
+    // plus flat stepping stones — centre slab filled, faces never covered
+    for (const sx of [-1, 1]) {
+      place(A, g, sx < 0 ? "rockCluster" : "grassTuft", sx * 3.45, 3.18,
+        { s: 0.6, seed: seed + (sx < 0 ? 31 : 37) });
+      place(A, g, sx < 0 ? "grassTuft" : "rockCluster", sx * 4.15, 2.85,
+        { s: 0.55, seed: seed + (sx < 0 ? 41 : 43) });
+      const step = cyl(g, 0.42, 0.48, 0.09, texMat("paving", TEX.paving()),
+        sx * 1.85, 0.08, 3.05, 9, true);
+      step.scale.z = 0.72; step.castShadow = false;
+    }
+    const centreStep = cyl(g, 0.5, 0.56, 0.09, texMat("paving", TEX.paving()), 0, 0.08, 3.2, 9, true);
+    centreStep.scale.z = 0.7; centreStep.castShadow = false;
   };
   /** scoped far layer for outdoor sets: roofline houses behind the set;
    *  dark=true adds lit windows (terrace city below / night market edge) */
@@ -2866,8 +3042,8 @@ export function buildEnvironment(
     const g = station("palace");
     // enclosed hall: own floor to the walls, side returns, ceiling, lintel
     floorSlab(g, 15, 15, -4, texMat("paving", TEX.paving(), 7, 7), 0.14);
-    box(g, 7, 0.045, 5, "#2e4057", 0, 0.14, -1.7, 0, true); // indigo court rug
-    box(g, 6.5, 0.05, 4.5, texMat("silk", TEX.silk(), 4, 3), 0, 0.145, -1.7);
+    box(g, 7, 0.045, 5, "#2e4057", 0, 0.14, -3.9, 0, true); // indigo court rug (north of anchor jar)
+    box(g, 6.5, 0.05, 4.5, texMat("silk", TEX.silk(), 4, 3), 0, 0.145, -3.9);
     sideWall(g, "palace", -1, 7.25, 6.2, texMat("whitewash", TEX.whitewash(), 5, 2),
       { segments: [[3.5, -11.5]], windows: [-3, -7], windowY: 3.4 });
     sideWall(g, "palace", 1, 7.25, 6.2, texMat("whitewash", TEX.whitewash(), 5, 2),
@@ -2890,7 +3066,7 @@ export function buildEnvironment(
     place(A, g, "incenseBurner", 3.4, -4.6, { seed: 36, y: 0.14 });
     lightShaft(g, 5.6, 3.2, -3.2, 1.9, 6.8, 0.1); // east lattice shafts
     lightShaft(g, 5.6, 3.2, -7.2, 1.9, 6.8, 0.09);
-    floorDecal(g, 1.35, -2.75, 2.1, 2.1, "#3a3648", 0.28, 0.2); // jar AO pool
+    floorDecal(g, 0, -0.6, 1.6, 1.6, "#3a3648", 0.28, 0.2); // jar AO pool (contract anchor)
     practical(g, 0, 3.6, -3.5, "#ffd9a0", 26, 0.05, 1.3);
     scatterFloor(g, 301, 14.4, 3.2, -11.2, 60, 0.19);
     lowFg(g, 302);
@@ -2928,14 +3104,16 @@ export function buildEnvironment(
         c: ["#c9a44c", "#44586e", "#e8dfce"][i % 3] });
     instanced(g, geo("beamDiamond", () => new THREE.BoxGeometry(0.3, 0.3, 0.05)), mat("#ffffff"), diamonds);
     tiledRoof(g, 16.4, 6.6, 2.15, 7.1, -9.4);
-    sign(g, "洛陽宮", "LUOYANG PALACE", 0, 5.85, -7.7, 3.9, 1.0, { bg: "#3a2c22" });
-    // hero jar centre-right of acting lane + presentation + court dressing
-    addJar(g, "palace", 1.35, 0.14, -2.75, { scale: 1.06 });
-    sign(g, "張衡", "ZHANG HENG · 132 CE", 3.05, 0.85, -1.55, 1.7, 0.62, { posts: true, ry: -0.18 });
-    sign(g, "宮廷", "PALACE COURT", -4.7, 2.5, -4.4, 2.2, 0.85, { posts: true, ry: 0.14 });
-    sign(g, "朝會", "IMPERIAL AUDIENCE", 4.85, 2.5, -4.5, 2.5, 0.85, { posts: true, ry: -0.14 });
+    sign(g, "洛陽宮", "LUOYANG PALACE", 0, 5.3, -7.7, 4.7, 1.1, { bg: "#3a2c22" });
+    // hero jar at CONTRACT anchor (0,0,-0.6) scale 1 + presentation dressing
+    addJar(g, "palace", JAR_ANCHOR_LOCAL.x, JAR_ANCHOR_LOCAL.y, JAR_ANCHOR_LOCAL.z, { scale: 1 });
+    A.unveilCloth = buildUnveilCloth(g);
+    addCollider("palace", 0, 1.07, -0.6, 2.0, 2.15, 2.0);
+// v3 removed cropped secondary board: sign(g, "張衡", "ZHANG HENG · 132 CE", 3.15, 0.9, -1.55, 2.35, 0.74, { posts: true, ry: -0.18 });
+    sign(g, "宮廷", "PALACE COURT", -4.7, 2.5, -4.4, 2.6, 0.9, { posts: true, ry: 0.14 });
+// v3 removed cropped secondary board: sign(g, "朝會", "IMPERIAL AUDIENCE", 4.7, 2.5, -4.5, 3.2, 0.92, { posts: true, ry: -0.14 });
     place(A, g, "presentationTable", -2.15, -2.5, { ry: 0.14, y: 0.14 });
-    place(A, g, "floorMats", 0, -0.7, { seed: 5, y: 0.2 });
+    place(A, g, "floorMats", 3.7, -0.7, { seed: 5, y: 0.2 }); // off the jar anchor
     place(A, g, "courtBanner", -5.9, -3.1, { seed: 37, y: 0.14 });
     place(A, g, "courtBanner", 6.1, -3.2, { seed: 38, y: 0.14 });
     for (let i = 0; i < 4; i++)
@@ -2970,21 +3148,30 @@ export function buildEnvironment(
     // ceiling with smoke hole over the furnace, low south lintel
     floorSlab(g, 14.5, 14, -3.5, texMat("loess", TEX.loess(), 6, 6), 0);
     sideWall(g, "workshop", -1, 7.0, 4.9, texMat("rammed", TEX.rammed(), 5, 2),
-      { segments: [[3.5, -10.5]], windows: [-6], windowY: 3.5, windowH: 1.1, glow: "#e8d9ae" });
+      { segments: [[3.5, -10.5]], windows: [-3.2, -6.8], windowY: 3.45, windowH: 1.7, glow: "#fff0c4" });
     sideWall(g, "workshop", 1, 7.0, 4.9, texMat("rammed", TEX.rammed(), 5, 2),
-      { segments: [[3.5, -1.1], [-2.9, -10.5]], windows: [-6.5], windowY: 3.5,
-        windowH: 1.1, glow: "#e8d9ae", door: { z: -2, w: 1.8 } }); // big east door
+      { segments: [[3.5, -1.1], [-2.9, -10.5]], windows: [-5.2, -8.2], windowY: 3.45,
+        windowH: 1.7, glow: "#fff0c4", door: { z: -2, w: 1.8 } }); // big east door
     ceiling(g, "workshop", 14.5, -1, -10.5, 4.55,
-      { hole: [-5.7, -2.6, -6.1, -9.3] }); // smoke hole over furnace
+      { hole: [-5.7, -2.6, -6.1, -9.3],
+        panel: texMat("bamboo", TEX.bamboo(), 7, 4) }); // pale reed ceiling, not dark timber
     southLintel(g, "workshop", 14.5, 4.4, 3.3, 0.5, "#3e2f22");
     // soot-darkened upper back wall + furnace glow pool + fire practical
-    const soot = box(g, 13.4, 1.9, 0.06, basic("#241a12", 0.42), 0, 3.0, -9.46);
+    const soot = box(g, 13.4, 1.15, 0.06, basic("#241a12", 0.16), 0, 3.75, -9.46); // light soot only
     soot.castShadow = false;
     floorDecal(g, -4.15, -6.9, 2.5, 2.2, "#f08a2e", 0.3);
-    floorDecal(g, 2.15, -3.15, 2.2, 2.2, "#3a2c1c", 0.3);
-    practical(g, -3.6, 1.9, -6.6, "#ff9a3c", 55, 0.55, 0.6); // furnace fire
-    practical(g, 2.5, 3.2, -4, "#ffd9a0", 12, 0.08, 2.1);
-    lightShaft(g, 5.9, 2.2, -2, 1.6, 5.2, 0.09); // east door daylight blade
+    floorDecal(g, 0, -0.6, 1.7, 1.7, "#3a2c1c", 0.3); // jar AO (contract anchor)
+    practical(g, -2.2, 1.6, -3.5, "#ff9a3c", 70, 0.55, 0.6); // furnace fire
+    practical(g, 1.6, 3.2, -1.6, "#ffd9a0", 30, 0.08, 2.1); // jar work light (anchor)
+    practical(g, -1.5, 3.4, -1.2, "#ffe9b8", 22, 0.05, 3.4); // south fill over slab
+    lightShaft(g, 5.9, 2.2, -2, 1.9, 5.2, 0.16); // east door daylight blade
+    lightShaft(g, -5.9, 2.6, -5, 1.7, 5.6, 0.13); // west window shaft
+    // pale plaster patches + light floor mat lift the room's base value
+    for (const [px, pz, ry] of [[-6.68, -4.6, Math.PI / 2], [6.68, -6.4, -Math.PI / 2]] as const) {
+      const patch = box(g, 3.4, 2.3, 0.08, texMat("whitewash", TEX.whitewash(), 2, 1), px, 0.55, pz, ry);
+      patch.castShadow = false;
+    }
+    box(g, 5.6, 0.04, 3.4, texMat("silk", TEX.silk(), 4, 3), 0.4, 0.02, -1.15, 0.03).castShadow = false;
     scatterFloor(g, 303, 13.8, 3.2, -10.2, 90);
     lowFg(g, 304);
     // open-front foundry shed: posts, beams, tiled roof, back/side walls
@@ -3003,30 +3190,32 @@ export function buildEnvironment(
     }
     box(g, 13.6, 0.5, 0.55, "#3e2f22", 0, 4.75, -5.6, 0, true);
     tiledRoof(g, 15.2, 7.4, 1.95, 5.25, -7.9);
-    sign(g, "青銅作坊", "BRONZE WORKSHOP", 0, 4.65, 3.62, 3.7, 0.95, { bg: "#2e241c" }); // on lintel, readable in wide
+    sign(g, "青銅作坊", "BRONZE WORKSHOP", 0.25, 3.85, -9.35, 5.3, 1.1, { bg: "#5a2e24", fg: "#f6e7c2" }); // on lintel, full-size board
     // furnace inside-left + bellows + casting zone
-    place(A, g, "furnace", -4.15, -7.7, { s: 1.12, seed: 51 });
-    place(A, g, "bellows", -2.15, -7.35, { ry: 0.25 });
-    sign(g, "鑄銅", "BRONZE CASTING", -5.9, 2.1, -5.9, 1.9, 0.78, { posts: true, ry: 0.2 });
-    place(A, g, "castingPit", -2.9, -3.5, { ry: 0.12, seed: 52 });
+    place(A, g, "furnace", -2.2, -4.55, { s: 1.0, seed: 51 });
+    place(A, g, "bellows", -0.45, -4.4, { ry: -1.05 });
+    sign(g, "鑄銅", "BRONZE CASTING", -5.75, 2.15, -5.9, 2.35, 0.82, { posts: true, ry: 0.2 });
+    place(A, g, "castingPit", 1.62, -2.9, { ry: 0.12, seed: 52 });
     place(A, g, "crucibles", -5.6, -5.15, { ry: 0.3 });
-    // hero jar on assembly turntable centre-right (all 8 dragons fitted,
-    // lid on — script counts dragons then lid closes over the mystery)
-    const turntable = grp(g, 2.15, 0.14, -3.15);
-    cyl(turntable, 1.55, 1.7, 0.24, texMat("paving", TEX.paving(), 3, 1), 0, 0, 0, 20, true);
-    cyl(turntable, 1.38, 1.45, 0.2, texMat("timber", TEX.timber()), 0, 0.24, 0, 20, true);
+    // hero jar at CONTRACT anchor (0,0,-0.6) scale 1 on a flush assembly
+    // turntable (disc top y0.05, jar base y0 seated in its recess; the
+    // turntable no longer rotates — ECU aim is locked to the anchor)
+    const turntable = grp(g, JAR_ANCHOR_LOCAL.x, 0, JAR_ANCHOR_LOCAL.z);
+    cyl(turntable, 1.25, 1.35, 0.1, texMat("paving", TEX.paving(), 3, 1), 0, -0.05, 0, 20, true);
+    cyl(turntable, 1.08, 1.15, 0.08, texMat("timber", TEX.timber()), 0, -0.03, 0, 20, true);
     for (let i = 0; i < 8; i++) { // chalk direction marks on turntable edge
       const a = (i / 8) * Math.PI * 2;
-      box(turntable, 0.09, 0.03, 0.3, "#e8dfce", Math.sin(a) * 1.3, 0.45, Math.cos(a) * 1.3, a);
+      box(turntable, 0.09, 0.03, 0.26, "#e8dfce", Math.sin(a) * 1.02, 0.05, Math.cos(a) * 1.02, a);
     }
-    const jar = addJar(turntable, "workshop", 0, 0.44, 0, { scale: 1.02 });
+    const jar = addJar(turntable, "workshop", 0, 0, 0, { scale: 1 });
     jar.turntable = turntable;
-    place(A, g, "hoistFrame", 2.15, -3.15, { ry: 0.12 });
+    addCollider("workshop", 0, 1.07, -0.6, 2.0, 2.15, 2.0);
+    place(A, g, "hoistFrame", 0, -0.6, { ry: 0.12 });
     place(A, g, "designBoard", -1.85, -4.15, { ry: 0.22 });
     place(A, g, "workbench", 4.9, -4.6, { ry: -0.16, seed: 53 });
     place(A, g, "clayJarModel", 4.15, -4.35, { y: 1.0, ry: 0.5 });
     place(A, g, "dragonHeadsRow", 5.35, -7.15, { ry: -0.1 });
-    sign(g, "龍首", "DRAGON HEADS", 5.35, 2.35, -7.75, 2.0, 0.72, { ry: -0.1 });
+// v3 removed cropped secondary board: sign(g, "龍首", "DRAGON HEADS", 5.2, 2.4, -7.75, 2.45, 0.8, { ry: -0.1 });
     place(A, g, "toadsRow", 1.15, -8.35, { ry: 0.06 });
     sign(g, "蟾蜍", "TOADS", 1.15, 1.95, -8.95, 1.55, 0.68, {});
     place(A, g, "ingotStack", -0.7, -8.5, { seed: 54 });
@@ -3042,6 +3231,8 @@ export function buildEnvironment(
     place(A, g, "ladder", 6.5, -7.9, { ry: -0.5, s: 0.95 });
     place(A, g, "cat", -3.15, -6.15, { ry: 0.8 });
     place(A, g, "hangingLantern", 0.4, -5.45, { y: 4.45, s: 0.85, seed: 59 });
+    place(A, g, "hangingLantern", -3.1, -2.2, { y: 4.4, s: 0.95, seed: 160 });
+    place(A, g, "hangingLantern", 3.6, -2.2, { y: 4.4, s: 0.95, seed: 161 });
     // roof-tile repair stack + straw hat on pole + apron peg (human presence)
     for (let i = 0; i < 6; i++)
       box(g, 0.62, 0.09, 0.48, "#6e7276", -6.6, i * 0.1, -5.6, (i % 2) * 0.14, i === 5);
@@ -3082,8 +3273,8 @@ export function buildEnvironment(
       place(A, g, "vermilionPillar", px, -4.5, { s: 0.94, y: 1.05 });
       addCollider("jarHall", px, 3.4, -4.5, 0.7, 4.8, 0.7);
     }
-    floorDecal(g, 0, -4.85, 2.7, 2.7, "#3a3648", 0.22, 1.07); // jar AO ring
-    practical(g, 0, 4.2, -5.5, "#ffe2b0", 24, 0.04, 0.9);
+    floorDecal(g, 0, -0.6, 1.7, 1.7, "#3a3648", 0.22, 0.03); // jar AO ring (contract anchor)
+    practical(g, 0, 3.6, -1.8, "#ffe2b0", 24, 0.04, 0.9); // over anchor jar
     scatterFloor(g, 305, 14.4, 3.2, -2.8, 40);
     lowFg(g, 306);
     // raised observatory platform + balustrade + steps
@@ -3124,14 +3315,17 @@ export function buildEnvironment(
     const doorL = box(g, 0.14, 3.8, 1.38, "#5a2e24", -7.3, 1.05, -10.05, 0, true);
     doorL.rotation.y = 0.5;
     box(g, 0.14, 3.8, 1.38, "#5a2e24", -7.42, 1.05, -8.55, 0, true);
-    sign(g, "靈臺", "LINGTAI · JAR HALL", 0, 5.35, -6.45, 3.8, 0.98, { bg: "#3a2c22" });
-    // HERO jar dead centre on circular plinth steps, clear ring around it
-    cyl(g, 2.15, 2.3, 0.2, texMat("paving", TEX.paving(), 4, 1), 0, 1.05, -4.85, 28, true);
-    cyl(g, 1.8, 1.92, 0.18, texMat("paving", TEX.paving(), 3, 1), 0, 1.25, -4.85, 28, true);
-    const worn = torus(g, 2.55, 0.07, "#8f8878", 0, 1.07, -4.85, Math.PI / 2);
+    sign(g, "靈臺", "LINGTAI · JAR HALL", 0, 4.75, -6.45, 4.2, 1.0, { bg: "#3a2c22" });
+    // HERO jar at CONTRACT anchor (0,0,-0.6) scale 1, south floor before the
+    // platform (flush plinth discs + worn traffic ring, clear ring around)
+    cyl(g, 1.3, 1.4, 0.1, texMat("paving", TEX.paving(), 4, 1), 0, -0.05, -0.6, 28, true);
+    cyl(g, 1.12, 1.2, 0.08, texMat("paving", TEX.paving(), 3, 1), 0, -0.03, -0.6, 28, true);
+    const worn = torus(g, 1.45, 0.06, "#8f8878", 0, 0.03, -0.6, Math.PI / 2);
     worn.scale.set(1, 1, 0.24); worn.castShadow = false; // polished foot-traffic ring
-    addJar(g, "jarHall", 0, 1.43, -4.85, { scale: 1.12 });
-    sign(g, "候風", "HOUFENG · AWAITING THE QI", 2.65, 2.0, -3.55, 1.85, 0.66, { posts: true, ry: -0.22 });
+    addJar(g, "jarHall", JAR_ANCHOR_LOCAL.x, JAR_ANCHOR_LOCAL.y, JAR_ANCHOR_LOCAL.z, { scale: 1 });
+    buildFloorLight(A, g);
+    addCollider("jarHall", 0, 1.07, -0.6, 2.0, 2.15, 2.0);
+// v3 removed cropped secondary board: sign(g, "候風", "HOUFENG · AWAITING THE QI", 2.95, 2.05, -3.55, 3.05, 0.8, { posts: true, ry: -0.22 });
     // armillary east by lattice light + work zone north + instruments
     place(A, g, "armillary", 4.7, -5.6, { s: 1.18, y: 1.05, c: "hero", seed: 61 });
     place(A, g, "deskSet", -3.9, -9.55, { ry: 0.05, y: 1.05 });
@@ -3186,7 +3380,7 @@ export function buildEnvironment(
       const drain = box(g, dw, 0.05, dd, "#5a4a38", dx, 0.005, dz);
       drain.castShadow = false;
     }
-    floorDecal(g, 0.55, -1.35, 2.2, 2.2, "#3a3648", 0.25); // jar display AO
+    floorDecal(g, 0, -0.6, 1.6, 1.6, "#3a3648", 0.18); // square centre wear (no jar here)
     for (const ax of [-5.6, -1.4, 3.1, 6.9]) // awning shade stripes
       floorDecal(g, ax, -3.1, 1.9, 1.1, "#2e2a3a", 0.3);
     // side return shops close the square east/west (fronts face centre)
@@ -3209,7 +3403,7 @@ export function buildEnvironment(
       tiledRoof(sg, 4.7, 3.6, 1.0, 3.94, -0.55);
       box(sg, 3.6, 0.13, 0.95, texMat("timber", TEX.timber()), 0, 0.86, 0.15, 0, true);
       box(sg, 3.9, 0.34, 1.7, texMat("paving", TEX.paving(), 3, 1), 0, 0, 0.35, 0, true);
-      sign(sg, shop.zh, shop.en, 0, 3.35, 0.85, 1.7, 0.72, { bg: "#3a2c22" });
+      sign(sg, shop.zh, shop.en, 0, 3.35, 0.85, 2.05, 0.78, { bg: "#3a2c22" });
       addCollider("market", shop.side * 7.6, 1.85, shop.z, 2.6, 3.7, 4.0);
     }
     // south entrance arch (FG frame): pillars at |x|=4.8, beam + sign above
@@ -3220,7 +3414,7 @@ export function buildEnvironment(
     }
     box(g, 11.2, 0.52, 0.55, "#7a3326", 0, 4.62, 3.3, 0, true);
     tiledRoof(g, 11.8, 1.7, 0.62, 5.14, 3.3);
-    sign(g, "東市", "EAST MARKET", 0, 4.88, 3.64, 3.3, 0.88, { bg: "#8c2f24", fg: "#f2e3bc" });
+    sign(g, "東市", "EAST MARKET", 0, 4.6, -8.6, 5.5, 1.2, { bg: "#8c2f24", fg: "#f2e3bc" });
     sign(g, "市", "MARKET", -4.8, 3.4, 3.72, 1.15, 0.72, { bg: "#3a2c22" });
     addCollider("market", 0, 4.88, 3.3, 11.2, 0.55, 0.55);
     lanternString(g, -1, 4.15, 401);
@@ -3256,7 +3450,7 @@ export function buildEnvironment(
       for (let sIdx = 0; sIdx < 4; sIdx++)
         box(sg, 0.42, shop.h - 0.9, 0.07, texMat("timber", TEX.timber()), -1.95 + sIdx * 0.13, 0.35, -0.95 + sIdx * 0.09, 0.12);
       box(sg, 3.6, 0.13, 0.95, texMat("timber", TEX.timber()), 0, 0.86, 0.15, 0, true);
-      sign(sg, shop.zh, shop.en, 1.55, shop.h - 0.85, 0.85, 1.55, 0.72, { bg: "#3a2c22", ry: -0.08 });
+      sign(sg, shop.zh, shop.en, 0.9, shop.h - 0.85, 0.85, 2.0, 0.78, { bg: "#3a2c22", ry: -0.08 });
       box(sg, 3.9, 0.34, 1.7, texMat("paving", TEX.paving(), 3, 1), 0, 0, 0.35, 0, true); // veranda platform
     });
     // roof repair storytelling on wine shop: stacked tiles + ladder + basket
@@ -3277,7 +3471,7 @@ export function buildEnvironment(
     stalls.forEach((stall, i) => {
       const sg = place(A, g, "marketStall", stall.x, -3.55 - (i % 2) * 0.5,
         { ry: (i - 1.5) * 0.09, c: stall.c, seed: 75 + i });
-      sign(sg, stall.zh, stall.en, 1.28, 2.05, 0.95, 1.5, 0.68, { bg: "#3a2c22", ry: -0.1 });
+      sign(sg, stall.zh, stall.en, 0.8, 2.05, 0.95, 1.95, 0.74, { bg: "#3a2c22", ry: -0.1 });
     });
     place(A, g, "grainStall", -5.6, -3.15, { seed: 79 });
     place(A, g, "steelyard", -4.55, -2.75, { y: 0.98, ry: -0.3, seed: 80 });
@@ -3286,9 +3480,10 @@ export function buildEnvironment(
     place(A, g, "hatStall", 6.9, -3.85, { seed: 83 });
     place(A, g, "coinTray", -6.35, -2.6, { y: 0.98, seed: 84 });
     place(A, g, "coinTray", 1.35, -6.15, { y: 1.02, seed: 85 });
-    // after-drop jar on display stand (officials laughed here; ball in toad)
-    box(g, 2.5, 0.3, 2.5, texMat("paving", TEX.paving(), 2, 2), 0.55, 0.1, -1.35, 0.06, true);
-    addJar(g, "market", 0.55, 0.4, -1.35, { scale: 0.94 });
+    // NO jar in market (shots contract: cast occupies the anchor lane;
+    // officials laugh at the absent jar) — low coin crates dress the side
+    box(g, 1.1, 0.42, 0.8, texMat("timber", TEX.timber()), -3.3, 0, -1.5, 0.2, true);
+    box(g, 0.9, 0.34, 0.7, texMat("timber", TEX.timber()), -3.25, 0.42, -1.5, -0.12, true);
     // street life + furniture
     place(A, g, "oxCart", -7.3, -1.5, { ry: 0.55, seed: 86 });
     place(A, g, "barrow", 5.2, -0.9, { ry: -0.65 });
@@ -3354,7 +3549,7 @@ export function buildEnvironment(
     for (const [mx, mz, ms] of [[-5.2, -1.8, 1.15], [5.4, -2.0, 1.1],
       [-8.4, -5.9, 1.2], [8.6, -5.7, 1.15], [-5.6, 1.6, 1.0], [6.0, 1.4, 1.05]] as const)
       place(A, g, "milletPatch", mx, mz, { s: ms, ry: mx * 0.06, seed: 420 + Math.floor(mx * 3 + mz) });
-    floorDecal(g, 2.35, -2.9, 2.2, 2.2, "#3a3648", 0.28, 0.1); // jar AO
+    floorDecal(g, -1.65, -3.4, 2.0, 1.6, "#3a3648", 0.24, 0.1); // map board AO
     practical(g, -1.65, 2.6, -2.6, "#ffd9a0", 16, 0.05, 1.7); // map board glow
     skyProps(g, 430);
     scatterFloor(g, 431, 17, 3.4, -8.6, 70);
@@ -3404,7 +3599,16 @@ export function buildEnvironment(
     for (const lx of [-2.3, 2.3])
       box(g, 1.7, 1.9, 0.12, texMat("lattice", TEX.lattice(), 1, 1), lx, 8.35, -11.02);
     tiledRoof(g, 8.6, 5.6, 1.85, 11.4, -9.7);
-    sign(g, "雍門", "WEST GATE", 0, 10.15, -7.75, 3.4, 1.05, { bg: "#3a2c22" });
+    // WEST GATE hero sign: full readable geometry (5.3x1.5 board, lettering
+    // scaled UP with the board), hung forward of the pillars under the beam,
+    // vermilion/cream contrast + flanking lanterns — complete in wide shots
+    box(g, 5.9, 0.22, 0.3, "#5a3428", 0, 10.78, -7.62, 0, true); // hanger beam
+    for (const sx of [-2.35, 2.35])
+      tube(g, [sx, 10.78, -7.62], [sx, 10.62, -7.55], 0.035, "#c9a44c"); // gilt hangers
+    sign(g, "雍門", "WEST GATE", 0, 9.85, -7.5, 5.3, 1.5,
+      { bg: "#8c2f24", fg: "#f6e7c2", trim: "#e8c87a" });
+    place(A, g, "hangingLantern", -3.55, -7.55, { y: 10.75, s: 1.15, seed: 170 });
+    place(A, g, "hangingLantern", 3.55, -7.55, { y: 10.75, s: 1.15, seed: 171 });
     // dry ditch + stone causeway bridge with reeds
     const ditch = box(g, 17, 0.32, 2.3, "#6a563e", 0, -0.18, -5.9);
     ditch.castShadow = false;
@@ -3421,15 +3625,18 @@ export function buildEnvironment(
     instanced(g, geo("ditchReed", () => new THREE.ConeGeometry(0.05, 0.85, 5)), mat("#ffffff"), reeds);
     // gate-side dressing
     place(A, g, "guardPost", -4.9, -6.9, { ry: 0.22, seed: 103 });
-    sign(g, "門候", "GATE GUARD", -4.9, 3.35, -6.15, 1.8, 0.7, { ry: 0.22 });
+// v3 removed cropped secondary board: sign(g, "門候", "GATE GUARD", -4.9, 3.4, -6.15, 2.25, 0.78, { ry: 0.22 });
     place(A, g, "horseTrough", 4.6, -6.6, { ry: -0.18 });
+    buildHorse(A, g);
     place(A, g, "relayPennant", 3.35, -5.15, { seed: 104 });
     place(A, g, "noticeBoard", -3.55, -7.55, { ry: 0.12, s: 0.92, seed: 105 });
     place(A, g, "milestone", -3.3, -2.7, { s: 1.18, ry: 0.14 });
-    sign(g, "洛陽三十里", "LUOYANG · 30 LI", -3.3, 1.32, -2.42, 1.65, 0.66, { ry: 0.14 });
-    // finale: after-drop jar + schematic map board with draw-on direction line
-    box(g, 2.7, 0.3, 2.7, texMat("paving", TEX.paving(), 2, 2), 2.35, 0.1, -2.9, -0.05, true);
-    addJar(g, "gate", 2.35, 0.4, -2.9, { scale: 1.0 });
+// v3 removed cropped secondary board: sign(g, "洛陽三十里", "LUOYANG · 30 LI", -3.3, 1.4, -2.42, 2.25, 0.74, { ry: 0.14 });
+    // finale: schematic map board with draw-on direction line (NO jar at the
+    // gate per shots contract — messenger gallops through the anchor lane);
+    // low relay crates dress the east roadside instead
+    box(g, 1.15, 0.5, 0.85, texMat("timber", TEX.timber()), 3.1, 0, -2.6, -0.15, true);
+    box(g, 0.9, 0.4, 0.7, texMat("timber", TEX.timber()), 3.05, 0.5, -2.6, 0.1, true);
     const mapBoard = grp(g, -1.65, 0, -3.55, 0.16);
     for (const sx of [-1.55, 1.55]) {
       const leg = box(mapBoard, 0.15, 2.9, 0.15, texMat("timber", TEX.timber()), sx, 0, -0.3);
@@ -3454,7 +3661,7 @@ export function buildEnvironment(
     const pulse = torus(mapBoard, 0.22, 0.03, basic("#b03a2e", 0.85), -1.22, 2.1, 0.12);
     pulse.castShadow = false;
     A.mapPulse = pulse;
-    sign(g, "四百里", "ABOUT 400 MILES WEST", -1.65, 0.62, -2.85, 2.7, 0.72, { posts: true, ry: 0.16 });
+    sign(g, "四百里", "ABOUT 400 MILES WEST", -0.5, 3.02, -3.4, 2.4, 0.64, { posts: true, ry: 0.16 });
     // road west: fields, relay station, hut, scarecrow, ditch, trees, mountains
     place(A, g, "milletPatch", -7.6, -3.4, { ry: 0.15, seed: 106 });
     place(A, g, "milletPatch", 8.2, -3.2, { ry: -0.1, seed: 107 });
@@ -3479,7 +3686,7 @@ export function buildEnvironment(
     box(relay, 0.5, 2.1, 4.4, texMat("rammed", TEX.rammed(), 2, 1), 2.8, 0, 0, 0, true);
     box(relay, 4.6, 2.5, 0.5, texMat("whitewash", TEX.whitewash(), 2, 1), 0, 0, -1.55, 0, true);
     tiledRoof(relay, 5.6, 3.4, 1.0, 2.5, -1.2);
-    sign(relay, "驛站", "RELAY STATION", 0, 2.85, 2.15, 2.3, 0.8, { posts: true });
+    sign(relay, "驛站", "RELAY STATION", 0, 2.9, 2.15, 2.85, 0.86, { posts: true });
     cone(relay, 0.8, 1.45, "#d8b878", 1.85, 0, 0.7, 12, true); // haystack
     place(A, relay, "relayPennant", -2.35, 1.9, { s: 0.78, seed: 110 });
     // layered mountain ranges + pass notch + beacon tower (the west)
@@ -3549,12 +3756,13 @@ export function buildEnvironment(
       ball(g, 0.07, basic("#f2e3bc", 0.95),
         Math.sin(a) * 1.45, 0.09, -1.7 + Math.cos(a) * 1.45).castShadow = false;
     }
-    place(A, g, "hempMat", 0, -1.7, { y: 0.09, s: 1.15 });
-    // jar installation copy on circular plinth (ball syncs with all copies)
-    cyl(g, 1.95, 2.1, 0.18, texMat("paving", TEX.paving(), 4, 1), 0, 0, -4.7, 28, true);
-    addJar(g, "terrace", 0, 0.18, -4.7, { scale: 1.12 });
-    addCollider("terrace", 0, 1.2, -4.7, 3.4, 2.4, 3.4);
-    floorDecal(g, 0, -4.7, 2.6, 2.6, "#141a2e", 0.4, 0.03);
+    place(A, g, "hempMat", 0, -0.6, { y: 0.09, s: 1.15 }); // under anchor jar
+    // jar at CONTRACT anchor (0,0,-0.6) scale 1 on flush circular plinth
+    // (star inlay + lantern avenue + path slabs now frame the anchor)
+    cyl(g, 1.3, 1.4, 0.1, texMat("paving", TEX.paving(), 4, 1), 0, -0.05, -0.6, 28, true);
+    addJar(g, "terrace", JAR_ANCHOR_LOCAL.x, JAR_ANCHOR_LOCAL.y, JAR_ANCHOR_LOCAL.z, { scale: 1 });
+    addCollider("terrace", 0, 1.07, -0.6, 2.0, 2.15, 2.0);
+    floorDecal(g, 0, -0.6, 1.7, 1.7, "#141a2e", 0.4, 0.03);
     // instruments: armillary hero, gnomon (moved from jar hall), sighting tube
     place(A, g, "armillary", 3.2, -6.7, { s: 1.3, seed: 501 });
     addCollider("terrace", 3.2, 1.4, -6.7, 2.2, 2.8, 2.2);
@@ -3583,7 +3791,7 @@ export function buildEnvironment(
     tiledRoof(shed, 4.1, 3.9, 0.95, 2.9, 0);
     place(A, shed, "scrollShelf", -0.75, -0.85, { seed: 502 }).scale.setScalar(0.8);
     place(A, shed, "oilLamp", 0.85, 0.5, { seed: 503 });
-    sign(g, "靈臺", "LINGTAI · OBSERVATORY", -6.0, 3.35, -7.95, 2.9, 0.82, { bg: "#2e3448" });
+    sign(g, "靈臺", "LINGTAI · OBSERVATORY", -0.35, 3.4, -7.9, 3.3, 0.92, { bg: "#2e3448" });
     addCollider("terrace", -6.0, 1.6, -9.55, 3.4, 3.2, 3.4);
     // star map board against north parapet + desk/charts + water clock
     const mapBoard = grp(g, 5.9, 0, -10.25, -0.12);
@@ -3605,7 +3813,7 @@ export function buildEnvironment(
       floorDecal(g, lx, lz, 1.5, 1.5, "#f0a84e", 0.3);
     }
     place(A, g, "hangingLantern", -4.35, -7.9, { y: 3.6, seed: 515 });
-    practical(g, 0, 3.0, -4.2, "#ffca7a", 30, 0.12, 0.4); // lamp pool
+    practical(g, 0, 3.0, -1.6, "#ffca7a", 30, 0.12, 0.4); // lamp pool over anchor jar
     practical(g, -6.0, 1.8, -8.6, "#ffb45e", 16, 0.18, 2.4); // shed glow
     // city below: dark roof ridges + lit windows, west road lantern line
     backdropHouses(g, 520, -15.5, -3.4, 8, 24, true);
@@ -3640,6 +3848,26 @@ export function buildEnvironment(
     skyProps(g, 530); // night clouds drift over the terrace
     scatterFloor(g, 531, 14.4, 3.1, -10.4, 45);
     lowFg(g, 532);
+    // ending hero framing: warm lantern avenue + pale inlay path lead the eye
+    // from the south slab to the anchor jar (x0,z-0.6); props flank the acting
+    // lane (|x|>=2.5) or lie flat, so finale figures stay unobstructed
+    for (const [lx, lz, ls] of [[-2.7, -2.3, 550], [2.7, -2.3, 551],
+      [-3.5, 0.7, 552], [3.5, 0.7, 553]] as const) {
+      place(A, g, "stoneLantern", lx, lz, { s: 0.72, seed: ls });
+      floorDecal(g, lx, lz, 1.35, 1.35, "#f0a84e", 0.34);
+      ball(g, 0.14, basic("#ffd98a", 0.97), lx, 1.0, lz + 0.16, 1, 1, 0.5).castShadow = false;
+    }
+    for (let i = 0; i < 5; i++) { // flat path slabs, foreground -> jar plinth
+      const slab = box(g, 1.5 - i * 0.08, 0.045, 0.62, texMat("paving", TEX.paving(), 2, 1),
+        (i % 2 ? 0.14 : -0.14), 0.015, 2.35 - i * 1.18, (i % 2 ? -0.05 : 0.05), i === 4);
+      slab.castShadow = false;
+      for (const sx of [-1, 1])
+        ball(g, 0.075, basic("#e8c87a", 0.95), sx * 0.95, 0.07, 2.35 - i * 1.18)
+          .castShadow = false; // gilt path studs
+    }
+    place(A, g, "hangingLantern", -4.6, 2.9, { y: 4.3, s: 1.2, seed: 560 }); // top-corner frame
+    place(A, g, "hangingLantern", 4.6, 2.9, { y: 4.3, s: 1.2, seed: 561 });
+    practical(g, 0, 2.6, -2.4, "#ffca7a", 20, 0.1, 1.1); // hero pool over path/jar
     // FG occluders: sighting rings BR, lamp BL, pine edge — all |x|>=4.8
     const fgRings = grp(g, 5.7, 0, 3.15);
     cyl(fgRings, 0.3, 0.38, 0.4, "#8a8578", 0, 0, 0, 12, true);
@@ -3713,7 +3941,7 @@ export function buildEnvironment(
       A.armillary.rotation.y = turn * 0.55 + Math.sin(t * 2.4) * 0.012 * (1 - turn * 0.6);
     }
     if (A.bellows) {
-      const work = smooth(396, 440, frame) * (1 - smooth(520, 561, frame)); // workshop shots
+      const work = smooth(327, 345, frame) * (1 - smooth(378, 396, frame)); // shot6 bellows pump sync
       A.bellows.rotation.z = -0.04 - work * (0.1 + 0.09 * Math.sin(t * 2.6));
     }
     if (A.lampChain)
@@ -3746,10 +3974,49 @@ export function buildEnvironment(
     if (A.catTail) A.catTail.rotation.y = Math.sin(t * 1.9) * 0.16;
     // hero jars: ball state by FRAME, identical on every copy (terrace
     // shot-1 tremble -> seated -> f748 release -> f762 land -> resting)
+    if (A.unveilCloth) {
+      const c = unveilClothAt(frame);
+      A.unveilCloth.visible = c.visible;
+      A.unveilCloth.position.set(c.pos[0], c.pos[1], c.pos[2]);
+      A.unveilCloth.rotation.set(c.rot[0], c.rot[1], c.rot[2]);
+      A.unveilCloth.scale.set(c.scale[0], c.scale[1], c.scale[2]);
+    }
+    { // floor-light draw f1365-1405, hold, off f1428
+      const draw = smooth(1365, 1405, frame);
+      const on = frame >= 1365 && frame < 1428;
+      A.floorLine.forEach((seg, i) => { seg.visible = on && i < draw * A.floorLine.length; });
+      if (A.floorHead) {
+        A.floorHead.visible = on;
+        const hp = Math.min(1, draw);
+        A.floorHead.position.set(-2.25 + 1.54 * hp, 0.04 + 0.36 * hp * hp, 0.70 - 0.89 * hp);
+        const hs = 1 + 0.35 * Math.sin(t * 6) * smooth(1405, 1413, frame);
+        A.floorHead.scale.set(hs, hs, hs);
+      }
+    }
+    if (A.horse) {
+      const h = messengerHorseAt(frame);
+      A.horse.visible = h.visible;
+      A.horse.position.set(h.x, h.y, h.z);
+      A.horse.rotation.y = h.ry;
+      const gallop = frame >= 1131 && frame < 1287;
+      A.horseLegs.forEach((leg, i) => {
+        leg.rotation.z = gallop ? Math.sin(frame / 18 * Math.PI * 2 + (i % 2) * Math.PI + (i > 1 ? 0.7 : 0)) * 0.55 : 0;
+      });
+    }
     for (const jar of jars) {
       setJarDrop(jar, ball.p, ball.tremble, frame);
+      // lid slide: workshop jar only, ajar f477 -> closed eclipse f552
+      if (jar.station === "workshop") {
+        const open = frame < 477 || frame >= 561 ? 0
+          : frame < 500 ? 1 : 1 - smooth(500, 552, frame);
+        jar.lid.position.set(0.44 * open, 1.84 + 0.18 * open, 0.10 * open);
+        jar.lid.rotation.set(0, 0.24 * open, -0.12 * open);
+      } else {
+        jar.lid.position.set(0, 1.84, 0);
+        jar.lid.rotation.set(0, 0, 0);
+      }
       if (jar.turntable)
-        jar.turntable.rotation.y = -0.35 + smooth(380, 560, frame) * 1.15 + Math.sin(t * 0.3) * 0.02;
+        jar.turntable.rotation.y = 0; // anchor lock: ECU aim/ball coords never move
     }
     // practicals: furnace flicker syncs with bellows phase (sin t*2.6)
     for (const pr of A.practicals) {

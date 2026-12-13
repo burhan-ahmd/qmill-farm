@@ -5,9 +5,24 @@
 //   scene.fog = lights.fog;  gradeAt(u, frame, shot)
 // Hard cut = light changes exactly on the boundary frame (no cross-shot
 // blend); inside a shot the preset blends/drifts smoothly (smoothstep t01).
-// Moments: palace morning -> later, workshop forge (dark, warm, flicker),
+// Moments: palace morning -> later, workshop forge (warm, flicker),
 // jarHall dusk -> lantern night (drop: light frozen) -> afternoon,
 // market morning, westGate dawn, terrace night (stars/moon).
+// v3 bright-cinematic pass (v2 mean luminance 0.268, workshop/corridor
+// murky): the key moves to a front-side 3/4 position in most moments
+// (|az| > 90 = sun on the camera side of the set, entering the open
+// dollhouse side) so faces are modelled, not shade-side silhouettes;
+// dusk/dawn/terrace keep a back-side key for the visible disc/rim and
+// get their face exposure from a raised shade floor instead. Shade
+// floors, lift, hemi, camera fill, practicals and sky/fog all rise;
+// lit barely moves and saturation ticks up, so contrast compresses
+// from ~3.5:1 to ~2.2:1 without washing out. Shadow intensity < 1
+// (three r176 LightShadow.intensity) is the bounce cheat: roofs and
+// corridor walls leak a controlled fraction of the key, which lifts
+// interiors and — via paintedMaterial's captured sunVis — characters
+// standing in cast shadow. A low ambient + opposite rim directional
+// (env Lambert only; painted chars read directional 0) finish the
+// separation. Night stays blue and readable, never black.
 // Renderer: shadowMap PCFSoft, NoToneMapping (post chain owns tone mapping:
 // ink -> lens DOF -> bloom -> NEUTRAL -> grade, MSAA 4). Sky/fog colours are
 // on-screen targets pre-inverted through Neutral (untone).
@@ -40,6 +55,10 @@ export type LightPreset = {
   /** three.js lights (env Lambert + any unpatched materials) */
   sunCol: string; sunI: number; hemiSky: string; hemiGround: string; hemiI: number;
   fillCol: string; fillI: number;
+  /** env-only bounce floor (AmbientLight, fillCol) + opposite rim key */
+  ambI: number; rimI: number;
+  /** cast-shadow strength 0..1 — <1 leaks key as bounce (interiors) */
+  shadowK: number;
   /** practical point light (forge/lantern/lamp): local offset from place x */
   practical: { col: string; i: number; dist: number; dx: number; dy: number; dz: number };
   /** deterministic flame/lamp flicker amplitude (0 = frozen, e.g. the drop) */
@@ -49,155 +68,167 @@ export type LightPreset = {
   bias: number; normalBias: number;
 };
 
-// Preset discipline (REDESIGN_PLACES §5.1 + Eratosthenes measured fix):
-// interiors get low hemi + far fogNear (no haze inside the room), shade
-// stays readable (grade lifts blacks), saturation lives in vermilion /
-// bronze / fire. Night keys are dimmer + cooler in lit, deep blue shade.
+// Preset discipline (REDESIGN_PLACES §5.1 + Eratosthenes measured fix,
+// v3 brightened): far fogNear (no haze inside the room), shade floor
+// high enough that a face in cast shadow still reads, saturation
+// lives in vermilion / bronze / fire. Night lit stays cooler, shade
+// stays blue — but lifted, so the hero ending is readable.
 export const LIGHTS: Record<MomentId, LightPreset> = {
-  // Palace hall, morning court: cool shafts from east lattice (screen-left),
-  // lantern/brazier warmth as practical, room darker than the old open set.
+  // Palace hall, morning court: front-left 3/4 key through the open
+  // side (faces modelled), brazier warmth as practical, corridor
+  // walls lifted by shadow-leak bounce + hemi/fill.
   palaceMorning: {
-    az: -52, el: 34,
-    lit: [1.34, 1.3, 1.24], shade: [0.42, 0.45, 0.53], lift: [0.052, 0.054, 0.062],
-    lambert: 0.34, sideK: 0.85, term: 0.2, sat: 0.94,
-    skyHor: "#cfe3ec", skyMid: "#8fb6cc", skyTop: "#5f8fb4",
-    fog: "#b9cdd8", fogNear: 46, fogFar: 340,
+    az: -104, el: 36,
+    lit: [1.36, 1.32, 1.26], shade: [0.58, 0.6, 0.66], lift: [0.075, 0.076, 0.084],
+    lambert: 0.27, sideK: 0.94, term: 0.14, sat: 0.97,
+    skyHor: "#d8eaf2", skyMid: "#9fc3d8", skyTop: "#6d9cbc",
+    fog: "#c7d9e2", fogNear: 58, fogFar: 360,
     sunDisc: "#fff2d4", sunGlow: 0.5, starK: 0,
     cloudLit: "#fffaf0", cloudShade: "#c4d2e0", cloudK: 0.7,
-    sunCol: "#fff1dc", sunI: 2.7, hemiSky: "#dfe9f0", hemiGround: "#b0a07e", hemiI: 0.82,
-    fillCol: "#e8ddc8", fillI: 0.34,
-    practical: { col: "#ffb066", i: 14, dist: 11, dx: 0, dy: 3.4, dz: -4.5 },
+    sunCol: "#fff1dc", sunI: 3.0, hemiSky: "#e6eff4", hemiGround: "#bdaa86", hemiI: 1.15,
+    fillCol: "#e8ddc8", fillI: 0.62, ambI: 0.22, rimI: 0.55, shadowK: 0.52,
+    practical: { col: "#ffb066", i: 20, dist: 13, dx: 0, dy: 3.4, dz: -4.5 },
     flicker: 0.02,
-    blob: "#423a4e", blobK: 0.42, bias: -0.0003, normalBias: 0.02,
+    blob: "#4a4258", blobK: 0.36, bias: -0.0003, normalBias: 0.02,
   },
   // Palace revisited (shot 20): later, flatter, humbler — higher sun,
   // lifted shade, less contrast so bowed heads read without drama.
   palaceLater: {
-    az: -34, el: 50,
-    lit: [1.3, 1.27, 1.22], shade: [0.5, 0.52, 0.58], lift: [0.06, 0.061, 0.068],
-    lambert: 0.29, sideK: 0.88, term: 0.16, sat: 0.92,
-    skyHor: "#d4e6ee", skyMid: "#94b8cc", skyTop: "#648fb2",
-    fog: "#c0d2dc", fogNear: 48, fogFar: 350,
+    az: -98, el: 48,
+    lit: [1.32, 1.29, 1.24], shade: [0.62, 0.64, 0.69], lift: [0.08, 0.081, 0.088],
+    lambert: 0.25, sideK: 0.95, term: 0.13, sat: 0.95,
+    skyHor: "#dcecf4", skyMid: "#a2c2d6", skyTop: "#729cba",
+    fog: "#cbdae4", fogNear: 60, fogFar: 370,
     sunDisc: "#fff4da", sunGlow: 0.44, starK: 0,
     cloudLit: "#fffaf0", cloudShade: "#c8d4e0", cloudK: 0.75,
-    sunCol: "#fff3e0", sunI: 2.8, hemiSky: "#e4edf2", hemiGround: "#b6a888", hemiI: 0.98,
-    fillCol: "#e2e2da", fillI: 0.4,
-    practical: { col: "#ffb066", i: 7, dist: 10, dx: 0, dy: 3.4, dz: -4.5 },
+    sunCol: "#fff3e0", sunI: 3.0, hemiSky: "#eaf1f5", hemiGround: "#c2b28e", hemiI: 1.25,
+    fillCol: "#e8e8e0", fillI: 0.66, ambI: 0.24, rimI: 0.5, shadowK: 0.55,
+    practical: { col: "#ffb066", i: 10, dist: 11, dx: 0, dy: 3.4, dz: -4.5 },
     flicker: 0.015,
-    blob: "#463e52", blobK: 0.38, bias: -0.00028, normalBias: 0.018,
+    blob: "#4e465c", blobK: 0.34, bias: -0.00028, normalBias: 0.018,
   },
-  // Bronze workshop: darkest set. Forge is the key — amber lit, deep warm
-  // shade, thin cool daylight only from vents/door (fill), strong flicker.
+  // Bronze workshop: forge warmth stays the identity, but the room is
+  // no longer the darkest set — front-left warm key (forge bounce),
+  // cool daylight fill from the door side, strong practical pool,
+  // gentle flicker so faces breathe without strobing.
   workshopForge: {
-    az: -64, el: 26,
-    lit: [1.52, 1.2, 0.84], shade: [0.32, 0.26, 0.24], lift: [0.045, 0.034, 0.026],
-    lambert: 0.4, sideK: 0.8, term: 0.26, sat: 0.96,
-    skyHor: "#9aa4a4", skyMid: "#5f707c", skyTop: "#3c4c5c",
-    fog: "#4c4238", fogNear: 40, fogFar: 220,
+    az: -108, el: 30,
+    lit: [1.56, 1.28, 0.94], shade: [0.56, 0.48, 0.44], lift: [0.07, 0.06, 0.052],
+    lambert: 0.3, sideK: 0.92, term: 0.15, sat: 1.0,
+    skyHor: "#b6beb8", skyMid: "#7d8f96", skyTop: "#526672",
+    fog: "#7d6c58", fogNear: 56, fogFar: 260,
     sunDisc: "#ffd9a0", sunGlow: 0.3, starK: 0,
-    cloudLit: "#cbbfa8", cloudShade: "#6e6a66", cloudK: 0.35,
-    sunCol: "#ffb066", sunI: 1.5, hemiSky: "#8a9296", hemiGround: "#5c4630", hemiI: 0.45,
-    fillCol: "#b9c8d4", fillI: 0.22,
-    practical: { col: "#ff7a26", i: 42, dist: 13, dx: -4.15, dy: 1.7, dz: -7.4 },
-    flicker: 0.09,
-    blob: "#2c2230", blobK: 0.52, bias: -0.0004, normalBias: 0.025,
+    cloudLit: "#d8cbb2", cloudShade: "#8a847c", cloudK: 0.45,
+    sunCol: "#ffb877", sunI: 2.45, hemiSky: "#a8b2b2", hemiGround: "#7a5c3e", hemiI: 0.85,
+    fillCol: "#c3d2dc", fillI: 0.6, ambI: 0.3, rimI: 0.85, shadowK: 0.42,
+    practical: { col: "#ff7a26", i: 58, dist: 16, dx: -4.15, dy: 1.7, dz: -7.4 },
+    flicker: 0.07,
+    blob: "#382c3a", blobK: 0.4, bias: -0.0004, normalBias: 0.025,
   },
-  // Jar hall at dusk (shot 9, into 10): last ember through terrace doors,
-  // blue shade rising, first stars. Sun sinking screen-left.
+  // Jar hall at dusk (shot 9, into 10): last ember through terrace
+  // doors — back-left key kept so the disc/halo stays in frame;
+  // faces carry on the raised blue shade floor + fill. First stars.
   jarDusk: {
-    az: -66, el: 13,
-    lit: [1.34, 1.14, 0.94], shade: [0.36, 0.4, 0.52], lift: [0.05, 0.052, 0.066],
-    lambert: 0.37, sideK: 0.83, term: 0.23, sat: 0.95,
-    skyHor: "#eebd8e", skyMid: "#7e8fb4", skyTop: "#35466e",
-    fog: "#8d8ba0", fogNear: 44, fogFar: 320,
-    sunDisc: "#ffc98e", sunGlow: 0.9, starK: 0.22,
-    cloudLit: "#eec9a2", cloudShade: "#6d7396", cloudK: 0.5,
-    sunCol: "#ffc088", sunI: 2.2, hemiSky: "#9fb0cc", hemiGround: "#6e5c46", hemiI: 0.72,
-    fillCol: "#aebdd8", fillI: 0.3,
-    practical: { col: "#ffa050", i: 10, dist: 11, dx: 0, dy: 3.6, dz: -6.2 },
+    az: -62, el: 15,
+    lit: [1.4, 1.22, 1.02], shade: [0.54, 0.56, 0.66], lift: [0.07, 0.072, 0.086],
+    lambert: 0.3, sideK: 0.93, term: 0.15, sat: 0.98,
+    skyHor: "#f2cd9e", skyMid: "#93a5c4", skyTop: "#465a84",
+    fog: "#a8a4b4", fogNear: 56, fogFar: 350,
+    sunDisc: "#ffc98e", sunGlow: 0.95, starK: 0.25,
+    cloudLit: "#f2d2aa", cloudShade: "#848ab0", cloudK: 0.55,
+    sunCol: "#ffc088", sunI: 2.55, hemiSky: "#b2c0d8", hemiGround: "#847052", hemiI: 0.95,
+    fillCol: "#bccce2", fillI: 0.55, ambI: 0.24, rimI: 0.7, shadowK: 0.55,
+    practical: { col: "#ffa050", i: 22, dist: 13, dx: 1.6, dy: 3.4, dz: 0.6 },
     flicker: 0.02,
-    blob: "#322a44", blobK: 0.46, bias: -0.00045, normalBias: 0.028,
+    blob: "#3c3450", blobK: 0.4, bias: -0.00045, normalBias: 0.028,
   },
-  // Jar hall lantern night (shots 10-12): warm lantern key from above,
-  // deep blue shade, stars through the doors. Flicker 0 — the drop plays
-  // in frozen light; the wonder is that nothing changes but the ball.
+  // Jar hall lantern night (shots 10-12): warm lantern key from
+  // front-left above (hanging lanterns camera-side), blue shade
+  // lifted so the drop reads on faces, stars through the doors.
+  // Flicker 0 — the drop plays in frozen light; the wonder is that
+  // nothing changes but the ball.
   jarLanternNight: {
-    az: -28, el: 42,
-    lit: [1.38, 1.14, 0.84], shade: [0.27, 0.31, 0.45], lift: [0.04, 0.045, 0.062],
-    lambert: 0.38, sideK: 0.82, term: 0.24, sat: 0.97,
-    skyHor: "#5a6a94", skyMid: "#2c3a5e", skyTop: "#141f3c",
-    fog: "#2c3650", fogNear: 42, fogFar: 300,
-    sunDisc: "#e8eef8", sunGlow: 0.22, starK: 0.85,
-    cloudLit: "#8a94b4", cloudShade: "#3c4666", cloudK: 0.18,
-    sunCol: "#ffb066", sunI: 1.9, hemiSky: "#5a6c94", hemiGround: "#3c3428", hemiI: 0.5,
-    fillCol: "#8aa0c8", fillI: 0.26,
-    practical: { col: "#ff9a3c", i: 30, dist: 12, dx: 0, dy: 3.8, dz: -5.6 },
+    az: -100, el: 44,
+    lit: [1.44, 1.22, 0.94], shade: [0.52, 0.54, 0.66], lift: [0.066, 0.07, 0.088],
+    lambert: 0.3, sideK: 0.93, term: 0.14, sat: 1.0,
+    skyHor: "#7282a8", skyMid: "#42527a", skyTop: "#223254",
+    fog: "#4c5872", fogNear: 56, fogFar: 330,
+    sunDisc: "#e8eef8", sunGlow: 0.26, starK: 0.9,
+    cloudLit: "#9aa4c2", cloudShade: "#525e80", cloudK: 0.24,
+    sunCol: "#ffb877", sunI: 2.5, hemiSky: "#7286ac", hemiGround: "#574a38", hemiI: 0.82,
+    fillCol: "#9db2d4", fillI: 0.72, ambI: 0.36, rimI: 0.85, shadowK: 0.45,
+    practical: { col: "#ff9a3c", i: 30, dist: 15, dx: 1.8, dy: 3.2, dz: 0.8 },
     flicker: 0,
-    blob: "#1e1a30", blobK: 0.5, bias: -0.0004, normalBias: 0.025,
+    blob: "#2a2440", blobK: 0.4, bias: -0.0004, normalBias: 0.025,
   },
-  // Jar hall afternoon (shots 15, 19): bright, flat, still proof light —
-  // sun swung to screen-right, shade lifted, empty jaw clearly readable.
+  // Jar hall afternoon (shots 15, 19): bright, flat, still proof
+  // light — front-right key (side switch preserved), shade lifted,
+  // empty jaw clearly readable.
   jarAfternoon: {
-    az: 38, el: 52,
-    lit: [1.44, 1.4, 1.33], shade: [0.5, 0.52, 0.57], lift: [0.06, 0.061, 0.068],
-    lambert: 0.29, sideK: 0.88, term: 0.16, sat: 0.94,
-    skyHor: "#d6eaf2", skyMid: "#8cbad6", skyTop: "#5e8eba",
-    fog: "#c4dae4", fogNear: 50, fogFar: 380,
+    az: 104, el: 50,
+    lit: [1.46, 1.42, 1.35], shade: [0.62, 0.64, 0.68], lift: [0.078, 0.079, 0.086],
+    lambert: 0.25, sideK: 0.95, term: 0.13, sat: 0.96,
+    skyHor: "#dceef6", skyMid: "#98c2dc", skyTop: "#6896c0",
+    fog: "#cde0ea", fogNear: 62, fogFar: 390,
     sunDisc: "#fff6de", sunGlow: 0.44, starK: 0,
     cloudLit: "#ffffff", cloudShade: "#c8d6e4", cloudK: 0.8,
-    sunCol: "#fff2da", sunI: 3.1, hemiSky: "#e6eef2", hemiGround: "#bdaa86", hemiI: 1.08,
-    fillCol: "#e8e4d4", fillI: 0.42,
-    practical: { col: "#ffb066", i: 4, dist: 9, dx: 0, dy: 3.6, dz: -6.2 },
+    sunCol: "#fff2da", sunI: 3.25, hemiSky: "#ecf2f5", hemiGround: "#c6b48e", hemiI: 1.22,
+    fillCol: "#ece8d8", fillI: 0.6, ambI: 0.2, rimI: 0.5, shadowK: 0.62,
+    practical: { col: "#ffb066", i: 6, dist: 10, dx: 0, dy: 3.6, dz: -6.2 },
     flicker: 0,
-    blob: "#463e56", blobK: 0.36, bias: -0.00026, normalBias: 0.016,
+    blob: "#4e465c", blobK: 0.32, bias: -0.00026, normalBias: 0.016,
   },
-  // Market next morning: clear calm after the night — bright, banners
-  // still, steady tea stream; fog far (band chowk, no distance haze).
+  // Market next morning: clear calm after the night — brightest
+  // exterior, front-left key, banners still, steady tea stream;
+  // fog far (band chowk, no distance haze).
   marketMorning: {
-    az: -46, el: 40,
-    lit: [1.42, 1.37, 1.3], shade: [0.46, 0.48, 0.55], lift: [0.058, 0.059, 0.066],
-    lambert: 0.32, sideK: 0.86, term: 0.18, sat: 0.95,
-    skyHor: "#d2e8f0", skyMid: "#86b4d4", skyTop: "#5686b8",
-    fog: "#bfd6e0", fogNear: 52, fogFar: 380,
+    az: -106, el: 42,
+    lit: [1.44, 1.39, 1.32], shade: [0.6, 0.62, 0.68], lift: [0.076, 0.077, 0.084],
+    lambert: 0.27, sideK: 0.94, term: 0.14, sat: 0.98,
+    skyHor: "#d9edf4", skyMid: "#92bcd9", skyTop: "#608ebd",
+    fog: "#c9dde7", fogNear: 62, fogFar: 390,
     sunDisc: "#fff4d8", sunGlow: 0.48, starK: 0,
     cloudLit: "#fffaf0", cloudShade: "#c0d0e2", cloudK: 0.9,
-    sunCol: "#fff2dc", sunI: 3.15, hemiSky: "#e2ecf2", hemiGround: "#bdaa86", hemiI: 1.28,
-    fillCol: "#d8e2ea", fillI: 0.5,
+    sunCol: "#fff2dc", sunI: 3.3, hemiSky: "#e8f0f4", hemiGround: "#c6b48e", hemiI: 1.4,
+    fillCol: "#dce6ee", fillI: 0.66, ambI: 0.2, rimI: 0.55, shadowK: 0.68,
     practical: { col: "#ffb066", i: 0, dist: 8, dx: 0, dy: 3, dz: -3 },
     flicker: 0,
-    blob: "#443a54", blobK: 0.4, bias: -0.00028, normalBias: 0.018,
+    blob: "#4c425c", blobK: 0.34, bias: -0.00028, normalBias: 0.018,
   },
-  // West gate dawn: low rose sun behind the messenger (screen-left),
-  // ember horizon, last stars fading, long shadows across the road.
+  // West gate dawn: low rose sun behind the messenger (screen-left,
+  // disc in frame), ember horizon, last stars fading, long shadows
+  // across the road — face exposure from shade floor + fill/rim.
   westGateDawn: {
-    az: -72, el: 10,
-    lit: [1.38, 1.18, 1.02], shade: [0.4, 0.43, 0.54], lift: [0.056, 0.058, 0.074],
-    lambert: 0.38, sideK: 0.82, term: 0.24, sat: 0.97,
-    skyHor: "#f4c08c", skyMid: "#8d9fc2", skyTop: "#36466e",
-    fog: "#a9a2b2", fogNear: 34, fogFar: 340,
-    sunDisc: "#ffd09a", sunGlow: 1.0, starK: 0.3,
-    cloudLit: "#f4d2a6", cloudShade: "#767da0", cloudK: 0.6,
-    sunCol: "#ffc890", sunI: 2.9, hemiSky: "#aebad2", hemiGround: "#84745e", hemiI: 0.95,
-    fillCol: "#b4c2dc", fillI: 0.36,
-    practical: { col: "#ffa050", i: 6, dist: 9, dx: 2.4, dy: 2.2, dz: -3 },
+    az: -68, el: 13,
+    lit: [1.44, 1.26, 1.1], shade: [0.56, 0.58, 0.68], lift: [0.074, 0.076, 0.09],
+    lambert: 0.3, sideK: 0.93, term: 0.15, sat: 1.0,
+    skyHor: "#f8cf9e", skyMid: "#9dadd0", skyTop: "#465a84",
+    fog: "#bdb4bc", fogNear: 48, fogFar: 360,
+    sunDisc: "#ffd09a", sunGlow: 1.05, starK: 0.3,
+    cloudLit: "#f8dab2", cloudShade: "#8a90b2", cloudK: 0.65,
+    sunCol: "#ffc890", sunI: 3.1, hemiSky: "#c0cadf", hemiGround: "#968468", hemiI: 1.15,
+    fillCol: "#c2cfe4", fillI: 0.58, ambI: 0.24, rimI: 0.75, shadowK: 0.58,
+    practical: { col: "#ffa050", i: 10, dist: 11, dx: 2.4, dy: 2.2, dz: -3 },
     flicker: 0.02,
-    blob: "#342c48", blobK: 0.44, bias: -0.0005, normalBias: 0.03,
+    blob: "#403856", blobK: 0.38, bias: -0.0005, normalBias: 0.03,
   },
-  // Observatory terrace night (shots 1, 21-24): moon key cool and dim,
-  // deep blue sky, starK 1, lamp practicals warm pools, city below in fog.
+  // Observatory terrace night (shots 1, 21-24) — hero ending: moon
+  // key back-right for rim + visible disc, blue-hour sky (readable,
+  // not black), starK 1, warm lamp practical + warm camera fill so
+  // faces glow against the blue, city below in lifted fog.
   terraceNight: {
-    az: 42, el: 30,
-    lit: [0.98, 1.08, 1.28], shade: [0.23, 0.28, 0.43], lift: [0.036, 0.044, 0.064],
-    lambert: 0.36, sideK: 0.83, term: 0.22, sat: 0.92,
-    skyHor: "#46587e", skyMid: "#26355a", skyTop: "#101c38",
-    fog: "#26324e", fogNear: 36, fogFar: 320,
-    sunDisc: "#eef2fa", sunGlow: 0.2, starK: 1,
-    cloudLit: "#7e8ab0", cloudShade: "#343f5e", cloudK: 0.15,
-    sunCol: "#c8d8f4", sunI: 1.7, hemiSky: "#54668e", hemiGround: "#2e2c34", hemiI: 0.55,
-    fillCol: "#ffb066", fillI: 0.2,
-    practical: { col: "#ff9a3c", i: 16, dist: 10, dx: 0.5, dy: 1.6, dz: -4.5 },
-    flicker: 0.03,
-    blob: "#161426", blobK: 0.52, bias: -0.0004, normalBias: 0.025,
+    az: 56, el: 34,
+    lit: [1.08, 1.18, 1.38], shade: [0.48, 0.54, 0.7], lift: [0.06, 0.068, 0.09],
+    lambert: 0.29, sideK: 0.93, term: 0.14, sat: 0.96,
+    skyHor: "#5f739e", skyMid: "#384c74", skyTop: "#1a2a4c",
+    fog: "#425273", fogNear: 50, fogFar: 350,
+    sunDisc: "#f2f5fc", sunGlow: 0.34, starK: 1,
+    cloudLit: "#9aa8c8", cloudShade: "#4a5878", cloudK: 0.26,
+    sunCol: "#d2e0f6", sunI: 2.55, hemiSky: "#6a7ea6", hemiGround: "#453f3a", hemiI: 0.88,
+    fillCol: "#ffb877", fillI: 0.62, ambI: 0.27, rimI: 0.9, shadowK: 0.48,
+    practical: { col: "#ff9a3c", i: 32, dist: 14, dx: 0.5, dy: 1.6, dz: -4.5 },
+    flicker: 0.025,
+    blob: "#221e38", blobK: 0.4, bias: -0.0004, normalBias: 0.025,
   },
 };
 
@@ -245,7 +276,7 @@ void main() {
   // thin pale horizon band, saturated mid, deep top (the anti-Cheval sky)
   vec3 col = mix(uHor, uMid, smoothstep(0.0, 0.22, e));
   col = mix(col, uTop, smoothstep(0.18, 0.62, e));
-  col = mix(col, uHor * 0.92, smoothstep(0.0, -0.25, e)); // below horizon: fog colour family
+  col = mix(col, uHor * 1.02, smoothstep(0.0, -0.25, e)); // below horizon: fog colour family, never a dark band
   float sd = dot(d, normalize(uSunDir));
   // sun disc (HDR > 1 so bloom catches it) + warm halo
   col += uSunCol * uGlow * (pow(max(sd, 0.0), 220.0) * 1.6 + pow(max(sd, 0.0), 18.0) * 0.34);
@@ -255,7 +286,7 @@ void main() {
     vec3 cell = floor(d * 160.0);
     float h = hash(cell);
     float star = step(0.9975, h) * (0.55 + 0.45 * fract(h * 91.7));
-    col += vec3(0.9, 0.94, 1.0) * star * uStars * smoothstep(0.08, 0.4, e) * 1.5;
+    col += vec3(0.9, 0.94, 1.0) * star * uStars * smoothstep(0.08, 0.4, e) * 1.9;
   }
   gl_FragColor = vec4(col, 1.0);
 }`;
@@ -388,6 +419,8 @@ function blendMoments(from: MomentId, to: MomentId, t: number): LightPreset {
     hemiSky: mixHex(A.hemiSky, B.hemiSky), hemiGround: mixHex(A.hemiGround, B.hemiGround),
     hemiI: blendNum(A.hemiI, B.hemiI, t),
     fillCol: mixHex(A.fillCol, B.fillCol), fillI: blendNum(A.fillI, B.fillI, t),
+    ambI: blendNum(A.ambI, B.ambI, t), rimI: blendNum(A.rimI, B.rimI, t),
+    shadowK: blendNum(A.shadowK, B.shadowK, t),
     practical: {
       col: mixHex(A.practical.col, B.practical.col),
       i: blendNum(A.practical.i, B.practical.i, t),
@@ -447,11 +480,21 @@ export function makeLights(): LightsRig {
   sun.shadow.camera.bottom = -17;
   sun.shadow.camera.near = 5;
   sun.shadow.camera.far = 260;
-  sun.shadow.radius = 3;
+  sun.shadow.radius = 4;
   group.add(sun, sun.target);
 
   const hemi = new THREE.HemisphereLight(0xe2ecf4, 0xbdaa86, 1.4);
   group.add(hemi);
+  // Bounce floor for env Lambert (painted chars zero indirectDiffuse,
+  // so their floor is the preset shade/lift instead). Keeps corridor
+  // walls and night props readable without flattening the key.
+  const amb = new THREE.AmbientLight(0xe8ddc8, 0.22);
+  group.add(amb);
+  // Opposite rim/back directional (env only, added after the sun so
+  // paintedMaterial's directionalLights[0] stays the key): separates
+  // props/rooflines from the backdrop, warm at night, cool by day.
+  const rim = new THREE.DirectionalLight(0xfff3da, 0.55);
+  group.add(rim, rim.target);
   // Camera-side fill, colour/strength per moment: cool daylight bounce in
   // the workshop, blue sky fill at night, warm lamp bounce on the terrace.
   // paintedMaterial ignores it (its shade term does this in-shader); this
@@ -463,7 +506,7 @@ export function makeLights(): LightsRig {
   // shadow off (cube shadow too dear), distance-limited. Characters'
   // two-tone shader only reads directional light 0, so their warmth comes
   // from the preset lit/shade; this lights the env set around them.
-  const practical = new THREE.PointLight(0xff9a3c, 0, 11, 1.8);
+  const practical = new THREE.PointLight(0xff9a3c, 0, 11, 1.55);
   practical.castShadow = false;
   group.add(practical);
 
@@ -505,6 +548,9 @@ export function makeLights(): LightsRig {
     sun.position.copy(sunDir).multiplyScalar(120).add(sun.target.position);
     fill.target.position.set(cx, 1.2, -3);
     fill.position.set(cx - Math.sin(az) * 40, 26, 46);
+    // rim from behind/above the set, opposite the key azimuth
+    rim.target.position.set(cx, 1.4, -3);
+    rim.position.set(cx - Math.sin(az) * 55, 34, -3 + Math.cos(az) * 55);
     sky.position.x = cx;
     clouds.group.position.x = cx;
     const flick = 1 + p.flicker * flickerAt(f);
@@ -512,11 +558,18 @@ export function makeLights(): LightsRig {
     sun.intensity = p.sunI * (p.flicker > 0 ? 1 + (flick - 1) * 0.35 : 1);
     sun.shadow.bias = p.bias;
     sun.shadow.normalBias = p.normalBias;
+    // <1 = controlled key leak through roofs/walls (bounce); also
+    // lifts paintedMaterial's captured sunVis in cast shadow.
+    sun.shadow.intensity = p.shadowK;
     hemi.color.set(p.hemiSky);
     hemi.groundColor.set(p.hemiGround);
     hemi.intensity = p.hemiI;
     fill.color.set(p.fillCol);
     fill.intensity = p.fillI;
+    amb.color.set(p.fillCol);
+    amb.intensity = p.ambI;
+    rim.color.set(p.sunCol);
+    rim.intensity = p.rimI;
     practical.color.set(p.practical.col);
     practical.intensity = p.practical.i * flick;
     practical.distance = p.practical.dist;
@@ -538,14 +591,16 @@ export function makeLights(): LightsRig {
     // cool = shade family, normalised toward the env shader's old fixed
     // values (warm ~1.15/1.05/0.9, cool ~0.64/0.7/0.92 at palace morning)
     ENV_TWOTONE.uWarm.value.setRGB(
-      Math.min(1.6, p.lit[0] * 0.86 * litK),
-      Math.min(1.6, p.lit[1] * 0.8 * litK),
-      Math.min(1.6, p.lit[2] * 0.74 * litK),
+      Math.min(1.6, p.lit[0] * 0.9 * litK),
+      Math.min(1.6, p.lit[1] * 0.84 * litK),
+      Math.min(1.6, p.lit[2] * 0.78 * litK),
     );
+    // cool factor trimmed vs v2: shade floors rose, so 1.28x keeps
+    // env modelling contrast while still lifting night/interior walls
     ENV_TWOTONE.uCool.value.setRGB(
-      Math.min(1.3, p.shade[0] * 1.45 + 0.08),
-      Math.min(1.3, p.shade[1] * 1.42 + 0.08),
-      Math.min(1.3, p.shade[2] * 1.55 + 0.1),
+      Math.min(1.3, p.shade[0] * 1.28 + 0.06),
+      Math.min(1.3, p.shade[1] * 1.26 + 0.06),
+      Math.min(1.3, p.shade[2] * 1.34 + 0.07),
     );
 
     // sky + fog written as untone(on-screen target); fog colour = horizon family

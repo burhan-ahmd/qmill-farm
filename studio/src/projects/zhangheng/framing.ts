@@ -23,12 +23,13 @@ export const SAFE = {left: 0.06, right: 0.06, top: 0.08, bottom: 0.15};
  * this; checkCaptionClear() below enforces it on stills (head / readable items).
  */
 export const CAPTION_BAND = {top: 0.70, bottom: 0.85, left: 0.22, right: 0.78};
-export const MAX_HEAD_HEIGHT = 0.3; // fraction of frame height (one-shot reaction gags may use 0.4)
-export const MAX_FOREGROUND_AREA = 0.35; // fraction of frame area for a cut-off foreground prop
+export const MAX_HEAD_HEIGHT = 0.3; // fraction of frame height (one-shot reaction gags may use 0.4 via Item.maxHead)
+export const MIN_HEAD_HEIGHT = 0.015; // below this a declared head is unreadable, not 'wide-shot atmosphere'
+export const MAX_FOREGROUND_AREA = 0.25; // fraction of frame area for a cut-off foreground prop
 
 export type Bounds = {minX: number; maxX: number; minY: number; maxY: number; behind: boolean};
 export type Role = 'must-fit' | 'head' | 'foreground';
-export type Item = {name: string; obj: THREE.Object3D; role: Role; maxHead?: number};
+export type Item = {name: string; obj: THREE.Object3D; role: Role; maxHead?: number; minHead?: number};
 
 const _box = new THREE.Box3();
 const _v = new THREE.Vector3();
@@ -79,8 +80,12 @@ export function checkShot(camera: THREE.Camera, items: Item[], safe = SAFE): str
       if (sides.length) out.push(`${it.name}: outside the safe area at ${sides.join(', ')}`);
     } else if (it.role === 'head') {
       const max = it.maxHead ?? MAX_HEAD_HEIGHT;
+      const min = it.minHead ?? MIN_HEAD_HEIGHT;
+      if (b.behind) out.push(`${it.name}: head is behind the camera`);
       if (h > max) out.push(`${it.name}: head is ${pct(h)} of the frame height, max ${pct(max)}`);
-      if (b.minX < 0 || b.maxX > 1 || b.minY < 0 || b.maxY > 1) out.push(`${it.name}: head is cut by the frame edge`);
+      if (h < min) out.push(`${it.name}: head is ${pct(h)} of the frame height, min ${pct(min)} — too small to read`);
+      if (b.minX < 0.02 || b.maxX > 0.98 || b.minY < 0.03 || b.maxY > 0.85)
+        out.push(`${it.name}: head cropped/too close to edge x${pct(b.minX)}-${pct(b.maxX)} y${pct(b.minY)}-${pct(b.maxY)} (band x2-98% y3-85%)`);
     } else {
       const cut = b.minX < 0 || b.maxX > 1 || b.minY < 0 || b.maxY > 1;
       const vis = Math.max(0, Math.min(1, b.maxX) - Math.max(0, b.minX)) * Math.max(0, Math.min(1, b.maxY) - Math.max(0, b.minY));
@@ -96,7 +101,8 @@ export function checkCaptionClear(camera: THREE.Camera, items: {name: string; ob
   const out: string[] = [];
   for (const it of items) {
     const b = screenBounds(it.obj, camera);
-    if (!b || b.behind) continue;
+    if (!b) { out.push(`${it.name}: empty or missing object (caption-clear unchecked is not a pass)`); continue; }
+    if (b.behind) { out.push(`${it.name}: behind the camera (caption-clear unchecked is not a pass)`); continue; }
     const inBandY = b.maxY > CAPTION_BAND.top && b.minY < CAPTION_BAND.bottom;
     const inBandX = b.maxX > CAPTION_BAND.left && b.minX < CAPTION_BAND.right;
     if (inBandY && inBandX) {
@@ -171,7 +177,7 @@ export type HeldItem = {
   name: string; prop: THREE.Object3D; hand: THREE.Object3D; body: THREE.Object3D;
   maxGap?: number; clearance?: number;
 };
-export type ReadItem = {name: string; obj: THREE.Object3D; minHeight?: number};
+export type ReadItem = {name: string; obj: THREE.Object3D; minHeight?: number; minWidth?: number};
 
 /** Every character who the script says is looking at something must be looking at it. */
 export function checkFacing(items: FacingItem[]): string[] {
@@ -244,6 +250,13 @@ export function checkReadable(camera: THREE.Camera, items: ReadItem[], safe = SA
     if (h < min) {
       out.push(`${it.name}: must be read, but it is only ${pct(h)} of the frame height (min ${pct(min)}).`);
     }
+    if (it.minWidth !== undefined && b.maxX - b.minX < it.minWidth) {
+      out.push(`${it.name}: must be read, but it is only ${pct(b.maxX - b.minX)} of the frame width (min ${pct(it.minWidth)}).`);
+    }
+    if (b.maxY > CAPTION_BAND.top && b.minY < CAPTION_BAND.bottom &&
+        b.maxX > CAPTION_BAND.left && b.minX < CAPTION_BAND.right) {
+      out.push(`${it.name}: must be read, but it overlaps the caption band y${pct(b.minY)}-${pct(b.maxY)}.`);
+    }
   }
   return out;
 }
@@ -262,6 +275,10 @@ export type Scene = {
 export function checkScene(s: Scene): string[] {
   return [
     ...checkShot(s.camera, s.items ?? [], s.safe ?? SAFE),
+    ...checkCaptionClear(s.camera, [
+      ...(s.items ?? []).filter((i) => i.role === 'head').map((i) => ({name: i.name, obj: i.obj})),
+      ...(s.read ?? []).map((i) => ({name: i.name, obj: i.obj})),
+    ]),
     ...checkFacing(s.facing ?? []),
     ...checkAim(s.aim ?? []),
     ...checkHeld(s.camera, s.held ?? []),
@@ -375,7 +392,7 @@ export const JAR_ZONE = {top: 0.38, bottom: 0.72, left: 0.14, right: 0.86};
 export function checkJarDrop(camera: THREE.Camera, jar: THREE.Object3D, name = 'bronzeJar'): string[] {
   return [
     ...checkShot(camera, [{name, obj: jar, role: 'must-fit'}], ACTION_SAFE),
-    ...checkReadable(camera, [{name: `${name} (drop column)`, obj: jar, minHeight: 0.22}], ACTION_SAFE),
+    ...checkReadable(camera, [{name: `${name} (drop column)`, obj: jar, minHeight: 0.28}], ACTION_SAFE),
   ];
 }
 
@@ -386,7 +403,7 @@ export function checkForegroundEdge(camera: THREE.Camera, items: {name: string; 
     const b = screenBounds(it.obj, camera);
     if (!b || b.behind) continue;
     const cx = (b.minX + b.maxX) / 2;
-    if (cx > 0.28 && cx < 0.72 && b.maxY > 0.25 && b.minY < 0.8)
+    if (cx > 0.24 && cx < 0.76 && b.maxY > 0.20 && b.minY < 0.85)
       out.push(`${it.name}: foreground occluder sits centre-frame (cx ${pct(cx)}); ` +
                `parallax elements live at the frame edges only, never over a face or the jar.`);
   }
@@ -404,8 +421,16 @@ export function checkForegroundEdge(camera: THREE.Camera, items: {name: string; 
  * whichever agent owns the shot table / camera / environment.
  *
  * Honesty rules:
+ * - Every shot is judged at its first, exact-middle and last frame
+ *   (checkpoints) for crop / head size / body size / slab / hidden /
+ *   sign; head crop+size and face also run on the sampled stride, and
+ *   collision + variety sweep every frame. sampleStep can only ADD
+ *   samples between checkpoints, never remove a checkpoint.
  * - A gate whose data was not supplied (no colliders, no signs, no
  *   faceYaw) reports status 'skip' with the reason — never a fake PASS.
+ *   SKIP is justified only by missing declared data (named in notes);
+ *   a checked-and-failed gate is FAIL, and partial coverage (e.g.
+ *   colliders for only some places) is SKIP, not PASS.
  * - Approximations are stated in the report notes: characters are AABBs
  *   (card rig), occlusion is segment-vs-AABB (not mesh raycast), the
  *   empty-slab number is a bounds-grid estimate, and the adapter's
@@ -467,21 +492,41 @@ export type RedesignQAReport = {
 };
 
 export const QA_THRESHOLDS = {
-  collisionMargin: 0.45, cameraFloorY: 0.35, maxCameraStep: 0.6, maxWipeFrames: 20,
-  principalHeadBand: {l: 0.04, r: 0.96, t: 0.05, b: 0.80},
-  witnessHeadBand: {l: 0.02, r: 0.98, t: 0.03, b: 0.85},
-  /** Principal body-height bands by scale (CU is judged on head height: body may crop). */
+  collisionMargin: 0.5, cameraFloorY: 0.35, maxCameraStep: 0.6, maxWipeFrames: 12,
+  principalHeadBand: {l: 0.05, r: 0.95, t: 0.06, b: 0.78},
+  witnessHeadBand: {l: 0.03, r: 0.97, t: 0.04, b: 0.83},
+  /** Named-cast body side/top crop band in strict scales (feet may reach the caption zone). */
+  bodyCropBand: {l: 0.01, r: 0.99, t: 0.02},
+  /** CU/ECU principal head: centre band + minimum visible head width. */
+  cuHeadCentre: {l: 0.08, r: 0.92, t: 0.08, b: 0.72}, cuHeadVisibleMin: 0.75,
+  /** Principal body-height bands by scale (CU is judged on head height: body may crop).
+   *  Transitional labels (EWS-WS, WS-MS) get their own in-between bands, never the looser end. */
   sizeBands: {
-    EWS: [0.04, 0.16], WS: [0.16, 0.34], MW: [0.24, 0.42],
-    MS: [0.30, 0.60], CU: [0.20, 0.50], ECU: [0, 1],
+    EWS: [0.05, 0.14], 'EWS-WS': [0.08, 0.24], WS: [0.18, 0.32], 'WS-MS': [0.22, 0.45],
+    MW: [0.26, 0.40], MS: [0.32, 0.55], CU: [0.16, 0.40], ECU: [0, 1],
   } as Record<string, [number, number]>,
-  witnessMinH: {EWS: 0.035, WS: 0.10, MW: 0.13, MS: 0.16, CU: 0, ECU: 0} as Record<string, number>,
-  slabMax: {EWS: 0.12, WS: 0.12, MW: 0.12, MS: 0.16, CU: 0.16, ECU: 1} as Record<string, number>,
+  /** Principal HEAD height min/max by scale (CU band replaces the old loose 20-50%). */
+  headBands: {
+    EWS: [0.015, 0.06], 'EWS-WS': [0.025, 0.085], WS: [0.035, 0.11], 'WS-MS': [0.045, 0.14],
+    MW: [0.05, 0.15], MS: [0.07, 0.20], CU: [0.16, 0.40], ECU: [0, 0.48],
+  } as Record<string, [number, number]>,
+  witnessHeadBands: {
+    EWS: [0.012, 0.07], 'EWS-WS': [0.02, 0.09], WS: [0.03, 0.13], 'WS-MS': [0.04, 0.16],
+    MW: [0.04, 0.17], MS: [0.055, 0.22], CU: [0.03, 0.30], ECU: [0, 0.48],
+  } as Record<string, [number, number]>,
+  witnessMinH: {
+    EWS: 0.04, 'EWS-WS': 0.07, WS: 0.11, 'WS-MS': 0.14, MW: 0.15, MS: 0.18, CU: 0, ECU: 0,
+  } as Record<string, number>,
+  /** Empty-slab maxima, lowered: dressing/FG must cover the ground, not captions. */
+  slabMax: {
+    EWS: 0.08, 'EWS-WS': 0.08, WS: 0.08, 'WS-MS': 0.10, MW: 0.10, MS: 0.12, CU: 0.12, ECU: 0.20,
+  } as Record<string, number>,
   feetBandWS: [0.68, 0.84] as [number, number],
-  headGapWidths: 0.35, bodyOverlapMax: 0.25,
-  facePrincipalHoldDeg: 38, facePrincipalMaxDeg: 55, faceWitnessMaxDeg: 60, faceNeverDeg: 90,
-  faceTurnBeatDeg: 25, faceTurnBeatFrames: 12,
-  signHeroMinH: 0.06, signHeroMinW: 0.30, signMaxNormalDeg: 30, signSecondaryMinH: 0.03,
+  headGapWidths: 0.45, bodyOverlapMax: 0.18, castWorldOverlapM: 0.10,
+  facePrincipalHoldDeg: 35, facePrincipalMaxDeg: 50, faceWitnessMaxDeg: 55, faceNeverDeg: 90,
+  faceTurnBeatDeg: 22, faceTurnBeatFrames: 12,
+  signHeroMinH: 0.065, signHeroMinW: 0.32, signHeroMaxH: 0.20, signHeroMaxW: 0.85,
+  signMaxNormalDeg: 25, signSecondaryMinH: 0.025,
   locoSpeed: 0.35,
 } as const;
 
@@ -569,16 +614,24 @@ const inBox = (p: V3, min: V3, max: V3, m = 0) =>
   p[2] >= min[2] - m && p[2] <= max[2] + m;
 
 export type QAScale = 'EWS' | 'WS' | 'MW' | 'MS' | 'CU' | 'ECU';
-export function qaScale(scale: string): QAScale {
+/** Internal scale key: transitional labels and overhead inserts keep their own bands. */
+type QAScaleKey = QAScale | 'EWS-WS' | 'WS-MS';
+function qaScaleKey(scale: string): QAScaleKey {
   const s = scale.toUpperCase();
-  if (s.includes('ECU') || s.includes('INSERT')) return 'ECU';
+  if (s.includes('ECU') || s.includes('INSERT') || s.includes('OVERHEAD')) return 'ECU';
+  if (s.includes('EWS') && s.includes('WS') && s.indexOf('WS') > s.indexOf('EWS') + 2) return 'EWS-WS';
+  if (s.includes('WS-MS') || s.includes('WS/MS')) return 'WS-MS';
   if (s.includes('EWS')) return 'EWS';
   if (s.includes('MW')) return 'MW';
   if (s.includes('MS')) return 'MS';
   if (s.includes('CU')) return 'CU';
   return 'WS';
 }
-const STRICT_SCALES: QAScale[] = ['EWS', 'WS', 'MW', 'MS'];
+export function qaScale(scale: string): QAScale {
+  const k = qaScaleKey(scale);
+  return k === 'EWS-WS' ? 'EWS' : k === 'WS-MS' ? 'MS' : k;
+}
+const isStrictKey = (k: QAScaleKey) => k !== 'CU' && k !== 'ECU';
 
 type SubjAt = {
   s: QASubject; pos: V3; bodyMin: V3; bodyMax: V3; headMin: V3; headMax: V3;
@@ -630,7 +683,11 @@ export function runRedesignQA(input: RedesignQAInput): RedesignQAReport {
     if (seen.has(key)) return;
     seen.add(key);
     const allow = shot?.allow?.find((a) => a.gate === gate && (a.who === undefined || a.who === who));
-    if (allow) { allowlisted.push(`shot${shot!.id} ${gate} ${who} (${allow.why})`); return; }
+    if (allow) {
+      const entry = `shot${shot!.id} ${gate} ${who} (${allow.why})`;
+      if (!allowlisted.includes(entry)) allowlisted.push(entry);
+      return;
+    }
     const g = G(gate);
     if (g.problems.length < 40) g.problems.push(msg);
     else if (g.problems.length === 40) g.problems.push('…further problems capped');
@@ -642,21 +699,44 @@ export function runRedesignQA(input: RedesignQAInput): RedesignQAReport {
       lines: ['QA zhangheng  shots=0 — nothing declared, nothing checked']};
   }
 
-  // Sampled subject geometry per shot (first / every `step` / mid / last).
+  // Sampled subject geometry per shot, keyed by INDEX (duplicate shot ids
+  // must not overwrite each other into a fake pass). Checkpoints are the
+  // first, exact-middle and last frame of EVERY shot; the stride only adds.
   type Sample = {frame: number; pose: QACameraPose; subs: SubjAt[]};
   const samplesOf = new Map<number, Sample[]>();
+  const checkpointsOf = new Map<number, Sample[]>();
   const midOf = new Map<number, Sample>();
-  for (const shot of shots) {
-    const frames = new Set<number>([shot.f0, shot.f1 - 1, Math.floor((shot.f0 + shot.f1 - 1) / 2)]);
+  const finite3 = (v: V3) => v.every((n) => Number.isFinite(n));
+  shots.forEach((shot, idx) => {
+    if (shot.f1 <= shot.f0)
+      add('G2', shot, 'shot', `shot${shot.id}: empty frame range f${shot.f0}-${shot.f1} — nothing to judge, not a pass`);
+    const midFrame = Math.floor((shot.f0 + shot.f1 - 1) / 2);
+    const checkpointFrames = [...new Set([shot.f0, midFrame, shot.f1 - 1])]
+      .filter((f) => f >= shot.f0 && f < shot.f1);
+    const frames = new Set<number>(checkpointFrames);
     for (let f = shot.f0; f < shot.f1; f += step) frames.add(f);
     const list = [...frames].filter((f) => f >= shot.f0 && f < shot.f1).sort((a, b) => a - b)
       .map((frame) => {
         const pose = shot.cameraAt(frame);
-        return {frame, pose, subs: shot.subjects.map((s) => subjAt(s, frame, pose, aspect))};
+        if (!finite3(pose.pos) || !finite3(pose.look) || !Number.isFinite(pose.fov) ||
+            pose.fov < 24 || pose.fov > 80)
+          add('G2', shot, 'camera',
+            `shot${shot.id} f=${frame}: invalid camera pose pos=${pose.pos} look=${pose.look} fov=${pose.fov} (fov band 24-80)`,
+            `G2pose${idx}`);
+        const subs = shot.subjects.map((sub) => subjAt(sub, frame, pose, aspect));
+        for (const at of subs) if (!finite3(at.pos))
+          add('G2', shot, at.s.id, `shot${shot.id} f=${frame}: ${at.s.id} position is not finite (${at.pos})`,
+            `G2nan${idx}${at.s.id}`);
+        return {frame, pose, subs};
       });
-    samplesOf.set(shot.id, list);
-    midOf.set(shot.id, list[Math.floor(list.length / 2)]);
-  }
+    samplesOf.set(idx, list);
+    checkpointsOf.set(idx, checkpointFrames
+      .map((f) => list.find((sm) => sm.frame === f)!).filter(Boolean));
+    midOf.set(idx, list.find((sm) => sm.frame === midFrame) ?? list[Math.floor(list.length / 2)]);
+  });
+  const dupIds = shots.map((s) => s.id).filter((id, i, a) => a.indexOf(id) !== i);
+  if (dupIds.length)
+    add('G2', null, 'shots', `duplicate shot id(s) ${[...new Set(dupIds)].join(',')} — ids must be unique or reports lie`);
   const collidersFor = (shot: QAShot) =>
     (input.colliders ?? []).filter((c) => c.place === undefined || c.place === shot.place);
   const signsFor = (shot: QAShot) => [
@@ -668,10 +748,19 @@ export function runRedesignQA(input: RedesignQAInput): RedesignQAReport {
   /* ------------------------------------------------ G1 collision */
   {
     const g = G('G1');
-    if (!input.colliders?.length) {
+    const solidColliders = (input.colliders ?? []).filter((c) => !c.wipe);
+    const untagged = (input.colliders ?? []).some((c) => c.place === undefined);
+    const uncoveredPlaces = [...new Set(shots.map((s) => s.place).filter((pl) =>
+      pl !== undefined && !untagged &&
+      !(input.colliders ?? []).some((c) => c.place === pl)))];
+    if (!input.colliders?.length || !solidColliders.length) {
       g.status = 'skip';
-      g.notes.push('no colliders supplied — environment must export world AABBs ' +
+      g.notes.push('no solid colliders supplied — environment must export world AABBs ' +
         '(userData.collide) for this gate to mean anything');
+    } else if (uncoveredPlaces.length) {
+      g.status = 'skip';
+      g.notes.push(`colliders supplied for some places only; no colliders for ${uncoveredPlaces.join(', ')} ` +
+        '— partial coverage is SKIP, not PASS');
     } else {
       let minClear = Infinity, minClearWhere = '', maxWipe = 0;
       for (const shot of shots) {
@@ -691,7 +780,15 @@ export function runRedesignQA(input: RedesignQAInput): RedesignQAReport {
                 `G1step${shot.id}`);
             for (const c of cols) {
               if (qaSegmentHitsBox(prev, p, c.min, c.max, T.collisionMargin) !== null) {
-                if (c.wipe) wipeCount.set(c.name, (wipeCount.get(c.name) ?? 0) + 1);
+                if (c.wipe) {
+                  wipeCount.set(c.name, (wipeCount.get(c.name) ?? 0) + 1);
+                  const wb = qaProjectBox(pose, c.min, c.max, aspect);
+                  if (!wb.behind && cxOf(wb) > 0.24 && cxOf(wb) < 0.76 &&
+                      wb.maxY > 0.20 && wb.minY < 0.85)
+                    add('G1', shot, c.name,
+                      `shot${shot.id} f=${f}: wipe ${c.name} crosses centre-frame (cx ${pct(cxOf(wb))}) — wipes are edge-only`,
+                      `G1wipecentre${shot.id}${c.name}`);
+                }
                 else add('G1', shot, c.name,
                   `shot${shot.id} f=${f}: camera path inside ${c.name} (+${T.collisionMargin}m margin)`,
                   `G1hit${shot.id}${c.name}`);
@@ -702,24 +799,24 @@ export function runRedesignQA(input: RedesignQAInput): RedesignQAReport {
             const d = pointBoxDist(p, c.min, c.max);
             if (d < minClear) { minClear = d; minClearWhere = `${c.name} shot${shot.id} f=${f}`; }
           }
-          // Lens must not sit inside a declared person (foreground shoulders exempt).
+          // Lens must not sit inside a declared person. Foreground shoulders
+          // may be close, but the lens inside their body box is still a clip.
           for (const s of shot.subjects) {
-            if (s.role === 'foreground') continue;
             const at = subjAt(s, f, pose, aspect);
-            if (inBox(p, at.bodyMin, at.bodyMax, 0.2))
-              add('G1', shot, s.id, `shot${shot.id} f=${f}: camera inside ${s.id}'s body box (+0.2m)`,
+            const margin = s.role === 'foreground' ? 0 : 0.2;
+            if (inBox(p, at.bodyMin, at.bodyMax, margin))
+              add('G1', shot, s.id, `shot${shot.id} f=${f}: camera inside ${s.id}'s body box (+${margin}m)`,
                 `G1body${shot.id}${s.id}`);
           }
-          // Camera->look must not pass through solid set dressing (pillar eating the subject).
-          if ((f - shot.f0) % step === 0) {
-            for (const c of cols) {
-              if (c.wipe || inBox(pose.look, c.min, c.max, 0.01)) continue;
-              const t = qaSegmentHitsBox(p, pose.look, c.min, c.max, 0);
-              if (t !== null && t < 0.98)
-                add('G1', shot, c.name,
-                  `shot${shot.id} f=${f}: look ray passes through ${c.name} before the subject`,
-                  `G1look${shot.id}${c.name}`);
-            }
+          // Camera->look must not pass through solid set dressing (pillar
+          // eating the subject) — every frame, not just sampled frames.
+          for (const c of cols) {
+            if (c.wipe || inBox(pose.look, c.min, c.max, 0.01)) continue;
+            const t = qaSegmentHitsBox(p, pose.look, c.min, c.max, 0);
+            if (t !== null && t < 0.98)
+              add('G1', shot, c.name,
+                `shot${shot.id} f=${f}: look ray passes through ${c.name} before the subject`,
+                `G1look${shot.id}${c.name}`);
           }
           prev = p;
         }
@@ -732,37 +829,61 @@ export function runRedesignQA(input: RedesignQAInput): RedesignQAReport {
       g.metrics.minClearanceM = isFinite(minClear) ? +minClear.toFixed(2) : 'n/a';
       g.metrics.minClearanceWhere = minClearWhere;
       g.metrics.maxWipeFrames = maxWipe;
-      g.notes.push('segment-vs-AABB sweep every frame inside shots; hard cuts between shots are not swept');
+      g.notes.push('segment-vs-AABB sweep every frame inside shots (path + look ray + body boxes); hard cuts between shots are not swept');
     }
   }
 
-  /* ------------------------------------------------ G2 head crop */
+  /* ------------------------------------------------ G2 head crop + head size + body crop */
   {
     const g = G('G2');
-    let checked = 0, exempt = 0, worstMargin = Infinity;
-    for (const shot of shots) {
-      const scale = qaScale(shot.scale);
-      for (const sm of samplesOf.get(shot.id)!) {
+    let checked = 0, exempt = 0, bodyChecks = 0, worstMargin = Infinity;
+    shots.forEach((shot, idx) => {
+      const key = qaScaleKey(shot.scale);
+      const checkpointFrames = new Set(checkpointsOf.get(idx)!.map((sm) => sm.frame));
+      for (const sm of samplesOf.get(idx)!) {
+        const isCheckpoint = checkpointFrames.has(sm.frame);
         for (const at of sm.subs) {
           if (at.s.role !== 'principal' && at.s.role !== 'witness') continue;
           const b = at.head;
-          if (scale === 'CU' || scale === 'ECU') {
-            if (at.s.role === 'witness') { exempt++; continue; }
+          const headH = bh(b);
+          const [hLo, hHi] = (at.s.role === 'principal' ? T.headBands : T.witnessHeadBands)[key];
+          if (!isStrictKey(key)) {
+            // CU/ECU: principal head is the subject — centre band, visible
+            // width and head-size band all hard. Witness may layer at the
+            // edge, but a centre-in-frame witness head must not be sliced.
+            if (at.s.role === 'witness') {
+              const centreIn = !b.behind && cxOf(b) >= 0 && cxOf(b) <= 1 && cyOf(b) >= 0 && cyOf(b) <= 1;
+              if (!centreIn) { exempt++; continue; }
+              checked++;
+              const visW = Math.max(0, Math.min(1, b.maxX) - Math.max(0, b.minX));
+              if ((bw(b) > 0 && visW / bw(b) < 0.5) || headH > hHi)
+                add('G2', shot, at.s.id,
+                  `shot${shot.id} f=${sm.frame}: witness ${at.s.id} head sliced/oversized in ${key} ` +
+                  `(visible width ${bw(b) ? pct(visW / bw(b)) : '?'}, head h${pct(headH)}, max ${pct(hHi)})`,
+                  `G2cuwit${idx}${at.s.id}`);
+              continue;
+            }
             checked++;
             const visW = Math.max(0, Math.min(1, b.maxX) - Math.max(0, b.minX));
-            if (b.behind || cxOf(b) < 0 || cxOf(b) > 1 || cyOf(b) < 0 || cyOf(b) > 0.85 ||
-                (bw(b) > 0 && visW / bw(b) < 0.6))
+            const c = T.cuHeadCentre;
+            if (b.behind || cxOf(b) < c.l || cxOf(b) > c.r || cyOf(b) < c.t || cyOf(b) > c.b ||
+                (bw(b) > 0 && visW / bw(b) < T.cuHeadVisibleMin))
               add('G2', shot, at.s.id,
-                `shot${shot.id} f=${sm.frame}: ${at.s.id} head centre/visibility fails ${scale} rule ` +
-                `(cx ${pct(cxOf(b))} cy ${pct(cyOf(b))}, visible width ${bw(b) ? pct(visW / bw(b)) : '?'}, need centre in frame + >=60% width)`,
-                `G2cu${shot.id}${at.s.id}`);
+                `shot${shot.id} f=${sm.frame}: ${at.s.id} head centre/visibility fails ${key} rule ` +
+                `(cx ${pct(cxOf(b))} cy ${pct(cyOf(b))}, visible width ${bw(b) ? pct(visW / bw(b)) : '?'}, ` +
+                `need centre x${pct(c.l)}-${pct(c.r)} y${pct(c.t)}-${pct(c.b)} + >=${pct(T.cuHeadVisibleMin)} width)`,
+                `G2cu${idx}${at.s.id}`);
+            if (!b.behind && (headH < hLo || headH > hHi))
+              add('G2', shot, at.s.id,
+                `shot${shot.id} f=${sm.frame}: principal ${at.s.id} head h${pct(headH)} outside ${key} band ${pct(hLo)}-${pct(hHi)}`,
+                `G2headsize${idx}${at.s.id}`);
             continue;
           }
           checked++;
           const band = at.s.role === 'principal' ? T.principalHeadBand : T.witnessHeadBand;
           if (b.behind) {
             add('G2', shot, at.s.id, `shot${shot.id} f=${sm.frame}: ${at.s.id} head behind camera`,
-              `G2behind${shot.id}${at.s.id}`);
+              `G2behind${idx}${at.s.id}`);
             continue;
           }
           worstMargin = Math.min(worstMargin, b.minX - band.l, band.r - b.maxX, b.minY - band.t, band.b - b.maxY);
@@ -770,130 +891,191 @@ export function runRedesignQA(input: RedesignQAInput): RedesignQAReport {
             add('G2', shot, at.s.id,
               `shot${shot.id} f=${sm.frame}: ${at.s.id} head cropped x${pct(b.minX)}-${pct(b.maxX)} ` +
               `y${pct(b.minY)}-${pct(b.maxY)} (${at.s.role} band x${band.l}-${band.r} y${band.t}-${band.b})`,
-              `G2crop${shot.id}${at.s.id}`);
+              `G2crop${idx}${at.s.id}`);
+          if (headH < hLo || headH > hHi)
+            add('G2', shot, at.s.id,
+              `shot${shot.id} f=${sm.frame}: ${at.s.role} ${at.s.id} head h${pct(headH)} outside ${key} band ${pct(hLo)}-${pct(hHi)}`,
+              `G2headsize${idx}${at.s.id}`);
+          // Body crop at checkpoints: named cast must not be sliced by the
+          // side/top edges; principal feet stay in frame outside MS.
+          if (isCheckpoint) {
+            bodyChecks++;
+            const bb = at.body, cb = T.bodyCropBand;
+            const feetMax = at.s.role === 'principal' && key !== 'MS' ? 0.98 : 1.0;
+            if (bb.behind || bb.minX < cb.l || bb.maxX > cb.r || bb.minY < cb.t || bb.maxY > feetMax)
+              add('G2', shot, at.s.id,
+                `shot${shot.id} f=${sm.frame}: ${at.s.id} body cropped x${pct(bb.minX)}-${pct(bb.maxX)} ` +
+                `y${pct(bb.minY)}-${pct(bb.maxY)} (band x${pct(cb.l)}-${pct(cb.r)}, top>=${pct(cb.t)}, feet<=${pct(feetMax)})`,
+                `G2bodycrop${idx}${at.s.id}`);
+          }
         }
       }
-    }
-    if (!checked) { g.status = 'skip'; g.notes.push('no principal/witness subjects declared'); }
+    });
+    if (!checked && !g.problems.length) { g.status = 'skip'; g.notes.push('no principal/witness subjects declared'); }
     g.metrics.headChecks = checked;
+    g.metrics.bodyCropChecks = bodyChecks;
+    g.metrics.checkpoints = shots.length * 3;
     if (isFinite(worstMargin)) g.metrics.worstBandMargin = pct(worstMargin);
-    if (exempt) g.notes.push(`${exempt} witness head checks exempt in CU/ECU depth layering`);
-    g.notes.push('head box = top headH of the analytic body AABB (approximation, stated)');
+    if (exempt) g.notes.push(`${exempt} witness head checks exempt in CU/ECU (head centre out of frame, depth layering)`);
+    g.notes.push('head crop+size on every sample; body crop at first/mid/last checkpoints; ' +
+      'head box = top headH of the analytic body AABB (approximation, stated)');
   }
 
   /* ------------------------------------------------ G3 size bands */
   {
     const g = G('G3');
-    let principals = 0;
-    for (const shot of shots) {
-      const scale = qaScale(shot.scale);
-      if (scale === 'ECU') continue; // insert subject is a prop, not a person
-      const mid = midOf.get(shot.id)!;
-      const [lo, hi] = T.sizeBands[scale];
-      const midPrins = mid.subs.filter((a) => a.s.role === 'principal');
-      for (const at of midPrins) {
-        principals++;
-        const h = scale === 'CU' ? bh(at.head) : bh(at.body);
-        if (h < lo || h > hi)
-          add('G3', shot, at.s.id,
-            `shot${shot.id} ${scale}: principal ${at.s.id} ${scale === 'CU' ? 'head' : 'body'} h${pct(h)} ` +
-            `outside band ${pct(lo)}-${pct(hi)} (mid-shot f=${mid.frame})`);
-        // Whole-shot sanity: a crane EWS->WS may cross bands, but never absurdly.
-        for (const sm of samplesOf.get(shot.id)!) {
-          const a2 = sm.subs.find((x) => x.s.id === at.s.id);
-          if (!a2 || a2.body.behind) continue;
-          const h2 = scale === 'CU' ? bh(a2.head) : bh(a2.body);
-          if (h2 < lo * 0.55 || h2 > hi * 1.6)
+    let principals = 0, checkpointChecks = 0, ecuUndeclared = 0;
+    shots.forEach((shot, idx) => {
+      const key = qaScaleKey(shot.scale);
+      const [lo, hi] = T.sizeBands[key];
+      if (key === 'ECU') {
+        // Insert subject is a prop (dragon/ball/toad), not declared cast:
+        // say so instead of silently passing the shot's size.
+        if (!shot.subjects.some((s) => s.role === 'principal')) ecuUndeclared++;
+        return;
+      }
+      if (!shot.subjects.some((s) => s.role === 'principal'))
+        add('G3', shot, 'principal',
+          `shot${shot.id} ${key}: no principal declared — a ${key} shot with nobody judged is not a pass`);
+      for (const sm of checkpointsOf.get(idx)!) {
+        checkpointChecks++;
+        const prins = sm.subs.filter((a) => a.s.role === 'principal');
+        for (const at of prins) {
+          principals++;
+          const h = key === 'CU' ? bh(at.head) : bh(at.body);
+          if (at.body.behind || h < lo || h > hi)
             add('G3', shot, at.s.id,
-              `shot${shot.id} f=${sm.frame}: principal ${at.s.id} h${pct(h2)} far outside ${scale} band ${pct(lo)}-${pct(hi)}`,
-              `G3far${shot.id}${at.s.id}`);
+              `shot${shot.id} f=${sm.frame} ${key}: principal ${at.s.id} ${key === 'CU' ? 'head' : 'body'} h${pct(h)} ` +
+              `outside band ${pct(lo)}-${pct(hi)} (first/mid/last checkpoint)`,
+              `G3band${idx}${at.s.id}`);
+        }
+        const prinH = prins.length ? Math.max(...prins.map((a) => bh(a.body))) : 0;
+        for (const at of sm.subs) {
+          if (at.s.role === 'background' || at.s.role === 'foreground') continue;
+          const h = bh(at.body);
+          const centreIn = cxOf(at.body) > 0 && cxOf(at.body) < 1 && cyOf(at.body) > 0 && cyOf(at.body) < 1;
+          if (!centreIn || at.body.behind) continue;
+          if (at.s.role === 'witness' && h < T.witnessMinH[key])
+            add('G3', shot, at.s.id,
+              `shot${shot.id} f=${sm.frame} ${key}: witness ${at.s.id} body h${pct(h)} below min ${pct(T.witnessMinH[key])}`,
+              `G3witmin${idx}${at.s.id}`);
+          if (key !== 'EWS' && key !== 'CU' && h < 0.07)
+            add('G3', shot, at.s.id,
+              `shot${shot.id} f=${sm.frame} ${key}: named character ${at.s.id} h${pct(h)} — too small to read (min 7% outside EWS)`,
+              `G3tiny${idx}${at.s.id}`);
+          if (isStrictKey(key) && at.s.role === 'witness' && prinH > 0 && h > prinH * 1.10)
+            add('G3', shot, at.s.id,
+              `shot${shot.id} f=${sm.frame} ${key}: witness ${at.s.id} h${pct(h)} looms over principal h${pct(prinH)} (max x1.10)`,
+              `G3loom${idx}${at.s.id}`);
         }
       }
-      const prinH = midPrins.length ? Math.max(...midPrins.map((a) => bh(a.body))) : 0;
-      for (const at of mid.subs) {
-        if (at.s.role === 'background' || at.s.role === 'foreground') continue;
-        const h = bh(at.body);
-        const centreIn = cxOf(at.body) > 0 && cxOf(at.body) < 1 && cyOf(at.body) > 0 && cyOf(at.body) < 1;
-        if (!centreIn || at.body.behind) continue;
-        if (at.s.role === 'witness' && h < T.witnessMinH[scale])
-          add('G3', shot, at.s.id,
-            `shot${shot.id} ${scale}: witness ${at.s.id} body h${pct(h)} below min ${pct(T.witnessMinH[scale])}`);
-        if (scale !== 'EWS' && scale !== 'CU' && h < 0.07)
-          add('G3', shot, at.s.id,
-            `shot${shot.id} ${scale}: named character ${at.s.id} h${pct(h)} — too small to read (min 7% outside EWS)`);
-        if (STRICT_SCALES.includes(scale) && at.s.role === 'witness' && prinH > 0 && h > prinH * 1.15)
-          add('G3', shot, at.s.id,
-            `shot${shot.id} ${scale}: witness ${at.s.id} h${pct(h)} looms over principal h${pct(prinH)} (max x1.15)`);
+      // Between checkpoints a crane may cross bands, but never absurdly.
+      const checkpointFrames = new Set(checkpointsOf.get(idx)!.map((sm) => sm.frame));
+      for (const sm of samplesOf.get(idx)!) {
+        if (checkpointFrames.has(sm.frame)) continue;
+        for (const at of sm.subs) {
+          if (at.s.role !== 'principal' || at.body.behind) continue;
+          const h = key === 'CU' ? bh(at.head) : bh(at.body);
+          if (h < lo * 0.70 || h > hi * 1.35)
+            add('G3', shot, at.s.id,
+              `shot${shot.id} f=${sm.frame}: principal ${at.s.id} h${pct(h)} far outside ${key} band ${pct(lo)}-${pct(hi)}`,
+              `G3far${idx}${at.s.id}`);
+        }
       }
-    }
-    if (!principals) { g.status = 'skip'; g.notes.push('no principal declared in any non-ECU shot'); }
+    });
+    if (!principals && !g.problems.length) { g.status = 'skip'; g.notes.push('no principal declared in any non-ECU shot'); }
     g.metrics.principalsChecked = principals;
-    g.notes.push('bands judged at mid-shot; samples must stay within [0.55x lo, 1.6x hi] so crane scale-changes pass');
+    g.metrics.checkpointChecks = checkpointChecks;
+    if (ecuUndeclared)
+      g.notes.push(`${ecuUndeclared} ECU/insert shot(s) declare no principal: insert-subject size ` +
+        'unchecked here (declare it as a principal subject or gate it via checkJarDrop)');
+    g.notes.push('full size bands at first/mid/last checkpoints; between checkpoints within [0.70x lo, 1.35x hi]');
   }
 
   /* ------------------------------------------------ G4 empty slab */
   {
     const g = G('G4');
-    let eligible = 0, maxSlab = 0, maxSlabShot = 0;
-    for (const shot of shots) {
-      const scale = qaScale(shot.scale);
-      if (scale === 'ECU') continue;
-      const mid = midOf.get(shot.id)!;
-      const prins = mid.subs.filter((a) => a.s.role === 'principal' && !a.body.behind);
-      if (!prins.length) continue;
-      eligible++;
-      const feetY = Math.max(...prins.map((a) => a.body.maxY));
-      const cover: Bounds[] = mid.subs.map((a) => a.body).filter((b) => !b.behind);
-      for (const cb of shot.coverBoxes ?? []) {
-        const b = qaProjectBox(mid.pose, cb.min, cb.max, aspect);
-        if (!b.behind) cover.push(b);
+    let eligible = 0, maxSlab = 0, maxSlabShot = 0, noCoverShots = 0, ecuSkipped = 0;
+    shots.forEach((shot, idx) => {
+      const key = qaScaleKey(shot.scale);
+      if (key === 'ECU') { ecuSkipped++; return; } // insert: no feet line to judge
+      if (!shot.coverBoxes?.length) noCoverShots++;
+      for (const sm of checkpointsOf.get(idx)!) {
+        const prins = sm.subs.filter((a) => a.s.role === 'principal' && !a.body.behind);
+        if (!prins.length) {
+          add('G4', shot, 'slab',
+            `shot${shot.id} f=${sm.frame} ${key}: no in-frame principal — slab unchecked is not a pass`,
+            `G4noprin${idx}`);
+          continue;
+        }
+        eligible++;
+        const feetY = Math.max(...prins.map((a) => a.body.maxY));
+        const cover: Bounds[] = sm.subs.map((a) => a.body).filter((b) => !b.behind);
+        for (const cb of shot.coverBoxes ?? []) {
+          const b = qaProjectBox(sm.pose, cb.min, cb.max, aspect);
+          if (!b.behind) cover.push(b);
+        }
+        for (const sign of signsFor(shot)) {
+          const b = signBounds(sm.pose, sign, aspect);
+          if (!b.behind) cover.push(b);
+        }
+        let slab = 0; const GX = 54, GY = 96;
+        for (let gy = 0; gy < GY; gy++) for (let gx = 0; gx < GX; gx++) {
+          const x = (gx + 0.5) / GX, y = (gy + 0.5) / GY;
+          if (y <= feetY) continue;
+          if (!cover.some((b) => x >= b.minX && x <= b.maxX && y >= b.minY && y <= b.maxY)) slab++;
+        }
+        const slabPct = slab / (GX * GY);
+        if (slabPct > maxSlab) { maxSlab = slabPct; maxSlabShot = shot.id; }
+        if (slabPct > T.slabMax[key])
+          add('G4', shot, 'slab',
+            `shot${shot.id} f=${sm.frame} ${key}: empty slab ${pct(slabPct)} > ${pct(T.slabMax[key])} (feet y${pct(feetY)}, checkpoint estimate)`,
+            `G4slab${idx}`);
+        if ((key === 'WS' || key === 'MW' || key === 'WS-MS') &&
+            (feetY < T.feetBandWS[0] || feetY > T.feetBandWS[1]))
+          add('G4', shot, 'slab',
+            `shot${shot.id} f=${sm.frame} ${key}: principal feet y${pct(feetY)} outside ${pct(T.feetBandWS[0])}-${pct(T.feetBandWS[1])} — ground slab below the story`,
+            `G4feet${idx}`);
       }
-      for (const sign of signsFor(shot)) {
-        const b = signBounds(mid.pose, sign, aspect);
-        if (!b.behind) cover.push(b);
-      }
-      let slab = 0; const GX = 54, GY = 96;
-      for (let gy = 0; gy < GY; gy++) for (let gx = 0; gx < GX; gx++) {
-        const x = (gx + 0.5) / GX, y = (gy + 0.5) / GY;
-        if (y <= feetY) continue;
-        if (!cover.some((b) => x >= b.minX && x <= b.maxX && y >= b.minY && y <= b.maxY)) slab++;
-      }
-      const slabPct = slab / (GX * GY);
-      if (slabPct > maxSlab) { maxSlab = slabPct; maxSlabShot = shot.id; }
-      if (slabPct > T.slabMax[scale])
-        add('G4', shot, 'slab',
-          `shot${shot.id} ${scale}: empty slab ${pct(slabPct)} > ${pct(T.slabMax[scale])} (feet y${pct(feetY)}, mid-shot estimate)`);
-      if ((scale === 'WS' || scale === 'MW') && (feetY < T.feetBandWS[0] || feetY > T.feetBandWS[1]))
-        add('G4', shot, 'slab',
-          `shot${shot.id} ${scale}: principal feet y${pct(feetY)} outside ${pct(T.feetBandWS[0])}-${pct(T.feetBandWS[1])} — ground slab below the story`);
-    }
-    if (!eligible) { g.status = 'skip'; g.notes.push('no non-ECU shot with a principal'); }
+    });
+    if (!eligible && !g.problems.length) { g.status = 'skip'; g.notes.push('no non-ECU shot with a principal'); }
     g.metrics.maxSlab = pct(maxSlab);
     g.metrics.maxSlabShot = maxSlabShot;
-    g.notes.push('54x96 bounds-grid estimate at mid-shot; ground/road never counts as coverage, ' +
-      'pass props/FG as coverBoxes or the estimate reads high in dressed interiors');
+    g.metrics.checkpointChecks = eligible;
+    if (ecuSkipped) g.notes.push(`${ecuSkipped} ECU/insert shot(s) not slab-judged (no principal feet line)`);
+    g.notes.push('54x96 bounds-grid estimate at first/mid/last checkpoints; ground/road never counts as coverage' +
+      (noCoverShots ? `; ${noCoverShots} shot(s) supplied no coverBoxes, so their slab is an upper bound (dressing undeclared)` : ''));
   }
 
   /* ------------------------------------------------ G5 nobody hidden */
   {
     const g = G('G5');
-    let pairs = 0, minGap = Infinity;
-    for (const shot of shots) {
-      const scale = qaScale(shot.scale);
-      if (!STRICT_SCALES.includes(scale)) continue;
-      const list = samplesOf.get(shot.id)!;
-      const picks = [list[0], midOf.get(shot.id)!, list[list.length - 1]];
-      for (const sm of picks) {
+    let pairs = 0, minGap = Infinity, occlusionChecks = 0;
+    shots.forEach((shot, idx) => {
+      const key = qaScaleKey(shot.scale);
+      const strict = isStrictKey(key);
+      for (const sm of checkpointsOf.get(idx)!) {
         const cast = sm.subs.filter((a) => a.s.role === 'principal' || a.s.role === 'witness');
-        // Count check: every declared head centre must be in frame.
+        // Count check: every declared head centre must be in frame
+        // (witnesses in CU/ECU may layer out of frame — counted in G2 notes).
         for (const at of cast) {
+          if (!strict && at.s.role === 'witness') continue;
           if (at.head.behind || cxOf(at.head) < 0 || cxOf(at.head) > 1 || cyOf(at.head) < 0 || cyOf(at.head) > 1)
             add('G5', shot, at.s.id,
               `shot${shot.id} f=${sm.frame}: declared ${at.s.id} has no in-frame head (count check)`,
-              `G5count${shot.id}${at.s.id}`);
+              `G5count${idx}${at.s.id}`);
         }
-        for (let i = 0; i < cast.length; i++) for (let j = i + 1; j < cast.length; j++) {
+        if (strict) for (let i = 0; i < cast.length; i++) for (let j = i + 1; j < cast.length; j++) {
           const A = cast[i], B = cast[j];
+          // World interpenetration: bodies overlapping in x AND z is a
+          // collision, however clean it looks in projection.
+          const oxW = Math.min(A.bodyMax[0], B.bodyMax[0]) - Math.max(A.bodyMin[0], B.bodyMin[0]);
+          const ozW = Math.min(A.bodyMax[2], B.bodyMax[2]) - Math.max(A.bodyMin[2], B.bodyMin[2]);
+          if (oxW > T.castWorldOverlapM && ozW > T.castWorldOverlapM)
+            add('G5', shot, `${A.s.id}+${B.s.id}`,
+              `shot${shot.id} f=${sm.frame}: bodies ${A.s.id}/${B.s.id} interpenetrate in world ` +
+              `(x overlap ${oxW.toFixed(2)}m, z overlap ${ozW.toFixed(2)}m, max ${T.castWorldOverlapM}m)`,
+              `G5world${idx}${A.s.id}${B.s.id}`);
           if (A.head.behind || B.head.behind) continue;
           pairs++;
           const yOverlap = Math.min(A.head.maxY, B.head.maxY) - Math.max(A.head.minY, B.head.minY);
@@ -905,7 +1087,7 @@ export function runRedesignQA(input: RedesignQAInput): RedesignQAReport {
               add('G5', shot, `${A.s.id}+${B.s.id}`,
                 `shot${shot.id} f=${sm.frame}: heads ${A.s.id}/${B.s.id} gap ${(xGap / meanHeadW).toFixed(2)} ` +
                 `head-widths (min ${T.headGapWidths}) — one hides the other`,
-                `G5gap${shot.id}${A.s.id}${B.s.id}`);
+                `G5gap${idx}${A.s.id}${B.s.id}`);
           }
           const ox = Math.max(0, Math.min(A.body.maxX, B.body.maxX) - Math.max(A.body.minX, B.body.minX));
           const oy = Math.max(0, Math.min(A.body.maxY, B.body.maxY) - Math.max(A.body.minY, B.body.minY));
@@ -914,13 +1096,20 @@ export function runRedesignQA(input: RedesignQAInput): RedesignQAReport {
             add('G5', shot, `${A.s.id}+${B.s.id}`,
               `shot${shot.id} f=${sm.frame}: bodies ${A.s.id}/${B.s.id} overlap ${pct((ox * oy) / smaller)} ` +
               `of the smaller (max ${pct(T.bodyOverlapMax)})`,
-              `G5body${shot.id}${A.s.id}${B.s.id}`);
+              `G5body${idx}${A.s.id}${B.s.id}`);
         }
-        // Occlusion: 5 points on each head vs colliders + other bodies (segment-vs-AABB).
+        // Occlusion at checkpoints: 5 points on each head vs colliders +
+        // other bodies (segment-vs-AABB). Centre point MUST be visible and
+        // >=4/5 overall — a face with a pillar through its middle fails
+        // even if all four corners peek out. Principals in every scale;
+        // witnesses in strict scales.
         const cols = collidersFor(shot).filter((c) => !c.wipe);
         for (const at of cast) {
-          let visible = 0;
-          for (const [fx, fy] of [[0.5, 0.5], [0.2, 0.2], [0.8, 0.2], [0.2, 0.8], [0.8, 0.8]] as const) {
+          if (!strict && at.s.role === 'witness') continue;
+          occlusionChecks++;
+          let visible = 0, centreVisible = false;
+          const points = [[0.5, 0.5], [0.2, 0.2], [0.8, 0.2], [0.2, 0.8], [0.8, 0.8]] as const;
+          points.forEach(([fx, fy], pi) => {
             const p: V3 = [
               at.headMin[0] + fx * (at.headMax[0] - at.headMin[0]),
               at.headMin[1] + fy * (at.headMax[1] - at.headMin[1]),
@@ -936,20 +1125,27 @@ export function runRedesignQA(input: RedesignQAInput): RedesignQAReport {
               const t = qaSegmentHitsBox(sm.pose.pos, p, other.bodyMin, other.bodyMax, 0);
               if (t !== null && t < 0.92) { blocked = true; break; }
             }
-            if (!blocked) visible++;
-          }
-          if (visible < 4)
+            if (!blocked) { visible++; if (pi === 0) centreVisible = true; }
+          });
+          if (visible < 4 || !centreVisible)
             add('G5', shot, at.s.id,
-              `shot${shot.id} f=${sm.frame}: ${at.s.id} head occluded (${visible}/5 points visible)`,
-              `G5occ${shot.id}${at.s.id}`);
+              `shot${shot.id} f=${sm.frame}: ${at.s.id} head occluded (${visible}/5 points visible` +
+              `${centreVisible ? '' : ', centre blocked'})`,
+              `G5occ${idx}${at.s.id}`);
         }
       }
-    }
+    });
     if (!pairs) g.notes.push('no strict-scale shot with 2+ declared cast — pair checks vacuous');
-    if (!input.colliders?.length)
-      g.notes.push('no colliders supplied: occlusion checked person-vs-person only, not vs set geometry');
     g.metrics.headPairsChecked = pairs;
+    g.metrics.occlusionChecks = occlusionChecks;
     if (isFinite(minGap)) g.metrics.minHeadGapWidths = +minGap.toFixed(2);
+    if (!input.colliders?.length && !g.problems.length) {
+      // Person-vs-person ran, but set occlusion (pillar/cart/canopy eating
+      // a face) is the historical failure and it was NOT checked.
+      g.status = 'skip';
+      g.notes.push('no colliders supplied: head separation/overlap/person-occlusion checked at ' +
+        'checkpoints, but occlusion vs set geometry unchecked — SKIP, not PASS');
+    }
   }
 
   /* ------------------------------------------------ G6 face visible */
@@ -964,14 +1160,15 @@ export function runRedesignQA(input: RedesignQAInput): RedesignQAReport {
       const toCam = Math.atan2(pose.pos[0] - pos[0], pose.pos[2] - pos[2]);
       return Math.abs(Math.atan2(Math.sin(yaw - toCam), Math.cos(yaw - toCam))) * 180 / Math.PI;
     };
-    for (const shot of shots) {
-      const scale = qaScale(shot.scale);
-      const mid = midOf.get(shot.id)!;
-      for (const sm of samplesOf.get(shot.id)!) {
+    shots.forEach((shot, idx) => {
+      const key = qaScaleKey(shot.scale);
+      const mid = midOf.get(idx)!;
+      for (const sm of samplesOf.get(idx)!) {
         for (const at of sm.subs) {
           if (at.s.role !== 'principal' && at.s.role !== 'witness') continue;
-          // Caption band must never cover a principal face.
-          if (at.s.role === 'principal' && !at.head.behind &&
+          // Caption band must never cover a principal face (or a witness
+          // face in strict group framing).
+          if ((at.s.role === 'principal' || isStrictKey(key)) && !at.head.behind &&
               at.head.maxY > CAPTION_BAND.top && at.head.minY < CAPTION_BAND.bottom &&
               at.head.maxX > CAPTION_BAND.left && at.head.minX < CAPTION_BAND.right)
             add('G6', shot, at.s.id,
@@ -987,7 +1184,7 @@ export function runRedesignQA(input: RedesignQAInput): RedesignQAReport {
             else if (ang > T.facePrincipalMaxDeg)
               add('G6', shot, at.s.id, `shot${shot.id} f=${sm.frame}: principal ${at.s.id} face ${ang.toFixed(0)}deg (max ${T.facePrincipalMaxDeg})`,
                 `G6max${shot.id}${at.s.id}`);
-          } else if (STRICT_SCALES.includes(scale) && ang > T.faceWitnessMaxDeg) {
+          } else if (isStrictKey(key) && ang > T.faceWitnessMaxDeg) {
             add('G6', shot, at.s.id, `shot${shot.id} f=${sm.frame}: witness ${at.s.id} face ${ang.toFixed(0)}deg (max ${T.faceWitnessMaxDeg})`,
               `G6wit${shot.id}${at.s.id}`);
           }
@@ -1015,7 +1212,7 @@ export function runRedesignQA(input: RedesignQAInput): RedesignQAReport {
         else add('G6', shot, s.id,
           `shot${shot.id}: ${s.id} has no face-turn beat (best ${best} consecutive frames <=${T.faceTurnBeatDeg}deg in middle third, need ${T.faceTurnBeatFrames})`);
       }
-    }
+    });
     if (!yawSubjects) {
       if (!g.problems.length) g.status = 'skip';
       g.notes.push('no faceYawAt supplied — face angle unchecked (characters3d must publish ' +
@@ -1037,59 +1234,109 @@ export function runRedesignQA(input: RedesignQAInput): RedesignQAReport {
       g.notes.push('no signs supplied — pass real board boxes (env.signs), not phantom SIGN_BOXES');
     } else {
       const heroEvaluated = new Set<string>();
-      let minHeroH = Infinity, minHeroW = Infinity;
-      for (const shot of shots) {
-        const scale = qaScale(shot.scale);
-        const mid = midOf.get(shot.id)!;
-        for (const sign of signsFor(shot)) {
-          const b = signBounds(mid.pose, sign, aspect);
-          if (b.behind) continue;
-          const w = bw(b), h = bh(b);
-          const intersects = b.maxX > 0 && b.minX < 1 && b.maxY > 0 && b.minY < 1;
-          if (!intersects) {
-            if (sign.hero && (scale === 'EWS' || scale === 'WS' || scale === 'MW')) {
+      let minHeroH = Infinity, minHeroW = Infinity, checkpointChecks = 0, yawAssumed = 0;
+      const heroKeys: QAScaleKey[] = ['EWS', 'EWS-WS', 'WS', 'WS-MS', 'MW'];
+      shots.forEach((shot, idx) => {
+        const key = qaScaleKey(shot.scale);
+        for (const sm of checkpointsOf.get(idx)!) {
+          checkpointChecks++;
+          for (const sign of signsFor(shot)) {
+            const b = signBounds(sm.pose, sign, aspect);
+            const w = bw(b), h = bh(b);
+            const intersects = b.maxX > 0 && b.minX < 1 && b.maxY > 0 && b.minY < 1;
+            if (sign.hero && heroKeys.includes(key)) {
               heroEvaluated.add(sign.name);
-              add('G7', shot, sign.name, `shot${shot.id} ${scale}: hero sign ${sign.name} not in frame at mid-shot`);
+              if (b.behind || !intersects) {
+                add('G7', shot, sign.name,
+                  `shot${shot.id} f=${sm.frame} ${key}: hero sign ${sign.name} not in frame at checkpoint`,
+                  `G7notinframe${idx}${sign.name}`);
+                continue;
+              }
+              minHeroH = Math.min(minHeroH, h); minHeroW = Math.min(minHeroW, w);
+              const whole = b.minX >= SAFE.left && b.maxX <= 1 - SAFE.right &&
+                            b.minY >= SAFE.top && b.maxY <= 1 - SAFE.bottom;
+              if (!whole)
+                add('G7', shot, sign.name,
+                  `shot${shot.id} f=${sm.frame}: hero sign ${sign.name} not whole in safe area x${pct(b.minX)}-${pct(b.maxX)} y${pct(b.minY)}-${pct(b.maxY)}`,
+                  `G7whole${idx}${sign.name}`);
+              if (h < T.signHeroMinH || w < T.signHeroMinW)
+                add('G7', shot, sign.name,
+                  `shot${shot.id} f=${sm.frame}: hero sign ${sign.name} h${pct(h)} w${pct(w)} — need h>=${pct(T.signHeroMinH)} AND w>=${pct(T.signHeroMinW)}`,
+                  `G7small${idx}${sign.name}`);
+              if (h > T.signHeroMaxH || w > T.signHeroMaxW)
+                add('G7', shot, sign.name,
+                  `shot${shot.id} f=${sm.frame}: hero sign ${sign.name} h${pct(h)} w${pct(w)} — oversized board (max h${pct(T.signHeroMaxH)} w${pct(T.signHeroMaxW)}), text noise over the story`,
+                  `G7big${idx}${sign.name}`);
+              if (sign.yaw === undefined) yawAssumed++;
+              const yaw = sign.yaw ?? 0;
+              const normal: V3 = [Math.sin(yaw), 0, Math.cos(yaw)];
+              const toCam = vnorm([sm.pose.pos[0] - sign.center[0], 0, sm.pose.pos[2] - sign.center[2]]);
+              const ang = Math.acos(Math.max(-1, Math.min(1, vdot(normal, toCam)))) * 180 / Math.PI;
+              if (ang > T.signMaxNormalDeg)
+                add('G7', shot, sign.name,
+                  `shot${shot.id} f=${sm.frame}: hero sign ${sign.name} normal ${ang.toFixed(0)}deg off camera axis (max ${T.signMaxNormalDeg}) — unreadable at an angle`,
+                  `G7angle${idx}${sign.name}`);
+              if (b.maxY > CAPTION_BAND.top && b.minY < CAPTION_BAND.bottom &&
+                  b.maxX > CAPTION_BAND.left && b.minX < CAPTION_BAND.right)
+                add('G7', shot, sign.name,
+                  `shot${shot.id} f=${sm.frame}: hero sign ${sign.name} overlaps caption band`,
+                  `G7caption${idx}${sign.name}`);
+              // Occlusion: centre + corners must reach the lens past set
+              // colliders and declared bodies (a sign behind a pillar or a
+              // character is not readable however big it is).
+              const yawR = sign.yaw ?? 0;
+              const right: V3 = [Math.cos(yawR), 0, -Math.sin(yawR)];
+              const pts: V3[] = [sign.center];
+              for (const sx of [-0.45, 0.45]) for (const sy of [-0.45, 0.45])
+                pts.push([
+                  sign.center[0] + right[0] * sx * sign.size[0],
+                  sign.center[1] + sy * sign.size[1],
+                  sign.center[2] + right[2] * sx * sign.size[0],
+                ]);
+              const cols = collidersFor(shot).filter((c) => !c.wipe);
+              let blockedPts = 0;
+              for (const pt of pts) {
+                let blocked = cols.some((c) => {
+                  const t = qaSegmentHitsBox(sm.pose.pos, pt, c.min, c.max, 0);
+                  return t !== null && t < 0.97;
+                });
+                if (!blocked) blocked = sm.subs.some((other) => {
+                  if (other.s.role === 'background') return false;
+                  const t = qaSegmentHitsBox(sm.pose.pos, pt, other.bodyMin, other.bodyMax, 0);
+                  return t !== null && t < 0.95;
+                });
+                if (blocked) blockedPts++;
+              }
+              if (blockedPts > 0)
+                add('G7', shot, sign.name,
+                  `shot${shot.id} f=${sm.frame}: hero sign ${sign.name} occluded (${blockedPts}/5 points blocked by set/cast)`,
+                  `G7occ${idx}${sign.name}`);
+            } else if (intersects && h >= T.signSecondaryMinH) { // secondary, or hero outside its wide: no half signs
+              const whole = !b.behind && b.minX >= SAFE.left && b.maxX <= 1 - SAFE.right &&
+                            b.minY >= SAFE.top && b.maxY <= 1 - SAFE.bottom;
+              if (!whole)
+                add('G7', shot, sign.name,
+                  `shot${shot.id} f=${sm.frame}: secondary sign ${sign.name} half-cropped at frame edge (h${pct(h)}) — whole, out, or below ${pct(T.signSecondaryMinH)}`,
+                  `G7secondary${idx}${sign.name}`);
             }
-            continue;
-          }
-          const whole = b.minX >= SAFE.left && b.maxX <= 1 - SAFE.right &&
-                        b.minY >= SAFE.top && b.maxY <= 1 - SAFE.bottom;
-          if (sign.hero) {
-            if (scale !== 'EWS' && scale !== 'WS' && scale !== 'MW') continue; // judged in the wide
-            heroEvaluated.add(sign.name);
-            minHeroH = Math.min(minHeroH, h); minHeroW = Math.min(minHeroW, w);
-            if (!whole)
-              add('G7', shot, sign.name,
-                `shot${shot.id}: hero sign ${sign.name} not whole in safe area x${pct(b.minX)}-${pct(b.maxX)} y${pct(b.minY)}-${pct(b.maxY)}`);
-            if (h < T.signHeroMinH || w < T.signHeroMinW)
-              add('G7', shot, sign.name,
-                `shot${shot.id}: hero sign ${sign.name} h${pct(h)} w${pct(w)} — need h>=${pct(T.signHeroMinH)} AND w>=${pct(T.signHeroMinW)}`);
-            const yaw = sign.yaw ?? 0;
-            const normal: V3 = [Math.sin(yaw), 0, Math.cos(yaw)];
-            const toCam = vnorm([mid.pose.pos[0] - sign.center[0], 0, mid.pose.pos[2] - sign.center[2]]);
-            const ang = Math.acos(Math.max(-1, Math.min(1, vdot(normal, toCam)))) * 180 / Math.PI;
-            if (ang > T.signMaxNormalDeg)
-              add('G7', shot, sign.name,
-                `shot${shot.id}: hero sign ${sign.name} normal ${ang.toFixed(0)}deg off camera axis (max ${T.signMaxNormalDeg}) — unreadable at an angle`);
-            if (b.maxY > CAPTION_BAND.top && b.minY < CAPTION_BAND.bottom)
-              add('G7', shot, sign.name, `shot${shot.id}: hero sign ${sign.name} overlaps caption band`);
-          } else if (h >= T.signSecondaryMinH && !whole) {
-            add('G7', shot, sign.name,
-              `shot${shot.id}: secondary sign ${sign.name} half-cropped at frame edge (h${pct(h)}) — whole, out, or below ${pct(T.signSecondaryMinH)}`);
           }
         }
-      }
+      });
       const heroNames = new Set<string>();
       for (const s of input.signs ?? []) if (s.hero) heroNames.add(s.name);
       for (const shot of shots) for (const s of shot.signs ?? []) if (s.hero) heroNames.add(s.name);
       for (const name of heroNames) if (!heroEvaluated.has(name))
-        add('G7', null, name, `hero sign ${name} never evaluated in an EWS/WS/MW shot — declare it on the wide`);
+        add('G7', null, name, `hero sign ${name} never evaluated in an EWS/WS/MW/MS shot — declare it on the wide`);
       if (isFinite(minHeroH)) {
         g.metrics.minHeroSignH = pct(minHeroH);
         g.metrics.minHeroSignW = pct(minHeroW);
       }
-      g.notes.push('judged at mid-shot on supplied board boxes; text overflow stays gated at build (fitText/env painter)');
+      g.metrics.checkpointChecks = checkpointChecks;
+      if (yawAssumed)
+        g.notes.push(`${yawAssumed} hero-sign checkpoint(s) had no board yaw: normal angle judged assuming frontal (+z)`);
+      if (!input.colliders?.length)
+        g.notes.push('no colliders supplied: sign occlusion checked vs declared bodies only, not vs set geometry');
+      g.notes.push('judged at first/mid/last checkpoints on supplied board boxes; text overflow stays gated at build (fitText/env painter)');
     }
   }
 
@@ -1107,8 +1354,8 @@ export function runRedesignQA(input: RedesignQAInput): RedesignQAReport {
     const thirds = [0, 0, 0];
     const fovFrames = new Map<number, number>();
 
-    for (const shot of shots) {
-      const scale = qaScale(shot.scale);
+    shots.forEach((shot, idx) => {
+      const scale = qaScaleKey(shot.scale);
       scaleFrames.set(scale, (scaleFrames.get(scale) ?? 0) + (shot.f1 - shot.f0));
       // Move family from the actual path, not the label.
       const p0 = shot.cameraAt(shot.f0), p1 = shot.cameraAt(shot.f1 - 1);
@@ -1157,14 +1404,14 @@ export function runRedesignQA(input: RedesignQAInput): RedesignQAReport {
           if (rightHere) rightFrames++;
         }
       }
-      const mid = midOf.get(shot.id)!;
+      const mid = midOf.get(idx)!;
       for (const at of mid.subs) {
         if (at.s.role !== 'principal' || at.body.behind) continue;
         if (mid.pose.pos[0] < at.pos[0]) sideLeft++; else sideRight++;
         const cx = cxOf(at.body);
         thirds[cx < 1 / 3 ? 0 : cx < 2 / 3 ? 1 : 2]++;
       }
-    }
+    });
 
     const share = (n: number) => (totalFrames ? n / totalFrames : 0);
     g.metrics.rightWalkFrames = rightFrames;
@@ -1307,10 +1554,13 @@ export function qaInputFromShots(shots: QAShotDefLike[], opts: QAAdapterOpts = {
         return /foreground|shoulder/.test(act) ||
           (qaScale(shot.scale) === 'ECU' && /hand|eyes-bokeh/.test(act));
       };
+      // ECU/overhead inserts have a prop subject, not a person principal:
+      // default to none (G3 notes it unchecked) unless caller declares one.
       const principals = opts.principals?.[shot.id] ??
-        (castIds.includes('zhangHeng') && !isForeground('zhangHeng')
-          ? ['zhangHeng']
-          : castIds.filter((id) => !isForeground(id)).slice(0, 1));
+        (qaScaleKey(shot.scale) === 'ECU' ? []
+          : castIds.includes('zhangHeng') && !isForeground('zhangHeng')
+            ? ['zhangHeng']
+            : castIds.filter((id) => !isForeground(id)).slice(0, 1));
       return {
         id: shot.id, f0: shot.f0, f1: shot.f1, scale: shot.scale,
         name: shot.name, place: shot.place,

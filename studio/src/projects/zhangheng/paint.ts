@@ -8,43 +8,46 @@
 // Han texture set, station names palace/workshop/jarHall/market/gate, and
 // canvasTexture is headless-safe (deterministic DataTexture fallback when
 // there is no DOM, so node/tsx build tests exercise the real code path).
-// Saturation discipline carried over from the Eratosthenes render lesson:
-// albedos are earthy/muted, saturation lives only in vermilion, banners,
-// furnace fire and polished bronze; shade side is lifted neutral in
-// lights.ts presets, grade only nudges. Post chain (integration):
-// ink -> lens DOF -> bloom (thr 1.0) -> NEUTRAL tone map -> grade.
+// COLOUR PASS (frame audit: mean luminance 0.268, washed/pale): brighter
+// cinematic palette — saturated golden loess / slate tile / azure sky /
+// warm-cream whitewash (no pale grey slabs), paintedMaterial chroma+gain
+// in-shader, and a grade that actually lifts (ky mids ~0.66, sat mids
+// ~1.5, highlights gentler so faces/sky do not clip orange/white).
+// Target: mean saturation ~0.52-0.58, luminance well above 0.268, blacks
+// anchored low + light vignette so it reads rich, never pale/washed.
+// Post chain: ink -> lens DOF -> bloom (thr 1.0) -> NEUTRAL -> grade.
 import * as THREE from "three";
 
 // ---------------------------------------------------------------- palette
 /** On-screen target albedos (ENVIRONMENT_A §2.5 + ENVIRONMENT_B §0.1 lock). */
 export const PALETTE = {
-  skyAzure: "#7fa8c8", // pale luminous morning, never saturated cartoon blue
-  skyHorizon: "#cfe3ec",
-  loess: "#c8a165", // packed yellow earth
-  loessPale: "#d9c7a7", // hemp / worn path
-  rammedEarth: "#b08d5f", // hangtu walls, platform sides
-  whitewash: "#e8dfce", // warm off-white hall walls, never pure white
-  roofGrey: "#6e7276", // Han grey tile
-  roofGreyPale: "#8a8f8c",
-  stoneGrey: "#9a958a", // courtyard slabs, steps, plinths
-  vermilion: "#b03a2e", // ACCENT ONLY: pillars, sign boards, gate, seals (<=~5% frame)
-  vermilionDeep: "#8c2f24",
-  timberDark: "#4a3828", // beams, workshop posts (soot range)
-  timber: "#6e4a2f", // aged timber brown
-  bronzeAged: "#7a6a3f", // jar body, patina family
-  bronzeFresh: "#b07d3c", // dragon heads, balls, toad backs
-  bronzeBright: "#e3b96a", // polished highlights / balls
-  verdigris: "#5e8a7a", // patina flecks in recesses
-  indigo: "#2e4057", // banner fields, cloth
-  hemp: "#d9c7a7",
-  millet: "#e3b341",
-  clay: "#9c6b4f", // furnace, moulds, crucibles
-  charcoal: "#24211f",
-  ash: "#cfc8bb",
-  goldAccent: "#c9a44c", // plaque characters, finials — sparing
-  jade: "#6f8f7a", // celadon accent, pine shadow green family
-  pineGreen: "#3d6b4a",
-  skinWarm: "#cc8b58", // character skin base (cast agent may reuse)
+  skyAzure: "#4f96c4", // rich cinematic azure (was pale #7fa8c8, S .36 -> .61)
+  skyHorizon: "#bfe0ea", // luminous cyan-cream horizon, still chromatic
+  loess: "#d29a4e", // golden packed yellow earth (S .63)
+  loessPale: "#e0bd84", // warm hemp / worn path
+  rammedEarth: "#bb8547", // hangtu walls, platform sides
+  whitewash: "#f0dcb4", // warm cream hall walls (S .25, never pale grey/white)
+  roofGrey: "#5d6b74", // blue-slate Han tile — dark+richer for wall contrast
+  roofGreyPale: "#7e8b90",
+  stoneGrey: "#a89a7e", // warm courtyard slabs, steps, plinths
+  vermilion: "#c93a26", // ACCENT: pillars, sign boards, gate, seals (S .81)
+  vermilionDeep: "#9c2b1c",
+  timberDark: "#54382a", // beams, workshop posts (warm soot, not grey-black)
+  timber: "#845430", // rich aged timber brown
+  bronzeAged: "#8a7434", // jar body, patina family
+  bronzeFresh: "#c98a34", // dragon heads, balls, toad backs
+  bronzeBright: "#f0c268", // polished highlights / balls
+  verdigris: "#4f9a80", // patina flecks in recesses
+  indigo: "#274a7c", // banner fields, cloth (deep saturated blue)
+  hemp: "#e0bd84",
+  millet: "#f0b93e",
+  clay: "#b06a42", // furnace, moulds, crucibles
+  charcoal: "#2a2422",
+  ash: "#d8cbb2",
+  goldAccent: "#d9a83e", // plaque characters, finials — sparing
+  jade: "#5f9e7e", // celadon accent, pine shadow green family
+  pineGreen: "#2f7a4a",
+  skinWarm: "#d99a5f", // character skin base (warm, readable in shade)
   inkPlum: "#241726", // character ink (house)
 } as const;
 
@@ -56,13 +59,13 @@ export const PAINT_LIGHT = {
    *  it every update — same vector as directional light 0, exported so env
    *  two-tone materials can sync to the shot preset (see ENV_TWOTONE). */
   uSunDir: { value: new THREE.Vector3(-0.5, 0.82, 0.42).normalize() },
-  uLitCol: { value: new THREE.Vector3(1.38, 1.33, 1.26) },
-  uShadeCol: { value: new THREE.Vector3(0.47, 0.49, 0.55) },
-  uShadeLift: { value: new THREE.Vector3(0.06, 0.061, 0.068) },
+  uLitCol: { value: new THREE.Vector3(1.52, 1.46, 1.35) },
+  uShadeCol: { value: new THREE.Vector3(0.58, 0.6, 0.68) },
+  uShadeLift: { value: new THREE.Vector3(0.078, 0.079, 0.088) },
   uLambert: { value: 0.32 },
   uSideK: { value: 0.86 },
   uTerm: { value: 0.18 },
-  uSat: { value: 0.94 }, // earthy albedos need less trimming than Eratosthenes
+  uSat: { value: 1.15 }, // chroma up (lights.ts presets overwrite per shot)
 };
 
 // Capture real shadow-map visibility inside three's own light loop
@@ -85,9 +88,15 @@ const TWO_TONE = /* glsl */ `
   float sunTerm = sunVis * smoothstep( 0.0, uTerm, ndl );
   float skyK = mix( uSideK, 1.0, 0.5 + 0.5 * dot( geometryNormal, upV ) );
   vec3 lit = uLitCol * mix( 1.0, ndl, uLambert );
-  vec3 alb = max( mix( vec3( dot( diffuseColor.rgb, vec3( 0.2126, 0.7152, 0.0722 ) ) ), diffuseColor.rgb, uSat ), 0.0 );
-  reflectedLight.directDiffuse = alb * ( mix( uShadeCol, lit, sunTerm ) * skyK )
-    + uShadeLift * LIFT_K * ( 1.0 - sunTerm );
+  // colour pass: 1.24x chroma on top of lights-owned uSat (~0.94 -> ~1.17
+  // effective) so costumes/skin keep hue in shade; grade adds the rest.
+  vec3 alb = max( mix( vec3( dot( diffuseColor.rgb, vec3( 0.2126, 0.7152, 0.0722 ) ) ), diffuseColor.rgb, uSat * 1.24 ), 0.0 );
+  // shade floor lifted + warmed so faces read on the shadow side; 1.13x
+  // overall gain raises luminance without washing (blacks stay anchored
+  // by the grade curve, highlights roll off in NEUTRAL tone mapping).
+  vec3 shade = uShadeCol * 1.22 + vec3( 0.035, 0.03, 0.028 );
+  reflectedLight.directDiffuse = alb * ( mix( shade, lit, sunTerm ) * skyK ) * 1.13
+    + uShadeLift * 1.3 * LIFT_K * ( 1.0 - sunTerm );
   reflectedLight.indirectDiffuse = vec3( 0.0 );
 }
 #endif
@@ -120,10 +129,11 @@ export type PaintedOpts = {
  */
 export function paintedMaterial(color: THREE.ColorRepresentation, opts: PaintedOpts = {}): THREE.MeshLambertMaterial {
   const c = new THREE.Color(color);
-  if (opts.sat !== undefined && opts.sat !== 1) {
+  const satK = opts.sat ?? 1.12; // default chroma nudge; caller sat wins
+  if (satK !== 1) {
     const hsl = { h: 0, s: 0, l: 0 };
     c.getHSL(hsl);
-    c.setHSL(hsl.h, Math.min(1, hsl.s * opts.sat), hsl.l);
+    c.setHSL(hsl.h, Math.min(1, hsl.s * satK + 0.015), hsl.l);
   }
   const m = new THREE.MeshLambertMaterial({
     color: c,
@@ -189,9 +199,9 @@ export function canvasTexture(
       const r = rng(seed);
       const data = new Uint8Array(w * h * 4);
       for (let i = 0; i < w * h; i++) {
-        const v = 150 + Math.floor(r() * 70);
-        data[i * 4] = v; data[i * 4 + 1] = Math.floor(v * 0.88);
-        data[i * 4 + 2] = Math.floor(v * 0.72); data[i * 4 + 3] = 255;
+        const v = 178 + Math.floor(r() * 66);
+        data[i * 4] = v; data[i * 4 + 1] = Math.floor(v * 0.8);
+        data[i * 4 + 2] = Math.floor(v * 0.55); data[i * 4 + 3] = 255;
       }
       t = new THREE.DataTexture(data, w, h);
       t.flipY = true;
@@ -220,7 +230,7 @@ const _hsl = { h: 0, s: 0, l: 0 };
 export function jit(r: () => number, hex: string, dv = 0.09, dh = 4, ds = 0.12): string {
   _jc.set(hex).getHSL(_hsl);
   const k = (a: number) => 1 + (r() * 2 - 1) * a;
-  _jc.setHSL((_hsl.h + ((r() * 2 - 1) * dh) / 360 + 1) % 1, Math.min(1, _hsl.s * k(ds)), Math.min(0.96, _hsl.l * k(dv)));
+  _jc.setHSL((_hsl.h + ((r() * 2 - 1) * dh) / 360 + 1) % 1, Math.min(1, _hsl.s * k(ds) * 1.14 + 0.02), Math.min(0.96, _hsl.l * k(dv)));
   return "#" + _jc.getHexString();
 }
 /** loose painterly blotches over a base — kills the flat-slab read */
@@ -239,11 +249,11 @@ export const loessTex = (seed = 11) =>
   canvasTexture("loess" + seed, 512, 512, seed, (g, r) => {
     g.fillStyle = PALETTE.loess;
     g.fillRect(0, 0, 512, 512);
-    blotch(g, r, 512, 512, ["rgba(217,199,167,.4)", "rgba(176,141,95,.38)", "rgba(232,214,178,.34)", "rgba(140,110,72,.3)"], 80);
+    blotch(g, r, 512, 512, ["rgba(240,196,120,.42)", "rgba(187,133,71,.4)", "rgba(250,222,160,.36)", "rgba(150,104,52,.32)"], 80);
     g.lineCap = "round";
     for (let i = 0; i < 46; i++) { // cart-rut / foot scuffs
       const y = r() * 512;
-      g.strokeStyle = pick(r, ["rgba(122,94,58,.35)", "rgba(240,224,186,.4)"]);
+      g.strokeStyle = pick(r, ["rgba(130,92,46,.38)", "rgba(252,230,176,.42)"]);
       g.lineWidth = 2 + r() * 3;
       g.beginPath(); g.moveTo(-10, y);
       g.bezierCurveTo(150, y - 10 - r() * 14, 360, y + 10 + r() * 12, 522, y - 4); g.stroke();
@@ -253,7 +263,7 @@ export const loessTex = (seed = 11) =>
       g.fillRect(r() * 512, r() * 512, 2.4, 2);
     }
     for (let i = 0; i < 90; i++) { // straw flecks
-      g.strokeStyle = "rgba(227,179,65,.55)"; g.lineWidth = 1.6;
+      g.strokeStyle = "rgba(240,185,62,.6)"; g.lineWidth = 1.6;
       const x = r() * 512, y = r() * 512;
       g.beginPath(); g.moveTo(x, y); g.lineTo(x + 8 + r() * 14, y + (r() - 0.5) * 6); g.stroke();
     }
@@ -265,7 +275,7 @@ export const rammedEarthTex = (seed = 23) =>
     g.fillStyle = PALETTE.rammedEarth;
     g.fillRect(0, 0, 512, 512);
     for (let band = 0; band < 8; band++) {
-      g.fillStyle = jit(r, band % 2 ? "#b89468" : "#a9855a", 0.06, 3, 0.1);
+      g.fillStyle = jit(r, band % 2 ? "#c99758" : "#b57f42", 0.06, 3, 0.1);
       g.fillRect(0, band * 64, 512, 60);
       g.fillStyle = "rgba(74,56,36,.55)";
       g.fillRect(0, band * 64 + 60, 512, 4);
@@ -276,7 +286,7 @@ export const rammedEarthTex = (seed = 23) =>
         g.fillRect(r() * 512, band * 64 + 8 + r() * 46, 4 + r() * 9, 3);
       }
     }
-    blotch(g, r, 512, 512, ["rgba(120,92,58,.22)", "rgba(238,220,182,.18)"], 34);
+    blotch(g, r, 512, 512, ["rgba(146,102,54,.24)", "rgba(250,224,170,.2)"], 34);
     for (let i = 0; i < 14; i++) { // rain streaks
       const x = r() * 512;
       g.fillStyle = "rgba(80,62,40,.18)";
@@ -287,17 +297,17 @@ export const rammedEarthTex = (seed = 23) =>
 /** grey Han roof tile: pan + half-round cover columns, dust in grooves */
 export const roofTileTex = (seed = 37) =>
   canvasTexture("rooftile" + seed, 512, 512, seed, (g, r) => {
-    g.fillStyle = "#4c5054";
+    g.fillStyle = "#414e57";
     g.fillRect(0, 0, 512, 512);
     for (let col = 0; col < 8; col++) {
       const x = col * 64;
       // flat pan tile
-      g.fillStyle = jit(r, "#7d8280", 0.07, 2, 0.08);
+      g.fillStyle = jit(r, "#71828c", 0.07, 2, 0.1);
       g.fillRect(x + 2, 0, 34, 512);
       // half-round cover tile with cylindrical shading
       const gr = g.createLinearGradient(x + 36, 0, x + 64, 0);
-      gr.addColorStop(0, "#565b5e"); gr.addColorStop(0.42, jit(r, "#92978f", 0.05, 2, 0.06));
-      gr.addColorStop(1, "#43484c");
+      gr.addColorStop(0, "#4d5c66"); gr.addColorStop(0.42, jit(r, "#93a7b0", 0.05, 2, 0.08));
+      gr.addColorStop(1, "#37444d");
       g.fillStyle = gr;
       g.fillRect(x + 36, 0, 28, 512);
       g.fillStyle = "rgba(30,32,36,.6)";
@@ -309,9 +319,9 @@ export const roofTileTex = (seed = 37) =>
       g.fillStyle = "rgba(216,204,178,.16)";
       g.fillRect(0, row * 86 + 74, 512, 8);
     }
-    blotch(g, r, 512, 512, ["rgba(200,192,168,.14)", "rgba(70,84,66,.16)", "rgba(150,150,144,.16)"], 40);
+    blotch(g, r, 512, 512, ["rgba(216,190,140,.16)", "rgba(62,110,84,.18)", "rgba(140,164,178,.18)"], 40);
     for (let i = 0; i < 10; i++) { // replaced tiles, a shade lighter
-      g.fillStyle = "rgba(178,182,172,.5)";
+      g.fillStyle = "rgba(168,186,194,.5)";
       g.fillRect(Math.floor(r() * 8) * 64 + 4, Math.floor(r() * 6) * 86 + 6, 30, 72);
     }
   });
@@ -321,8 +331,8 @@ export const whitewashTex = (seed = 41) =>
   canvasTexture("whitewash" + seed, 512, 512, seed, (g, r) => {
     g.fillStyle = PALETTE.whitewash;
     g.fillRect(0, 0, 512, 512);
-    blotch(g, r, 512, 512, ["rgba(222,208,182,.42)", "rgba(250,244,228,.4)", "rgba(206,190,160,.34)"], 56);
-    g.fillStyle = "rgba(214,198,166,.55)"; // patched rectangle
+    blotch(g, r, 512, 512, ["rgba(238,206,150,.44)", "rgba(255,240,204,.42)", "rgba(226,192,132,.36)"], 56);
+    g.fillStyle = "rgba(232,200,142,.55)"; // patched rectangle
     g.fillRect(70 + r() * 260, 90 + r() * 200, 92, 70);
     g.strokeStyle = "rgba(150,132,102,.5)"; g.lineWidth = 2;
     g.strokeRect(70, 90, 92, 70);
@@ -332,7 +342,7 @@ export const whitewashTex = (seed = 41) =>
       g.fillRect(x, 0, 3 + r() * 6, 90 + r() * 240);
     }
     const gr = g.createLinearGradient(0, 400, 0, 512); // dust splash
-    gr.addColorStop(0, "rgba(160,132,92,0)"); gr.addColorStop(1, "rgba(160,132,92,.5)");
+    gr.addColorStop(0, "rgba(160,132,92,0)"); gr.addColorStop(1, "rgba(176,128,70,.52)");
     g.fillStyle = gr; g.fillRect(0, 400, 512, 112);
     g.strokeStyle = "rgba(120,104,80,.55)"; g.lineWidth = 1.4; g.lineCap = "round";
     for (let i = 0; i < 7; i++) { // hairline cracks
@@ -346,16 +356,16 @@ export const whitewashTex = (seed = 41) =>
 /** dark timber planks with grain direction (soot option via seed-dark base) */
 export const timberTex = (seed = 53) =>
   canvasTexture("timber" + seed, 256, 256, seed, (g, r) => {
-    g.fillStyle = "#5a4230";
+    g.fillStyle = "#66452a";
     g.fillRect(0, 0, 256, 256);
     for (let i = 0; i < 4; i++) {
-      g.fillStyle = jit(r, ["#6e4a2f", "#63452c", "#775234", "#59402a"][i % 4], 0.07, 3, 0.1);
+      g.fillStyle = jit(r, ["#845430", "#7a4c28", "#8f5e34", "#6e4526"][i % 4], 0.07, 3, 0.1);
       g.fillRect(0, i * 64, 256, 60);
       g.fillStyle = "rgba(30,20,14,.7)";
       g.fillRect(0, i * 64 + 60, 256, 4);
       g.lineCap = "round";
       for (let k = 0; k < 7; k++) {
-        g.strokeStyle = pick(r, ["rgba(46,32,20,.55)", "rgba(150,112,74,.4)"]);
+        g.strokeStyle = pick(r, ["rgba(52,32,18,.55)", "rgba(196,138,80,.42)"]);
         g.lineWidth = 1.6 + r() * 1.6;
         const y = i * 64 + 8 + r() * 46;
         g.beginPath(); g.moveTo(-6, y);
@@ -374,9 +384,9 @@ export const bronzeTex = (seed = 67) =>
   canvasTexture("bronze" + seed, 512, 512, seed, (g, r) => {
     g.fillStyle = PALETTE.bronzeAged;
     g.fillRect(0, 0, 512, 512);
-    blotch(g, r, 512, 512, ["rgba(94,138,122,.34)", "rgba(176,125,60,.36)", "rgba(88,72,40,.4)", "rgba(227,185,106,.22)"], 90);
+    blotch(g, r, 512, 512, ["rgba(79,154,128,.36)", "rgba(201,138,52,.4)", "rgba(110,84,36,.42)", "rgba(240,194,104,.26)"], 90);
     for (let i = 0; i < 420; i++) {
-      g.fillStyle = pick(r, ["rgba(94,138,122,.6)", "rgba(60,48,28,.55)", "rgba(240,205,130,.5)"]);
+      g.fillStyle = pick(r, ["rgba(79,154,128,.62)", "rgba(74,56,26,.55)", "rgba(250,214,140,.55)"]);
       g.beginPath(); g.arc(r() * 512, r() * 512, 1 + r() * 3.4, 0, 7); g.fill();
     }
     g.lineCap = "round";
@@ -390,7 +400,7 @@ export const bronzeTex = (seed = 67) =>
 /** woven silk/hemp cloth with weave direction + soft fold shading */
 export const silkTex = (seed = 71) =>
   canvasTexture("silk" + seed, 256, 256, seed, (g, r) => {
-    g.fillStyle = "#e6d9bc";
+    g.fillStyle = "#eed9a8";
     g.fillRect(0, 0, 256, 256);
     for (let x = 0; x < 256; x += 4) {
       g.fillStyle = x % 8 ? "rgba(190,168,128,.28)" : "rgba(255,250,234,.3)";
@@ -400,17 +410,17 @@ export const silkTex = (seed = 71) =>
       g.fillStyle = "rgba(170,148,110,.14)";
       g.fillRect(0, y, 256, 1.6);
     }
-    blotch(g, r, 256, 256, ["rgba(214,196,158,.3)", "rgba(250,242,220,.3)"], 26);
+    blotch(g, r, 256, 256, ["rgba(230,196,128,.32)", "rgba(255,242,206,.32)"], 26);
   });
 
 /** bamboo slips: pale strips, cord holes, brushed ink columns (abstract) */
 export const bambooTex = (seed = 83) =>
   canvasTexture("bamboo" + seed, 512, 384, seed, (g, r) => {
-    g.fillStyle = "#c9b183";
+    g.fillStyle = "#d9b26e";
     g.fillRect(0, 0, 512, 384);
     for (let i = 0; i < 16; i++) {
       const x = i * 32;
-      g.fillStyle = jit(r, i % 2 ? "#d8c096" : "#cdb488", 0.05, 3, 0.08);
+      g.fillStyle = jit(r, i % 2 ? "#e8c884" : "#dcb876", 0.05, 3, 0.08);
       g.fillRect(x + 1.5, 0, 29, 384);
       g.fillStyle = "rgba(90,70,40,.55)";
       g.fillRect(x, 0, 2.4, 384);
@@ -438,7 +448,7 @@ export const bambooTex = (seed = 83) =>
 /** stone slabs: varied tone, ink seams, worn centre, chisel speckle */
 export const stoneSlabTex = (seed = 97) =>
   canvasTexture("stoneslab" + seed, 512, 512, seed, (g, r) => {
-    g.fillStyle = "#6f6a60";
+    g.fillStyle = "#7d6c50";
     g.fillRect(0, 0, 512, 512);
     for (let row = 0; row < 4; row++) for (let col = 0; col < 3; col++) {
       const x = col * 172 + (row % 2) * 52 - 26, y = row * 128;
@@ -454,16 +464,16 @@ export const stoneSlabTex = (seed = 97) =>
         g.fillRect(x + 12 + r() * 148, y + 14 + r() * 100, 3.4, 2.4);
       }
     }
-    blotch(g, r, 512, 512, ["rgba(176,160,128,.2)", "rgba(104,110,92,.16)"], 30);
+    blotch(g, r, 512, 512, ["rgba(210,170,108,.22)", "rgba(96,128,92,.18)"], 30);
   });
 
 /** painted star map on plaster: dot constellations, vermilion ecliptic band */
 export const starMapTex = (seed = 103) =>
   canvasTexture("starmap" + seed, 512, 384, seed, (g, r) => {
-    g.fillStyle = "#e2d6ba";
+    g.fillStyle = "#ecd9a8";
     g.fillRect(0, 0, 512, 384);
-    blotch(g, r, 512, 384, ["rgba(206,188,150,.4)", "rgba(244,236,214,.4)", "rgba(170,150,112,.3)"], 40);
-    g.strokeStyle = "rgba(176,58,46,.75)"; g.lineWidth = 13; g.lineCap = "round";
+    blotch(g, r, 512, 384, ["rgba(228,196,132,.42)", "rgba(255,240,200,.42)", "rgba(196,158,96,.32)"], 40);
+    g.strokeStyle = "rgba(201,58,38,.8)"; g.lineWidth = 13; g.lineCap = "round";
     g.beginPath(); g.moveTo(-10, 300);
     g.bezierCurveTo(150, 190, 340, 150, 522, 60); g.stroke();
     g.strokeStyle = "rgba(46,64,87,.55)"; g.lineWidth = 2.4;
@@ -483,7 +493,7 @@ export const starMapTex = (seed = 103) =>
         g.beginPath(); g.arc(px - 1.2, py - 1.2, 1.4, 0, 7); g.fill();
       }
     }
-    g.fillStyle = "rgba(176,58,46,.9)"; // seal stamp
+    g.fillStyle = "rgba(201,58,38,.92)"; // seal stamp
     g.fillRect(452, 316, 38, 38);
     g.fillStyle = "rgba(255,244,220,.9)";
     g.fillRect(460, 324, 9, 9); g.fillRect(474, 324, 9, 9); g.fillRect(467, 338, 9, 9);
@@ -627,8 +637,8 @@ export function lightScheduleAtU(u: number, a?: FrameOrPlaceOrShot, shot?: ShotL
 // the per-place sun/hemi/practical from the rig.
 export const ENV_TWOTONE = {
   uSunDir: PAINT_LIGHT.uSunDir,
-  uWarm: { value: new THREE.Color(1.15, 1.05, 0.9) },
-  uCool: { value: new THREE.Color(0.64, 0.7, 0.92) },
+  uWarm: { value: new THREE.Color(1.34, 1.16, 0.9) },
+  uCool: { value: new THREE.Color(0.68, 0.78, 1.06) },
 };
 
 // ------------------------------------------------- legacy station blend
@@ -675,47 +685,50 @@ export type Grade = {
   amount: number;
 };
 
-// Grade philosophy (Eratosthenes lesson): gentle S + modest sat trim only.
-// Dark moments (forge / lantern night / terrace) lift blacks+mids so faces
-// read; the grade changes on the hard cut with the light, blends only
-// inside a shot whose moment itself changes (shot 10 dusk -> lantern).
+// Grade philosophy (colour pass, audit lum 0.268 / pale): strong mid lift
+// (ky 0.5 -> ~0.66 day, ~0.64 night) + real chroma (sat mids ~1.5,
+// shadows ~1.3, highlights ~1.24 so skin/sky keep hue and do not clip),
+// blacks anchored 0.02-0.04 and vignette halved so brightness comes from
+// colour, not wash. Split-tone: warm highlights, cool shadows (cinematic
+// teal/amber family, kept subtle). Grade changes on the hard cut with the
+// light, blends only inside a shot whose moment changes (shot 10).
 type GradeCore = Omit<Grade, "saturation" | "vignette">;
 const GRADES: Record<MomentId, GradeCore> = {
-  palaceMorning: { // cool ceremony, shafts warm
-    sat: [0.92, 1.0, 1.02], ky: [0.01, 0.11, 0.29, 0.6, 0.835, 0.945, 1],
-    tintS: [0.002, 0.002], tintM: [0, 0], tintH: [0.002, 0.002], vig: [0.14, 0.44], amount: 1,
+  palaceMorning: { // cool ceremony, warm shafts, rich azure/vermilion
+    sat: [1.3, 1.52, 1.26], ky: [0.02, 0.2, 0.42, 0.67, 0.87, 0.958, 1],
+    tintS: [0.01, 0.004], tintM: [0.002, 0.002], tintH: [-0.004, 0.008], vig: [0.07, 0.48], amount: 1,
   },
-  palaceLater: { // flatter, humbler — less contrast, less sat
-    sat: [0.92, 0.98, 1.0], ky: [0.016, 0.125, 0.305, 0.605, 0.84, 0.95, 1],
-    tintS: [0.003, 0.001], tintM: [0, 0], tintH: [0.001, 0.001], vig: [0.12, 0.46], amount: 1,
+  palaceLater: { // humbler but still warm/bright, slightly softer chroma
+    sat: [1.26, 1.44, 1.22], ky: [0.024, 0.205, 0.425, 0.67, 0.87, 0.96, 1],
+    tintS: [0.008, 0.006], tintM: [0.002, 0.002], tintH: [-0.002, 0.006], vig: [0.06, 0.5], amount: 1,
   },
-  workshopForge: { // darkest set: lifted blacks, warm shadows, fire sat
-    sat: [0.9, 1.0, 1.03], ky: [0.03, 0.145, 0.325, 0.615, 0.845, 0.95, 1],
-    tintS: [0.01, -0.004], tintM: [0.002, -0.001], tintH: [-0.002, 0.003], vig: [0.2, 0.4], amount: 1,
+  workshopForge: { // darkest set: lifted mids, amber shadows, fire chroma
+    sat: [1.32, 1.54, 1.3], ky: [0.038, 0.225, 0.445, 0.685, 0.875, 0.96, 1],
+    tintS: [0.004, 0.014], tintM: [0.0, 0.006], tintH: [-0.004, 0.01], vig: [0.1, 0.45], amount: 1,
   },
-  jarDusk: { // blue hour falling, ember highlights
-    sat: [0.92, 1.0, 1.02], ky: [0.022, 0.135, 0.315, 0.61, 0.84, 0.95, 1],
-    tintS: [0.002, 0.006], tintM: [0, 0.001], tintH: [0.003, 0.001], vig: [0.15, 0.43], amount: 1,
+  jarDusk: { // blue hour, ember highlights, faces lifted
+    sat: [1.32, 1.52, 1.28], ky: [0.032, 0.215, 0.435, 0.675, 0.87, 0.958, 1],
+    tintS: [0.016, 0.002], tintM: [0.004, 0.002], tintH: [-0.002, 0.008], vig: [0.08, 0.47], amount: 1,
   },
-  jarLanternNight: { // lantern pools on blue dark; faces lifted, drop holds
-    sat: [0.92, 1.01, 1.03], ky: [0.032, 0.15, 0.33, 0.62, 0.845, 0.95, 1],
-    tintS: [-0.002, 0.008], tintM: [0.001, 0.001], tintH: [0.004, 0.0], vig: [0.18, 0.41], amount: 1,
+  jarLanternNight: { // lantern pools on blue dark; drop holds, faces read
+    sat: [1.34, 1.54, 1.3], ky: [0.042, 0.23, 0.45, 0.69, 0.878, 0.96, 1],
+    tintS: [0.018, 0.0], tintM: [0.004, 0.004], tintH: [-0.004, 0.012], vig: [0.09, 0.46], amount: 1,
   },
-  jarAfternoon: { // bright still proof light, flattest grade
-    sat: [0.92, 0.98, 1.0], ky: [0.01, 0.12, 0.31, 0.62, 0.85, 0.95, 1],
-    tintS: [0.004, 0.0], tintM: [0, 0], tintH: [0.0, 0.001], vig: [0.09, 0.5], amount: 1,
+  jarAfternoon: { // bright proof light, cleanest grade
+    sat: [1.26, 1.46, 1.22], ky: [0.018, 0.2, 0.42, 0.67, 0.87, 0.96, 1],
+    tintS: [0.008, 0.004], tintM: [0.002, 0.002], tintH: [-0.002, 0.006], vig: [0.05, 0.52], amount: 1,
   },
-  marketMorning: { // clear next-morning calm
-    sat: [0.92, 1.0, 1.02], ky: [0.01, 0.115, 0.3, 0.615, 0.85, 0.95, 1],
-    tintS: [0.004, 0.0], tintM: [0, 0], tintH: [0.0, 0.001], vig: [0.1, 0.48], amount: 1,
+  marketMorning: { // clear next-morning calm, golden street
+    sat: [1.28, 1.5, 1.25], ky: [0.02, 0.2, 0.425, 0.675, 0.872, 0.96, 1],
+    tintS: [0.008, 0.006], tintM: [0.002, 0.003], tintH: [-0.003, 0.008], vig: [0.05, 0.52], amount: 1,
   },
   westGateDawn: { // rose horizon, blue shade, lifted foreground
-    sat: [0.94, 1.02, 1.04], ky: [0.026, 0.14, 0.325, 0.62, 0.845, 0.95, 1],
-    tintS: [0.004, 0.004], tintM: [0.001, 0.0], tintH: [0.004, 0.0], vig: [0.13, 0.44], amount: 1,
+    sat: [1.34, 1.56, 1.3], ky: [0.034, 0.22, 0.44, 0.68, 0.872, 0.958, 1],
+    tintS: [0.014, 0.006], tintM: [0.004, 0.004], tintH: [-0.004, 0.012], vig: [0.07, 0.48], amount: 1,
   },
-  terraceNight: { // deep blue, stars; blacks lifted so jar/faces read
-    sat: [0.9, 0.98, 1.0], ky: [0.036, 0.155, 0.335, 0.625, 0.85, 0.955, 1],
-    tintS: [-0.004, 0.01], tintM: [-0.001, 0.002], tintH: [0.0, 0.002], vig: [0.16, 0.42], amount: 1,
+  terraceNight: { // deep blue + stars, blacks lifted so jar/faces read
+    sat: [1.32, 1.48, 1.26], ky: [0.045, 0.235, 0.455, 0.69, 0.88, 0.962, 1],
+    tintS: [0.02, -0.002], tintM: [0.006, 0.002], tintH: [0.0, 0.008], vig: [0.08, 0.47], amount: 1,
   },
 };
 

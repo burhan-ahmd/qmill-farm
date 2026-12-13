@@ -313,34 +313,47 @@ const mouth = (p: Pen, kind: MouthK, mx: number, my: number, u: number, k = 1) =
 /** face v2 (front / 3-4). u = 1 % of the head path width W. Eyes 26u apart on the centre line, brows 20u up, mouth 20u
  *  down, everything slid toward the facing side. No blush, no catchlights. */
 const faceFront = (p: Pen, cx: number, cy: number, W: number, expr: Expr, facing: number, look: number, lid: number, brim: boolean,
-  skin: string, moustache?: string, stout = false) => {
-  const u = W / 100, F = FACE[expr], fx = cx + 7 * u * facing;
+  skin: string, moustache?: string, stout = false, yaw = 0, pitchSin = 0) => {
+  const u = W / 100, F = FACE[expr], fx = cx + 7 * u * facing, turn = clamp(yaw, -1, 1), at = Math.abs(turn);
+  const near = Math.sign(turn || facing || 1);
   const ex = (F.eye[0] === "shock" ? 12 : 13) * u, ey = cy;
+  const vK = clamp(1 - 0.25 * pitchSin, 0.72, 1.18); // pitch foreshortens the face vertically
   for (const side of [-1, 1]) {
-    const x = fx + side * ex;
+    // turning: far eye compresses toward the nose line and shrinks, near eye stays wide
+    const comp = side === near ? 1 - 0.16 * at : 1 - 0.58 * at;
+    const x = fx + turn * 4 * u + side * ex * comp;
     const kind = eyeKind(F.eye[(Math.abs(facing) > 0.25 ? side === Math.sign(facing) : side > 0) ? 1 : 0], lid);
-    eye(p, kind, x, ey, u, side, look, skin);
-    const [dI, dO] = F.brow, by = ey - (brim ? 17 : 20) * u;
-    if (kind === "shock" || kind === "shockHalf") p.arc(x, by - 6 * u, 9 * u, 3 * u, 200, 340, 4 * u);
-    else taper(p, [x - side * 8.5 * u, by + dI * u], [x + side * 8.5 * u, by + dO * u], 5 * u, 2.5 * u);
+    eye(p, kind, x, ey, u * (side === near ? 1 : 1 - 0.28 * at), side, look, skin);
+    const [dI, dO] = F.brow, by = ey - (brim ? 17 : 20) * u * vK, bw = 8.5 * u * comp;
+    if (kind === "shock" || kind === "shockHalf") p.arc(x, by - 6 * u, 9 * u * comp, 3 * u, 200, 340, 4 * u);
+    else taper(p, [x - side * bw, by + dI * u], [x + side * bw, by + dO * u], 5 * u, 2.5 * u);
   }
-  const mx = cx + 8 * u * facing, my = cy + 20 * u;
-  mouth(p, F.mouth, mx, my, u);
-  if (moustache) for (const s of [-1, 1])
-    taper(p, [mx + s * 1.5 * u, cy + 12.5 * u], [mx + s * (stout ? 19 : 15) * u, cy + (stout ? 10.5 : 15) * u], stout ? 5.5 * u : 4.5 * u, 1.6 * u, moustache);
+  if (at > 0.3) { // nose bridge + tip swings out on the turning side
+    const nx = fx + turn * 17 * u;
+    p.stroke([[nx - turn * 3 * u, cy + 3 * u], [nx, cy + 9 * u * vK], [nx - turn * 4.5 * u, cy + 11.5 * u * vK]], 2.8 * u);
+  }
+  const mx = cx + 8 * u * facing + turn * 5 * u, my = cy + 20 * u * vK;
+  mouth(p, F.mouth, mx, my, u, 1 - 0.3 * at);
+  if (moustache) for (const s of [-1, 1]) {
+    const lenK = s === near ? 1 + 0.05 * at : 1 - 0.48 * at;
+    taper(p, [mx + s * 1.5 * u, cy + 12.5 * u * vK],
+      [mx + s * (stout ? 19 : 15) * u * lenK, cy + (stout ? 10.5 : 15) * u * vK], stout ? 5.5 * u : 4.5 * u, 1.6 * u, moustache);
+  }
   if (expr === "nervous") p.ell(cx + 40 * u * (facing || 1), cy - 22 * u, 3 * u, 5 * u, "#9fd4ff", 2 * u);
 };
 
 /** profile face (facing screen-right): one eye, brow, nose tick, mouth near the front edge; no skin bump nose, no ear */
-const faceSide = (p: Pen, hx: number, hy: number, W: number, expr: Expr, lid: number, brim: boolean, skin: string, moustache?: string, stout = false) => {
-  const u = W / 100, F = FACE[expr], ex = hx + 27 * u, ey = hy;
+const faceSide = (p: Pen, hx: number, hy: number, W: number, expr: Expr, lid: number, brim: boolean, skin: string, moustache?: string, stout = false, turn = 0) => {
+  const u = W / 100, F = FACE[expr], ex = hx + (27 - 13 * clamp(turn, 0, 1)) * u, ey = hy;
   const kind = eyeKind(F.eye[1], lid);
   eye(p, kind, ex, ey, u, 1, 0.6, skin);
+  if (turn > 0.4) eye(p, kind, ex - 23 * u * turn, ey, u * 0.8, -1, 0.6, skin); // far eye appears turning to camera
   const by = ey - (brim ? 17 : 20) * u, [dI, dO] = F.brow;
   if (kind === "shock" || kind === "shockHalf") p.arc(ex, by - 6 * u, 9 * u, 3 * u, 200, 340, 4 * u);
   else taper(p, [ex + 8 * u, by + dI * u], [ex - 7 * u, by - u + dO * u], 5 * u, 2.5 * u);
-  p.stroke([[hx + 44 * u, hy + 4 * u], [hx + 47.5 * u, hy + 9 * u], [hx + 43 * u, hy + 10 * u]], 3 * u);
-  mouth(p, F.mouth, hx + 33 * u, hy + 21 * u, u, 0.62);
+  const noseK = 1 - 0.35 * clamp(turn, 0, 1);
+  p.stroke([[hx + 44 * u * noseK, hy + 4 * u], [hx + 47.5 * u * noseK, hy + 9 * u], [hx + 43 * u * noseK, hy + 10 * u]], 3 * u);
+  mouth(p, F.mouth, hx + (33 - 10 * clamp(turn, 0, 1)) * u, hy + 21 * u, u, 0.62);
   if (moustache) taper(p, [hx + 41 * u, hy + 13.5 * u], [hx + 25 * u, hy + (stout ? 11.5 : 16) * u], stout ? 5.5 * u : 4.5 * u, 1.6 * u, moustache);
   if (expr === "nervous") p.ell(hx - 30 * u, hy - 24 * u, 3 * u, 5 * u, "#9fd4ff", 2 * u);
 };
@@ -348,14 +361,14 @@ const faceSide = (p: Pen, hx: number, hy: number, W: number, expr: Expr, lid: nu
 // ---------------- hats ----------------
 const BONNET = "#e9cf8f", BONNET_BRIM = "#d6b46a";
 /** parts of a hat that sit behind the head (bonnet) */
-const hatBehind = (p: Pen, o: Outfit, H: Blob, cx: number, hc: number, light: number, thick: number, ow: number, side: boolean) => {
+const hatBehind = (p: Pen, o: Outfit, H: Blob, cx: number, hc: number, light: number, thick: number, ow: number, side: boolean, yaw = 0) => {
   if (o.hat !== "bonnet") return;
-  const bb = blobPts(cx - (side ? 12 : 0) * (H.a / 50), hc - 0.07 * 2 * H.b, { ...H, a: H.a * 1.17, b: H.b * 1.13, asym: 0, egg: 0.04, seed: H.seed + 3 });
+  const bb = blobPts(cx + yaw * 8 * (H.a / 50) - (side ? 12 : 0) * (H.a / 50), hc - 0.07 * 2 * H.b, { ...H, a: H.a * 1.17, b: H.b * 1.13, asym: 0, egg: 0.04, seed: H.seed + 3 });
   p.shadedFill(bb, BONNET, mul(BONNET, SH_CLOTH), light, H.a * 1.17);
   p.inkRing(bb, ow * 0.85, thick);
 };
 
-const hatOn = (p: Pen, o: Outfit, hp: P2[], H: Blob, cx: number, hc: number, light: number, seed: number, facing: number, side: boolean) => {
+const hatOn = (p: Pen, o: Outfit, hp: P2[], H: Blob, cx: number, hc: number, light: number, seed: number, facing: number, side: boolean, yaw = 0) => {
   const W = 2 * H.a, HH = 2 * H.b, u = W / 100, crown = hc - H.b, ow = 0.85 * 5 * u;
   const a = H.rot + rad(4 * (rnd(seed, 20) - 0.5)); // tilt with the head, +-2 deg extra
   const R = (pts: P2[]) => rotPts(pts, a, cx, hc);
@@ -376,8 +389,8 @@ const hatOn = (p: Pen, o: Outfit, hp: P2[], H: Blob, cx: number, hc: number, lig
       const [tx, ty] = R([[cx + 24 * u, yb - ht - 6 * u]])[0];
       p.ell(tx, ty, 7 * u, 7 * u, "#2b7a4b", 2.5 * u);
     } else {
-      const [px, py] = R([[cx + 3 * u * facing, yb + 3 * u]])[0];
-      p.ell(px, py, 34 * u, 0.045 * HH, "#16171b", 2.5 * u, 0, 180, deg); // peak
+      const [px, py] = R([[cx + (3 * facing + 11 * yaw) * u, yb + 3 * u]])[0];
+      p.ell(px, py, 34 * u * (1 - 0.14 * Math.abs(yaw)), 0.045 * HH, "#16171b", 2.5 * u, 0, 180, deg); // peak follows the turn
       const [bx, by] = R([[cx, yb - 0.45 * ht]])[0];
       p.ell(bx, by, 7 * u, 6 * u, tall ? "#e8c45a" : "#c9ccd2", 2 * u, 0, 360, deg); // badge plate
       p.arc(bx, by, 3.5 * u, 2.8 * u, 200, 500, 1.6 * u);
@@ -407,8 +420,9 @@ const hatOn = (p: Pen, o: Outfit, hp: P2[], H: Blob, cx: number, hc: number, lig
       const deg = (a * 180) / Math.PI;
       if (side) p.poly(R([[cx + 40 * u, cut - 2 * u], [cx + 74 * u, cut + 4 * u], [cx + 40 * u, cut + 6 * u]]), shade(col, 0.8), ow);
       else {
-        const s = facing || (rnd(seed, 21) < 0.5 ? -1 : 1), [px, py] = R([[cx + s * 4 * u, cut + 1.5 * u]])[0];
-        p.ell(px, py, 32 * u, 0.06 * HH, shade(col, 0.8), ow, 0, 180, deg);
+        const s = clamp(facing + yaw, -1, 1) || (rnd(seed, 21) < 0.5 ? -1 : 1),
+          [px, py] = R([[cx + s * 11 * u, cut - 4 * u]])[0];
+        p.ell(px, py, 29 * u * (1 - 0.16 * Math.abs(s)), 0.03 * HH, shade(col, 0.8), ow, 0, 180, deg); // peak above the brows, swings with yaw
       }
     }
   } else if (o.hat === "tophat") {
@@ -417,10 +431,10 @@ const hatOn = (p: Pen, o: Outfit, hp: P2[], H: Blob, cx: number, hc: number, lig
     p.shadedFill(body, col, mul(col, SH_FELT), light, wt, 0.4);
     p.clip(body, () => p.band(R([[cx - wt - 4 * u, yb - 0.13 * HH], [cx + wt + 4 * u, yb - 0.13 * HH]]), shade(o.jacket, 0.9), 0.14 * HH, 0.8 * u));
     p.poly(body, null, ow);
-    const [bx, by] = R([[cx, yb + 1 * u]])[0];
-    p.ell(bx, by, 0.45 * W, 0.05 * HH, "#1d1b22", ow, 0, 360, (a * 180) / Math.PI);
+    const [bx, by] = R([[cx + yaw * 7 * u, yb + 1 * u]])[0];
+    p.ell(bx, by, 0.45 * W * (1 - 0.08 * Math.abs(yaw)), 0.05 * HH, "#1d1b22", ow, 0, 360, (a * 180) / Math.PI);
   } else if (o.hat === "bonnet") {
-    const [bx, by] = R([[cx + (side ? 6 * u : 0), crown + 0.16 * HH]])[0];
+    const [bx, by] = R([[cx + (side ? 6 * u : yaw * 8 * u), crown + 0.16 * HH]])[0];
     p.arc(bx, by, 0.5 * W, 0.2 * HH, 200, 340, 7 * u, BONNET_BRIM);
     p.arc(bx, by, 0.5 * W + 3.5 * u, 0.2 * HH + 3.5 * u, 200, 340, 1.2 * u);
     const cy = hc + H.b * 0.98;
@@ -508,6 +522,24 @@ const footStroke = (p: Pen, a: P2, b: P2, w: number, col: string) => {
   p.stroke([a, b], w, col);
 };
 
+/** Tapered, volume-shaded limb through joint points (same anchors, fatter read):
+ *  upper segment thick, forearm/shin thinner, a lit ridge offset toward the light
+ *  and a shadow ridge away from it, so stick limbs stop reading as flat wire. */
+const limb = (p: Pen, pts: P2[], w: number, col: string, light: number, taperK = 0.82) => {
+  const dx = Math.cos(light), dy = Math.sin(light);
+  const off = (k: number): P2[] => pts.map(([x, y]) => [x + dx * w * k, y + dy * w * k] as P2);
+  const seg = (a: P2[], wa: number, wb: number, c: string) => {
+    for (let i = 0; i + 1 < a.length; i++) {
+      const t = a.length > 2 ? i / (a.length - 2) : 0;
+      p.stroke([a[i], a[i + 1]], wa + (wb - wa) * t, c);
+    }
+    for (let i = 1; i + 1 < a.length; i++) p.dot(a[i][0], a[i][1], (wa + (wb - wa) * (i / (a.length - 1))) / 2, c);
+  };
+  seg(off(-0.16), w * 0.92, w * taperK * 0.92, shade(col, 0.8)); // shadow underside
+  seg(pts, w, w * taperK, col);
+  seg(off(0.27), w * 0.3, w * 0.24, mix(col, WHITE, 0.24)); // lit ridge
+};
+
 export const bodyFront = (p: Pen, o: Outfit, opts: FrontOpts) => {
   const { phase = 0, expr = "neutral", mode = "march", look = 0, blink = false, lift = 60, prop = null, tilt = 0, headTilt = 0, wave, waveL,
     light = DEF_LIGHT, facing = 0, seed = 1, bend = 0, neckYaw = 0, neckPitch = 0, carry = 0, reach = 0, reachL = 0, fat = 0,
@@ -537,19 +569,29 @@ export const bodyFront = (p: Pen, o: Outfit, opts: FrontOpts) => {
   const hc = chin - H.b * (0.35 + 0.65 * squash), crown = hc - H.b;
   const thick = thickAngle(light), ow = 5 * u;
   const legCol = mix(o.pants, INK, 0.55), armCol = mix(o.jacket, INK, 0.5), footCol = o.boots;
-  const legW = 5.8 * u * (1 + 0.55 * fatK), armW = 5.2 * u * (1 + 0.5 * fatK), handR = 5.5 * u * (1 + 0.25 * fatK), footW = 7.5 * u;
-  /** two-bone leg hip->knee->ankle; knee solved by IK with the pole pushed outward (side) + forward as the foot lifts */
-  const leg2 = (hip: P2, ank: P2, side: number, liftAmt: number) => {
-    const rest = Math.hypot(22 * u - 15 * u, sole - 4 * u - hipY), l1 = rest * 0.53, l2 = rest * 0.53;
+  const legW = 5.8 * u * (1 + 0.55 * fatK), armW = 5.2 * u * (1 + 0.5 * fatK), handR = 5.5 * u * (1 + 0.25 * fatK),
+    footW = 7.5 * u * (1 + 0.18 * fatK);
+  /** two-bone leg hip->knee->ankle. IK knee pole: nearly straight in stance; in swing the pole
+   *  rotates from outward to DOWN-and-slightly-in (knee flexes forward toward the viewer, shin
+   *  folds back under the thigh) instead of bowing out sideways like a broken leg.
+   *  flex 0..1 (swing amount), depth -1 back .. +1 front (shading + draw order). */
+  const leg2 = (hip: P2, ank: P2, side: number, flex: number, depth = 0) => {
+    const rest = Math.hypot(7 * u, sole - 4 * u - hipY), l1 = rest * 0.53, l2 = rest * 0.53;
     const dx = ank[0] - hip[0], dy = ank[1] - hip[1], d = clamp(Math.hypot(dx, dy), 1, l1 + l2 - 0.01);
     const a = (l1 * l1 - l2 * l2 + d * d) / (2 * d), h = Math.sqrt(Math.max(0, l1 * l1 - a * a));
     const ux = dx / (Math.hypot(dx, dy) || 1), uy = dy / (Math.hypot(dx, dy) || 1);
-    // perpendicular, chosen to point outward; extra outward/forward push while swinging = visible knee flex
     let px = -uy, py = ux; if (px * side < 0) { px = -px; py = -py; }
-    const pole = h * (0.08 + 0.25 * Math.min(1, liftAmt / 60));
-    const knee: P2 = [hip[0] + a * ux + pole * px + side * liftAmt * 0.1, hip[1] + a * uy + pole * py - liftAmt * 0.05];
-    p.stroke([hip, knee, ank], legW, legCol);
-    p.dot(knee[0], knee[1], legW / 2, legCol);
+    const f = clamp(flex, 0, 1);
+    // pole direction blends outward-perp -> down/in as the knee flexes
+    let qx = px * (1 - 0.8 * f) - side * 0.3 * f, qy = py * (1 - 0.8 * f) + 0.95 * f;
+    const ql = Math.hypot(qx, qy) || 1; qx /= ql; qy /= ql;
+    const pole = Math.min(h * (0.1 + 0.58 * f), 36 * u);
+    const knee: P2 = [
+      clamp(hip[0] + a * ux + pole * qx, Math.min(hip[0], ank[0]) - 17 * u, Math.max(hip[0], ank[0]) + 17 * u),
+      clamp(hip[1] + a * uy + pole * qy, hip[1] + 12 * u, Math.max(hip[1] + 14 * u, ank[1] - 7 * u)),
+    ];
+    const col = mix(o.pants, INK, 0.56 - 0.13 * depth); // front leg lighter, back leg in shade
+    limb(p, [hip, knee, ank], legW * (1 + 0.07 * depth), col, light, 0.8);
     return knee;
   };
   // ---- legs + feet (not rotated; feet stay planted while the hips shift with bend) ----
@@ -557,7 +599,7 @@ export const bodyFront = (p: Pen, o: Outfit, opts: FrontOpts) => {
   if (mode === "sit") {
     for (const side of [-1, 1]) {
       const h: P2 = [cx0 + side * 15 * u, hipY], k: P2 = [300 + side * 36 * u, hipY + 0.2 * HH], f: P2 = [300 + side * 44 * u, sole - 8 * u];
-      p.stroke([h, k, f], legW, legCol); p.dot(k[0], k[1], legW / 2, legCol);
+      limb(p, [h, k, f], legW, legCol, light, 0.8);
       footStroke(p, [f[0] - side * 2 * u, f[1]], [f[0] + side * 12 * u, f[1] - 5 * u], footW, footCol);
     }
   } else if (mode === "fall") {
@@ -566,7 +608,7 @@ export const bodyFront = (p: Pen, o: Outfit, opts: FrontOpts) => {
       [[cx0 + 15 * u, hipY], [300 + 50 * u, hipY + 0.45 * HH], [300 + 76 * u, hipY + 0.22 * HH]],
     ];
     legs.forEach(([h, k, f], i) => {
-      p.stroke([h, k, f], legW, legCol); p.dot(k[0], k[1], legW / 2, legCol);
+      limb(p, [h, k, f], legW, legCol, light, 0.8);
       footStroke(p, f, [f[0] + (i ? 14 : -14) * u, f[1] + (i ? -6 : 4) * u], footW, footCol);
     });
   } else {
@@ -576,16 +618,42 @@ export const bodyFront = (p: Pen, o: Outfit, opts: FrontOpts) => {
     const L = (mode === "march" ? lift * 1.25 * strideK : mode === "stroll" ? lift * 0.55 * strideK
       : mode === "stand" ? stanceK * 34 * Math.max(0.45, strideK) : 0) * (o.dress ? 0.75 : 1);
     const excursionK = mode === "stand" ? Math.max(strideK, stanceK) : strideK;
+    // Gait (per leg, cyc 0 = toe-off, 0.5 = heel strike): swing foot travels BACK (splayed)
+    // -> FRONT (toward centre/viewer) while lifted, stance foot travels front -> back planted.
+    // (The old excursion sign ran the swing front->back: a moonwalk.) Foot pitch is continuous
+    // all cycle: pointed at toe-off, dorsiflexed toe-up for swing clearance, heel-strike toe-up,
+    // flat mid-stance, heel rises into the next toe-off. Back leg drawn first.
+    type LegDraw = { side: number; hip: P2; ank: P2; flex: number; depth: number; toe: P2; heel: P2; fw: number };
+    const draws: LegDraw[] = [];
     for (const [side, ph] of [[-1, 0], [1, 0.5]] as const) {
-      const sn = Math.sin(two * (phase + ph)), cs = Math.cos(two * (phase + ph));
-      const up = Math.max(0, sn) * L;
-      const hip: P2 = [cx0 + side * (15 + 6 * fatK) * u, hipY];
-      // fore-aft excursion reads as toward/away from viewer: forward foot pulls toward centre, back foot splays out
-      const fx = 300 + side * ((o.dress ? 13 : 22) + 8 * fatK) * u - side * cs * 6 * u * excursionK * (L ? 1 : 0);
-      const fy = sole - 4 * u - up;
-      leg2(hip, [fx, fy], side, up);
-      const toeDy = up > 0.5 ? (-7 * cs + 3.5 * sn) * u : 0.5 * u; // foot pitch through the swing
-      footStroke(p, [fx - side * 3 * u, fy], [fx + side * 13 * u, fy + toeDy], footW, footCol);
+      const cyc = (((phase + ph) % 1) + 1) % 1, th = two * cyc, sn = Math.sin(th), cs = Math.cos(th);
+      const swing = cyc < 0.5, s = swing ? cyc * 2 : (cyc - 0.5) * 2;
+      // lift profile: brisk toe-off rise, peak just before mid-swing, gentle descent to contact
+      const liftP = swing ? Math.max(0, Math.sin(Math.PI * s) * (1 + 0.2 * Math.cos(Math.PI * s))) / 1.05 : 0;
+      const up = L * liftP;
+      const depth = -cs * clamp(excursionK, 0, 1.2); // +1 foot front (contact), -1 foot back (toe-off)
+      const pelvisDrop = 2.4 * u * clamp(L / 55, 0, 1) * (swing ? Math.sin(Math.PI * s) : 0); // swing-side hip drops
+      const hip: P2 = [cx0 + side * (15 + 6 * fatK) * u, hipY + pelvisDrop];
+      const fx = 300 + side * ((o.dress ? 13 : 22) + 8 * fatK) * u
+        + side * cs * (o.dress ? 4.5 : 7.5) * u * excursionK * (L ? 1 : 0);
+      const heelLift = 6 * u * Math.max(0, cs) ** 3 * clamp(excursionK, 0, 1.2) * (L ? 1 : 0);
+      const fy = sole - 4 * u - up - heelLift;
+      const flex = swing
+        ? clamp(L / 52, 0, 1) * Math.sin(Math.PI * Math.pow(s, 0.85)) // knee folds early, extends before strike
+        : 0.16 * Math.sin(Math.PI * Math.min(1, s * 1.35)) * clamp(L / 52, 0, 1); // loading-response give
+      const pitchK = clamp(excursionK, 0, 1.2) * (L ? 1 : 0);
+      const toeDy = (6.5 * cs - 3 * Math.max(0, sn)) * u * pitchK + (pitchK ? 0 : 0.5 * u);
+      const footScale = (1 + 0.15 * depth) * (1 + 0.1 * fatK); // front foot nearer = bigger
+      draws.push({ side, hip, ank: [fx, fy], flex, depth,
+        heel: [fx - side * 3 * u * footScale, fy],
+        toe: [fx + side * 13 * u * footScale, fy + toeDy * footScale],
+        fw: footW * (0.93 + 0.12 * depth) });
+    }
+    draws.sort((a, b) => a.depth - b.depth);
+    for (const d of draws) {
+      leg2(d.hip, d.ank, d.side, d.flex, d.depth);
+      footStroke(p, d.heel, d.toe, d.fw, d.depth < -0.35 && footCol !== INK ? shade(footCol, 0.82) : footCol);
+      if (footCol !== INK) p.stroke([lerp2(d.heel, d.toe, 0.55), lerp2(d.heel, d.toe, 0.92)], d.fw * 0.34, mix(footCol, WHITE, 0.4)); // toe shine
     }
   }
   // ---- upper body: rotates about the hips (tilt + bend lean + a small weight-shift sway on every step) ----
@@ -630,10 +698,10 @@ export const bodyFront = (p: Pen, o: Outfit, opts: FrontOpts) => {
   // rifle at the order: butt by the right hip, held by the hanging right hand, muzzle past the crown
   const R0: P2 = [cx0 + 47 * u, torsoBot + 0.12 * HH], R1: P2 = [cx0 + 64 * u, crown - 0.32 * HH];
   const rifle = !!o.rifle && holdRK === 0 && reachK === 0 && wave === undefined && (mode === "march" || mode === "stand" || mode === "stroll");
-  type Arm = { pts: [P2, P2, P2]; front: boolean };
+  type Arm = { pts: [P2, P2, P2]; front: boolean; side: number; kind: "hang" | "carry" | "reach" | "wave" | "prop"; fwd: number };
   const arms: Arm[] = [];
-  if (mode === "sit") for (const side of [-1, 1]) arms.push({ pts: [sh(side), [tcx + side * (1.1 * T.a + 6 * u), sh(side)[1] + 0.4 * HH], [tcx + side * (1.2 * T.a + 10 * u), torsoBot + 0.04 * HH]], front: false });
-  else if (mode === "fall") for (const side of [-1, 1]) arms.push({ pts: [sh(side), [tcx + side * (1.15 * T.a + 12 * u), sh(side)[1] - 0.25 * HH], [tcx + side * (1.3 * T.a + 24 * u), sh(side)[1] - 0.68 * HH]], front: false });
+  if (mode === "sit") for (const side of [-1, 1]) arms.push({ pts: [sh(side), [tcx + side * (1.1 * T.a + 6 * u), sh(side)[1] + 0.4 * HH], [tcx + side * (1.2 * T.a + 10 * u), torsoBot + 0.04 * HH]], front: false, side, kind: "hang", fwd: 0 });
+  else if (mode === "fall") for (const side of [-1, 1]) arms.push({ pts: [sh(side), [tcx + side * (1.15 * T.a + 12 * u), sh(side)[1] - 0.25 * HH], [tcx + side * (1.3 * T.a + 24 * u), sh(side)[1] - 0.68 * HH]], front: false, side, kind: "hang", fwd: 0 });
   else {
     // PER-ARM SOLVE (arm priority bug fix): each arm independently.
     // explicit hold{side} > wave{side} (unless full point reach>=0.95) > reach{side}
@@ -644,35 +712,52 @@ export const bodyFront = (p: Pen, o: Outfit, opts: FrontOpts) => {
       const holdExplicit = (side < 0 ? holdL : holdR) !== undefined;
       const rch = side < 0 ? reachLK : reachK;
       const wav = side < 0 ? waveL : wave;
-      const hangArm = hang(side, side < 0 ? -sw : sw);
+      const fwd = side < 0 ? -sw : sw, hangArm = hang(side, fwd);
       if (holdExplicit && hold > 0)
-        return { pts: blendArm(hangArm, carryArm(side, hold), hold), front: hold > 0.05 };
+        return { pts: blendArm(hangArm, carryArm(side, hold), hold), front: hold > 0.05, side, kind: "carry", fwd };
       if (wav !== undefined && Math.abs(rch) < 0.95)
-        return { pts: waveArm(side, clamp(wav, -1, 1)), front: false };
+        return { pts: waveArm(side, clamp(wav, -1, 1)), front: true, side, kind: "wave", fwd };
       if (rch !== 0)
-        return { pts: blendArm(hangArm, reachArm(side, rch), Math.abs(rch)), front: true };
+        return { pts: blendArm(hangArm, reachArm(side, rch), Math.abs(rch)), front: true, side, kind: "reach", fwd };
       if (side > 0 && rifle) {
         const G = lerp2(R0, R1, 0.1);
-        return { pts: [sh(1), [tcx + 1.12 * T.a + 5 * u, sh(1)[1] + 0.45 * HH], G], front: false };
+        return { pts: [sh(1), [tcx + 1.12 * T.a + 5 * u, sh(1)[1] + 0.45 * HH], G], front: false, side, kind: "prop", fwd };
       }
       if (side > 0 && prop === "icecream") {
         const S = sh(1);
-        return { pts: [S, [tcx + 1.05 * T.a + 4 * u, S[1] + 0.45 * HH], [tcx + 0.5 * T.a, S[1] + 0.4 * HH]], front: true };
+        return { pts: [S, [tcx + 1.05 * T.a + 4 * u, S[1] + 0.45 * HH], [tcx + 0.5 * T.a, S[1] + 0.4 * HH]], front: true, side, kind: "prop", fwd };
       }
       if (side > 0 && Array.isArray(prop)) {
         const S = sh(1), k = clamp(prop[1], 0, 1);
         const E = lerp2([tcx + 1.1 * T.a + 10 * u, S[1] - 0.15 * HH], [tcx + 1.2 * T.a + 10 * u, S[1] + 0.3 * HH], k);
         const Hd = lerp2([tcx + 1.15 * T.a + 14 * u, S[1] - 0.55 * HH], [tcx + 1.45 * T.a + 22 * u, S[1] + 0.35 * HH], k);
-        return { pts: [S, E, Hd], front: true };
+        return { pts: [S, E, Hd], front: true, side, kind: "prop", fwd };
       }
       if (hold > 0) // carry-derived hold (no explicit action on this side)
-        return { pts: blendArm(hangArm, carryArm(side, hold), hold), front: hold > 0.05 };
-      if (side < 0 && prop === "shako") return { pts: hang(-1, 0), front: false };
-      return { pts: hangArm, front: false };
+        return { pts: blendArm(hangArm, carryArm(side, hold), hold), front: hold > 0.05, side, kind: "carry", fwd };
+      if (side < 0 && prop === "shako") return { pts: hang(-1, 0), front: false, side, kind: "prop", fwd: 0 };
+      // forward-swinging arm passes IN FRONT of the torso edge; back arm stays behind in shade
+      return { pts: hangArm, front: fwd > 0.45, side, kind: "hang", fwd };
     };
     arms.push(solveArm(-1), solveArm(1));
   }
-  const drawArm = (a: Arm) => { p.stroke(a.pts, armW, armCol); p.dot(a.pts[1][0], a.pts[1][1], armW / 2, armCol); p.dot(a.pts[2][0], a.pts[2][1], handR); };
+  const drawArm = (a: Arm) => {
+    const depth = a.kind === "hang" ? clamp(a.fwd, -1, 1) : a.front ? 0.55 : 0;
+    const col = mix(o.jacket, INK, 0.5 - 0.14 * depth);
+    limb(p, a.pts, armW * (1.18 + 0.1 * fatK) * (1 + 0.05 * depth), col, light, 0.78);
+    const [hx, hy] = a.pts[2], [ex, ey] = a.pts[1];
+    if (a.front && a.kind !== "wave") { // sleeve cuff bell at the wrist, square to the forearm
+      const ang = (Math.atan2(hy - ey, hx - ex) * 180) / Math.PI;
+      p.ell(hx - (hx - ex) * 0.14, hy - (hy - ey) * 0.14, armW * (a.kind === "carry" ? 1.55 : 1.1), armW * 0.8, shade(o.jacket, 0.92), 2 * u, 0, 360, ang);
+    }
+    p.dot(hx, hy, handR);
+    // thumb bump: toward the body's centre when carrying/reaching, inward when hanging
+    const tx = a.kind === "carry" ? -a.side * handR * 0.85 : -a.side * handR * 0.55;
+    p.dot(hx + tx, hy - handR * 0.35, handR * 0.52);
+    if (a.kind === "carry") // finger ticks curling over the load's near edge
+      for (const k of [-0.45, 0.05, 0.55])
+        p.stroke([[hx - a.side * handR * 0.2, hy + k * handR], [hx - a.side * handR * 1.05, hy + k * handR - handR * 0.28]], 2.1 * u);
+  };
   // behind the body: rifle, sword, arms
   if (rifle) {
     p.band([R0, R1], "#7a4b2a", 5 * u, 1.5 * u, "round");
@@ -680,14 +765,40 @@ export const bodyFront = (p: Pen, o: Outfit, opts: FrontOpts) => {
   }
   if (o.sword && mode !== "sit") {
     const s0: P2 = [tcx - 0.75 * T.a, torsoBot - 0.2 * HH];
-    p.band([s0, [s0[0] - Math.sin(rad(25)) * 0.8 * HH, s0[1] + Math.cos(rad(25)) * 0.8 * HH]], "#c9ccd2", 3 * u, 1.2 * u, "round");
+    const swingA = 25 + (mode === "march" || mode === "stroll" ? 7 * Math.sin(two * phase - 0.7) * strideK : 0);
+    const tip: P2 = [s0[0] - Math.sin(rad(swingA)) * 0.8 * HH, s0[1] + Math.cos(rad(swingA)) * 0.8 * HH];
+    p.band([s0, tip], "#c9ccd2", 3 * u, 1.2 * u, "round");
+    p.dot(s0[0], s0[1], 4.5 * u, "#e8c45a"); // pommel stays pinned at the hip
   }
   for (const a of arms) if (!a.front) drawArm(a);
   // torso / dress: shaded fill -> clothing clipped to it -> thick-thin ink ring
+  // painted volume inside the existing silhouette (anchors unchanged): far-side shade band,
+  // lit belly/chest swell, waist fold creases when bending or fat, chest shadow under the chin.
+  const volume = (pts: P2[], cx: number, cy: number, a: number, b: number) => {
+    const dx = Math.cos(light);
+    p.clip(pts, () => {
+      p.ell(cx - dx * a * 0.92, cy + b * 0.08, a * 0.72, b * 1.02, "rgba(36,23,38,0.17)", 0);
+      p.ell(cx + dx * a * 0.42, cy - b * 0.18, a * 0.5, b * 0.62, `rgba(255,255,255,${(0.06 + 0.07 * fatK).toFixed(3)})`, 0);
+      p.ell(cx, chin + 0.1 * HH, a * 0.62, 0.16 * HH, `rgba(36,23,38,${(0.1 + 0.14 * Math.max(0, bendSin)).toFixed(3)})`, 0);
+      const fold = clamp(Math.abs(bendK) / 45, 0, 1) * 0.55 + fatK * 0.45;
+      if (fold > 0.18) for (const [fy, fa] of [[0.3, 0.42], [0.42, 0.28]] as const) {
+        const y = torsoBot - fy * HH, pts2: P2[] = [];
+        for (let i = 0; i <= 10; i++) { const t = i / 10; pts2.push([cx + a * 0.78 * (2 * t - 1), y + 5 * u * (1 - (2 * t - 1) ** 2) * (bendK >= 0 ? 1 : -1)]); }
+        p.stroke(pts2, 2 * u, `rgba(36,23,38,${(fa * fold).toFixed(3)})`);
+      }
+    });
+  };
   if (dress) {
     const D: Blob = { a: 0.5 * W * 0.98 * (1 + 0.3 * fatK) * viewerK, b: 0.5 * ((sole - 0.35 * HH) - (chin - 0.2 * HH)), nTop: 2.0, nBot: 3.0, egg: 0.35 + 0.1 * fatK, asym: 0.03 * facing, rot: 0, noise: 0.006, seed: seed + 9 };
     const dp = blobPts(cx0, sole - 0.35 * HH - D.b, D);
     p.gradFill(dp, o.dress!, mul(o.dress!, SH_CLOTH), light);
+    volume(dp, cx0, sole - 0.35 * HH - D.b, D.a, D.b);
+    p.clip(dp, () => { // skirt fold lines + hem shade, swaying against the stride
+      const swayX = (mode === "march" || mode === "stroll" ? 7 * u * Math.sin(two * phase) * strideK : 0);
+      for (const k of [-0.55, -0.2, 0.18, 0.55])
+        p.stroke([[cx0 + k * D.a * 0.6, chin + 0.75 * HH], [cx0 + k * D.a + swayX, sole - 0.42 * HH]], 1.7 * u, "rgba(36,23,38,0.22)");
+      p.ell(cx0 + swayX * 0.5, sole - 0.34 * HH, D.a * 0.95, 0.09 * HH, "rgba(36,23,38,0.16)", 0);
+    });
     p.inkRing(dp, ow, thick);
     const Sw: Blob = { a: 0.37 * W * (1 + 0.3 * fatK) * viewerK, b: 0.3 * HH, nTop: 2.2, nBot: 2.4, egg: 0.1, asym: 0, rot: 0, noise: 0.006, seed: seed + 8 };
     const sp = blobPts(cx0, chin + 0.12 * HH, Sw);
@@ -695,6 +806,7 @@ export const bodyFront = (p: Pen, o: Outfit, opts: FrontOpts) => {
     p.inkRing(sp, ow * 0.9, thick);
   } else {
     p.gradFill(tp, o.jacket, mul(o.jacket, SH_CLOTH), light);
+    volume(tp, tcx, tcy, T.a, T.b);
     p.clip(tp, () => {
       if (o.belt) {
         for (const s of [-1, 1]) p.band([[tcx - s * 0.75 * T.a, chin - 0.05 * HH], [tcx + s * 0.8 * T.a, torsoBot - 0.1 * HH]], o.belt!, 5.5 * u, 1.8 * u);
@@ -736,24 +848,45 @@ export const bodyFront = (p: Pen, o: Outfit, opts: FrontOpts) => {
   // ---- head: pivots at the neck base (below the chin, inside the torso top); neckYaw turns the face,
   // neckPitch nods it (features drop/tuck or lift, blob foreshortens), headTilt rolls it ----
   const pitchSin = Math.sin(rad(pitch));
-  if (pitch < -2) // looking up lifts the head off the torso: show the neck it pivots on
-    p.poly([[cx0 - 15 * u, chin + 0.2 * HH], [cx0 + 15 * u, chin + 0.2 * HH], [cx0 + 12 * u, chin - 0.14 * HH], [cx0 - 12 * u, chin - 0.14 * HH]],
-      mul(skin, SH_SKIN), ow * 0.7);
-  const neckBase: P2 = [cx0, chin + 0.08 * HH];
-  const Ah = A + headTilt + pitch * 0.3, [cpx, cpy] = rotAbout(neckBase, rad(A), [cx0, hipY]);
-  p.rot = Ah || A ? [rad(Ah), neckBase[0], neckBase[1], cpx - neckBase[0], cpy - neckBase[1]] : null;
   const headCx = cx0 + yaw * 9 * u, hcEff = hc + pitchSin * 0.13 * HH;
   const Hh: Blob = { ...H, a: H.a * (1 - 0.07 * Math.abs(yaw)),
     b: H.b * (1 - 0.1 * Math.max(0, pitchSin) + 0.03 * Math.max(0, -pitchSin)), asym: H.asym + 0.1 * yaw };
-  hatBehind(p, o, Hh, headCx, hcEff, light, thick, ow, false);
+  // neck always present (head pivots on it): trapezoid from collar to jaw, shifting with
+  // yaw/bend, throat shadow deepening as the chin tucks. Drawn in torso rotation; the skull
+  // (head rotation, below) covers its top, cast collars/beards cover its foot.
+  {
+    const nw = (10.5 + 4 * fatK) * u, topX = headCx + bendSin * 5 * u, topY = hcEff + Hh.b * 0.62;
+    const neckPts: P2[] = [[cx0 - nw * 1.3, chin + 0.13 * HH], [cx0 + nw * 1.3, chin + 0.13 * HH],
+      [topX + nw * 0.82, topY], [topX - nw * 0.82, topY]];
+    p.poly(neckPts, mul(skin, SH_SKIN), 0);
+    p.stroke([neckPts[0], neckPts[3]], ow * 0.5); p.stroke([neckPts[1], neckPts[2]], ow * 0.5);
+    p.ell(topX, topY + 0.05 * HH, nw * 0.95, 0.07 * HH,
+      `rgba(36,23,38,${(0.14 + 0.22 * Math.max(0, pitchSin) + 0.1 * Math.max(0, bendSin)).toFixed(3)})`, 0);
+    const ldx = Math.cos(light);
+    p.stroke([[topX - ldx * nw * 0.55, topY + 0.04 * HH], [cx0 - ldx * nw * 0.8, chin + 0.22 * HH]], 2.4 * u, "rgba(36,23,38,0.28)");
+  }
+  const neckBase: P2 = [cx0, chin + 0.08 * HH];
+  const Ah = A + headTilt + pitch * 0.3, [cpx, cpy] = rotAbout(neckBase, rad(A), [cx0, hipY]);
+  p.rot = Ah || A ? [rad(Ah), neckBase[0], neckBase[1], cpx - neckBase[0], cpy - neckBase[1]] : null;
+  hatBehind(p, o, Hh, headCx, hcEff, light, thick, ow, false, yaw);
   const hp = blobPts(headCx, hcEff, Hh);
   p.shadedFill(hp, skin, mul(skin, SH_SKIN), light, Hh.a);
+  p.clip(hp, () => { // skull volume: far-side shade, lit cheek swell, jaw shadow
+    const dx = Math.cos(light);
+    p.ell(headCx - dx * Hh.a * 0.95, hcEff + Hh.b * 0.1, Hh.a * 0.66, Hh.b * 0.95, "rgba(36,23,38,0.13)", 0);
+    p.ell(headCx + dx * Hh.a * 0.4 + yaw * 8 * u, hcEff + Hh.b * 0.32, Hh.a * (0.42 + 0.14 * fatK), Hh.b * 0.4,
+      `rgba(255,255,255,${(0.06 + 0.06 * fatK).toFixed(3)})`, 0);
+    p.ell(headCx, hcEff + Hh.b * 0.98, Hh.a * 0.72, Hh.b * 0.3,
+      `rgba(36,23,38,${(0.1 + 0.14 * Math.max(0, pitchSin)).toFixed(3)})`, 0);
+  });
   p.inkRing(hp, ow, thick);
-  hatOn(p, o, hp, Hh, headCx, hcEff, light, seed, facing, false);
+  if (Math.abs(yaw) > 0.35) // trailing inner-ear arc inside the silhouette as the face turns
+    p.arc(headCx - Math.sign(yaw) * (Hh.a - 7 * u), hcEff + 5 * u, 5 * u, 9 * u, 90, 270, 2.2 * u);
+  hatOn(p, o, hp, Hh, headCx, hcEff, light, seed, facing, false, yaw);
   const brim = !!o.hat && o.hat !== "hair" && o.hat !== "bonnet" && o.hat !== "cap";
   const yawFace = clamp(facing + yaw, -1, 1);
   faceFront(p, headCx + yaw * 12 * u, hcEff + pitchSin * 0.17 * HH, W * (1 - 0.1 * Math.abs(yaw)), expr, yawFace,
-    clamp(look + yaw * 0.7, -1, 1), lid, brim, skin, o.moustache, o.build === "stout" || fatK > 0.5);
+    clamp(look + yaw * 0.7, -1, 1), lid, brim, skin, o.moustache, o.build === "stout" || fatK > 0.5, yaw, pitchSin);
   p.rot = null;
 };
 
@@ -763,6 +896,16 @@ export type SideOpts = {
   stride?: number; light?: number; seed?: number;
   /** push mode: where the hands land at pose 1, in final canvas units (e.g. the swing kid's back) */
   hand?: [number, number];
+  /** waist bend degrees (+ forward); march/stand only (push/swing keep their own lean) */
+  bend?: number;
+  /** carry 0..1: both arms forward, elbows bent, hands together waist->chest; march/stand */
+  carry?: number;
+  /** fat 0..1: wider torso/head, thicker limbs. Default 0. */
+  fat?: number;
+  /** neck pitch degrees (+ chin down, - look up); head pivots at the neck base */
+  neckPitch?: number;
+  /** turn toward camera 0..1: face features slide back, far eye appears (face turns to lens) */
+  neckYaw?: number;
 };
 
 /** two-bone leg, knee bending forward (+x) */
@@ -778,9 +921,11 @@ const SWING_HIP = 733;
 /** side view facing screen-right; march footfalls land at phase 0 (near foot) and 0.5 (far foot), like the front view.
  *  The stance foot is planted: it slides back at exactly the walking speed while the hip rises and falls over it. */
 export const bodySide = (p: Pen, o: Outfit, opts: SideOpts) => {
-  const { phase = 0, expr = "neutral", mode = "march", blink = false, stomp = 1, pose = 0, stride = 1, light = DEF_LIGHT, seed = 1 } = opts;
+  const { phase = 0, expr = "neutral", mode = "march", blink = false, stomp = 1, pose = 0, stride = 1, light = DEF_LIGHT, seed = 1,
+    bend = 0, carry = 0, fat = 0, neckPitch = 0, neckYaw = 0 } = opts;
   const Bd = BUILD[o.build ?? "adult"], skin = o.skin ?? SKIN, two = Math.PI * 2, lid = lidOf(blink);
-  const H: Blob = { ...headBlob(seed, Bd.a, 1), asym: 0.12, rot: rad(3 + 3 * (rnd(seed, 7) - 0.5)) };
+  const fatK = clamp(fat, 0, 1), carryK = clamp(carry, 0, 1), pitchSin = Math.sin(rad(clamp(neckPitch, -45, 45)));
+  const H: Blob = { ...headBlob(seed, Bd.a * (1 + 0.08 * fatK), 1), asym: 0.12, rot: rad(3 + 3 * (rnd(seed, 7) - 0.5)) };
   const W = 2 * H.a, HH = 2 * H.b, u = W / 100, sole = 975, ankY = sole - 4 * u;
   const thick = thickAngle(light), ow = 5 * u;
   const legLen = (Bd.legs + 0.12) * HH - 4 * u, l1 = legLen / 2, l2 = legLen / 2;
@@ -792,15 +937,19 @@ export const bodySide = (p: Pen, o: Outfit, opts: SideOpts) => {
     const S = 370 * stride, liftH = Math.max(22, 40 + 70 * (stomp - 1));
     const st = (ph: number) => {
       const c = (((phase + ph) % 1) + 1) % 1;
-      if (c < 0.5) { const s = c / 0.5; return { x: S / 2 - S * s, h: 0, stance: true, s }; }
-      const s = (c - 0.5) / 0.5; // swing: cycloid in world space, so the foot leaves and lands at zero ground speed
-      return { x: -S / 2 + S * s - (S / Math.PI) * Math.sin(2 * Math.PI * s), h: liftH * Math.sin(Math.PI * s), stance: false, s };
+      // stance: planted, heel-strike toe-up -> flat -> heel rises, toe-off pointed (pitch continuous)
+      if (c < 0.5) { const s = c / 0.5; return { x: S / 2 - S * s, h: 12 * u * s ** 4, stance: true, s,
+        pitch: rad(-16 * (1 - s) ** 2 + 30 * s ** 3) }; }
+      const s = (c - 0.5) / 0.5; // swing: cycloid, foot leaves/lands at zero ground speed; point -> dorsiflex -> heel strike
+      return { x: -S / 2 + S * s - (S / Math.PI) * Math.sin(2 * Math.PI * s),
+        h: liftH * Math.sin(Math.PI * s) + 12 * u * (1 - s) ** 3, stance: false, s,
+        pitch: rad(30 * (1 - s) ** 4 + 26 * Math.sin(Math.PI * s) * (1 - 1.7 * s) - 16 * s ** 4) };
     };
     const nL = st(0), fL = st(0.5), stance = nL.stance ? nL : fL;
     const Leff = legLen * (1 - 0.035 * Math.sin(Math.PI * stance.s));
     hipY = ankY - Math.sqrt(Math.max(1, Leff * Leff - stance.x * stance.x));
     for (const [L, near] of [[fL, false], [nL, true]] as const)
-      legs.push({ ank: [300 + L.x, ankY - L.h], pitch: L.stance ? 0 : rad(35 * Math.sin(Math.PI * L.s) * (1 - 1.6 * L.s)), near });
+      legs.push({ ank: [300 + L.x, ankY - L.h], pitch: L.pitch, near });
     lean = 4 + 3 * Math.cos(2 * two * phase); // 7 deg at contact, 1 deg at passing
     nearFwd = nL.x / (S / 2);
   } else if (mode === "push") {
@@ -817,27 +966,37 @@ export const bodySide = (p: Pen, o: Outfit, opts: SideOpts) => {
   } else {
     legs.push({ ank: [300 - 4 * u, ankY], pitch: 0, near: false }, { ank: [300 + 4 * u, ankY], pitch: 0, near: true });
   }
+  if (mode === "march" || mode === "stand") lean += clamp(bend, -20, 55);
   const torsoBot = hipY + 0.12 * HH, chin = torsoBot - Bd.torso * HH, hc = chin - H.b, crown = hc - H.b, hip: P2 = [300, hipY];
   p.rot = null;
   for (const L of legs) {
     const knee = mode === "swing" ? ([300 + l1 * 0.98 + (L.near ? 0 : -6 * u), hipY + 6 * u] as P2) : ik(hip, L.ank, l1, l2);
     const hp0: P2 = [300 + (L.near ? 0 : -5 * u), hipY];
-    p.stroke([hp0, knee, L.ank], 5.8 * u, L.near ? nearCol : farCol);
+    limb(p, [hp0, knee, L.ank], 5.8 * u * (1 + 0.55 * fatK), L.near ? nearCol : farCol, light, 0.8);
     const c = Math.cos(L.pitch), s = Math.sin(L.pitch);
     footStroke(p, [L.ank[0] - 3 * u * c, L.ank[1] - 3 * u * s], [L.ank[0] + 13 * u * c, L.ank[1] + 13 * u * s + 0.5 * u],
-      7.5 * u, L.near ? footCol : footCol === INK ? INK : shade(footCol, 0.82));
+      7.5 * u * (1 + 0.18 * fatK), L.near ? footCol : footCol === INK ? INK : shade(footCol, 0.82));
   }
   // ---- upper body leans about the hip ----
   p.rot = lean ? [rad(lean), 300, hipY] : null;
-  const T: Blob = { a: (o.build === "stout" ? 0.36 : 0.31) * W, b: 0.5 * (torsoBot - (chin - 0.25 * HH)), nTop: 2.2, nBot: 2.5, egg: 0.1, asym: 0.06,
+  const T: Blob = { a: (o.build === "stout" ? 0.36 : 0.31) * W * (1 + 0.35 * fatK), b: 0.5 * (torsoBot - (chin - 0.25 * HH)), nTop: 2.2, nBot: 2.5, egg: 0.1 + 0.1 * fatK, asym: 0.06,
     rot: 0, noise: 0.006, seed: seed + 7 };
   const tcx = 300 + 2 * u, tcy = torsoBot - T.b, tp = blobPts(tcx, tcy, T);
   const armCol = mix(o.jacket, INK, 0.5), farArm = mix(o.jacket, INK, 0.68);
   const S: P2 = [tcx + 0.05 * T.a, chin + 0.14 * HH], aLen = 0.95 * HH;
   const swingArm = (ang: number): [P2, P2, P2] => {
-    const e: P2 = [S[0] + Math.sin(ang) * aLen * 0.5, S[1] + Math.cos(ang) * aLen * 0.5], a2 = ang + rad(16) * Math.sign(ang || 1);
+    // elbow always flexes FORWARD: forearm hangs nearer vertical when the arm swings back,
+    // folds up when it swings forward (never hyperextends backward)
+    const e: P2 = [S[0] + Math.sin(ang) * aLen * 0.5, S[1] + Math.cos(ang) * aLen * 0.5],
+      a2 = ang + rad(15 + 17 * Math.max(0, Math.sin(ang)));
     return [S, e, [e[0] + Math.sin(a2) * aLen * 0.5, e[1] + Math.cos(a2) * aLen * 0.5]];
   };
+  const carryArmS = (farSide: boolean): [P2, P2, P2] => {
+    const hx = S[0] + 0.8 * HH - (farSide ? 7 * u : 0), hy = chin + (1.02 - 0.24 * carryK) * HH - (farSide ? 4 * u : 0);
+    return [S, [(S[0] + hx) / 2 - 0.16 * HH, (S[1] + hy) / 2 + 0.22 * HH], [hx, hy]];
+  };
+  const blendS = (a: [P2, P2, P2], b: [P2, P2, P2], t: number): [P2, P2, P2] =>
+    [a[0], lerp2(a[1], b[1], t), lerp2(a[2], b[2], t)];
   const rifle = !!o.rifle && (mode === "march" || mode === "stand");
   const B0: P2 = [tcx + 0.72 * T.a, chin + 0.58 * HH], B1: P2 = [tcx - 0.95 * T.a - 22 * u, crown - 0.4 * HH];
   let near: [P2, P2, P2], far: [P2, P2, P2] | null;
@@ -854,9 +1013,32 @@ export const bodySide = (p: Pen, o: Outfit, opts: SideOpts) => {
     near = [S, [(S[0] + hN[0]) / 2, (S[1] + hN[1]) / 2 + 0.06 * HH], hN];
     far = [S, [(S[0] + hN[0]) / 2 - 4 * u, (S[1] + hN[1]) / 2 - 0.02 * HH], [hN[0] - 6 * u, hN[1] - 0.08 * HH]];
   } else if (rifle) { near = [S, [S[0] - 4 * u, S[1] + 0.42 * HH], B0]; far = mode === "march" ? swingArm(rad(30) * nearFwd) : swingArm(0); }
-  else { near = swingArm(rad(-30) * nearFwd); far = mode === "march" ? swingArm(rad(30) * nearFwd) : null; }
-  if (far) { p.stroke(curve(far[0], far[1], far[2]), 5.2 * u, farArm); p.dot(far[2][0], far[2][1], 5.5 * u); }
+  else {
+    near = swingArm(rad(-30) * nearFwd); far = mode === "march" ? swingArm(rad(30) * nearFwd) : swingArm(rad(6));
+    if (carryK > 0) { near = blendS(near, carryArmS(false), carryK); far = blendS(far, carryArmS(true), carryK); }
+  }
+  const armWS = 5.2 * u * (1 + 0.5 * fatK), handRS = 5.5 * u * (1 + 0.25 * fatK);
+  if (far) { limb(p, curve(far[0], far[1], far[2], 6), armWS, farArm, light, 0.8); p.dot(far[2][0], far[2][1], handRS); }
+  if (o.dress && mode !== "swing") { // side skirt over the thighs, hem swaying against the stride
+    const hemY = sole - 0.5 * HH, swayX = mode === "march" ? 8 * u * Math.sin(two * phase) * stride : 0;
+    const skirt: P2[] = [[tcx - 0.82 * T.a, chin + 0.52 * HH], [tcx + 0.9 * T.a, chin + 0.52 * HH],
+      [tcx + 1.18 * T.a + swayX, hemY], [tcx - 1.1 * T.a + swayX, hemY]];
+    p.gradFill(skirt, o.dress, mul(o.dress, SH_CLOTH), light);
+    p.clip(skirt, () => {
+      for (const k of [-0.5, -0.15, 0.25, 0.6])
+        p.stroke([[tcx + k * T.a * 0.7, chin + 0.62 * HH], [tcx + k * T.a * 1.25 + swayX, hemY - 0.06 * HH]], 1.7 * u, "rgba(36,23,38,0.22)");
+      p.ell(tcx + swayX * 0.5, hemY, T.a * 1.2, 0.08 * HH, "rgba(36,23,38,0.16)", 0);
+    });
+    p.poly(skirt, null, ow * 0.9);
+  }
   p.gradFill(tp, o.jacket, mul(o.jacket, SH_CLOTH), light);
+  p.clip(tp, () => { // torso volume: far shade, lit chest/belly swell, waist fold on bend
+    const dx = Math.cos(light);
+    p.ell(tcx - dx * T.a * 0.95, tcy + T.b * 0.1, T.a * 0.7, T.b, "rgba(36,23,38,0.17)", 0);
+    p.ell(tcx + dx * T.a * 0.45, tcy - T.b * 0.15, T.a * 0.48, T.b * 0.6, `rgba(255,255,255,${(0.06 + 0.07 * fatK).toFixed(3)})`, 0);
+    if (Math.abs(bend) > 8) p.stroke([[tcx - 0.7 * T.a, torsoBot - 0.3 * HH], [tcx + 0.75 * T.a, torsoBot - 0.24 * HH]],
+      2 * u, `rgba(36,23,38,${(0.3 * clamp(Math.abs(bend) / 45, 0, 1)).toFixed(3)})`);
+  });
   p.clip(tp, () => {
     if (o.belt) p.band([[tcx - 0.65 * T.a, chin - 0.05 * HH], [tcx + 0.75 * T.a, torsoBot - 0.1 * HH]], o.belt!, 5.5 * u, 1.8 * u);
     if (o.sash) p.band([[tcx - 1.3 * T.a, torsoBot - 0.32 * HH], [tcx + 1.3 * T.a, torsoBot - 0.32 * HH]], o.sash, 0.13 * HH, 1.8 * u);
@@ -867,16 +1049,37 @@ export const bodySide = (p: Pen, o: Outfit, opts: SideOpts) => {
     p.band([B0, B1], "#7a4b2a", 5 * u, 1.5 * u, "round");
     p.band([lerp2(B0, B1, 0.6), B1], "#8d949c", 2.4 * u, 1.2 * u, "round");
   }
-  p.stroke(curve(near[0], near[1], near[2]), 5.2 * u, armCol); p.dot(near[2][0], near[2][1], 5.5 * u);
-  // ---- head ----
-  const hx = 300 + 4 * u;
-  hatBehind(p, o, H, hx, hc, light, thick, ow, true);
-  const hp = blobPts(hx, hc, H);
-  p.shadedFill(hp, skin, mul(skin, SH_SKIN), light, H.a);
+  limb(p, curve(near[0], near[1], near[2], 6), armWS * 1.12, armCol, light, 0.78);
+  if (carryK > 0.05 && (mode === "march" || mode === "stand")) { // cuff + thumb on the carrying hand
+    const [hx, hy] = near[2];
+    p.ell(hx - 8 * u, hy - 3 * u, armWS * 1.0, armWS * 0.62, shade(o.jacket, 0.92), 2 * u, 0, 360, -18);
+    p.dot(hx, hy, handRS); p.dot(hx + handRS * 0.8, hy - handRS * 0.4, handRS * 0.5);
+  } else p.dot(near[2][0], near[2][1], handRS);
+  // ---- head: neck trapezoid to the jaw, pitch pivots at its base, yaw turns face to camera ----
+  const hx = 300 + 4 * u + pitchSin * 9 * u + clamp(neckYaw, 0, 1) * 5 * u, hcEff = hc + pitchSin * 0.12 * HH;
+  const Hh: Blob = { ...H, b: H.b * (1 - 0.09 * Math.max(0, pitchSin) + 0.03 * Math.max(0, -pitchSin)) };
+  {
+    const nw = (10 + 4 * fatK) * u;
+    const neckPts: P2[] = [[300 - nw * 1.25, chin + 0.13 * HH], [300 + nw * 1.4, chin + 0.13 * HH],
+      [hx + nw * 0.7, hcEff + Hh.b * 0.6], [hx - nw * 0.85, hcEff + Hh.b * 0.6]];
+    p.poly(neckPts, mul(skin, SH_SKIN), 0);
+    p.stroke([neckPts[0], neckPts[3]], ow * 0.5); p.stroke([neckPts[1], neckPts[2]], ow * 0.5);
+    p.ell(hx + nw * 0.3, hcEff + Hh.b * 0.68, nw * 0.9, 0.06 * HH,
+      `rgba(36,23,38,${(0.14 + 0.2 * Math.max(0, pitchSin)).toFixed(3)})`, 0);
+  }
+  hatBehind(p, o, Hh, hx, hcEff, light, thick, ow, true, clamp(neckYaw, 0, 1));
+  const hp = blobPts(hx, hcEff, Hh);
+  p.shadedFill(hp, skin, mul(skin, SH_SKIN), light, Hh.a);
+  p.clip(hp, () => {
+    const dx = Math.cos(light);
+    p.ell(hx - dx * Hh.a * 0.95, hcEff + Hh.b * 0.1, Hh.a * 0.64, Hh.b * 0.95, "rgba(36,23,38,0.13)", 0);
+    p.ell(hx + dx * Hh.a * 0.42, hcEff + Hh.b * 0.3, Hh.a * (0.4 + 0.14 * fatK), Hh.b * 0.38,
+      `rgba(255,255,255,${(0.06 + 0.06 * fatK).toFixed(3)})`, 0);
+  });
   p.inkRing(hp, ow, thick);
-  hatOn(p, o, hp, H, hx, hc, light, seed, 1, true);
+  hatOn(p, o, hp, Hh, hx, hcEff, light, seed, 1, true, clamp(neckYaw, 0, 1));
   const brim = !!o.hat && o.hat !== "hair" && o.hat !== "bonnet" && o.hat !== "cap";
-  faceSide(p, hx, hc, W, expr, lid, brim, skin, o.moustache, o.build === "stout");
+  faceSide(p, hx, hcEff + pitchSin * 0.1 * HH, W, expr, lid, brim, skin, o.moustache, o.build === "stout" || fatK > 0.5, clamp(neckYaw, 0, 1));
   p.rot = null;
 };
 

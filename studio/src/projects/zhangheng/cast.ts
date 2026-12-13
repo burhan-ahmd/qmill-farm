@@ -4,7 +4,10 @@
 // every silhouette/prop; no halo/dilation pass here or in CharacterSheet.tsx.
 // Each export draws front view in 600x1000 design space (soles y=975):
 //   CAST.zhangHeng(new Pen(g), { mode: "stand", bend: 18, neckPitch: 20, carry: 0.6 })
-// Accessories are bone-attached via make()/bone() (head/torso/handR/handL/hands) — see make below.
+// Accessories are bone-attached via make()/bone() (head/torso/handR/handL/hands/legs) — see make below.
+// Face clearance (CU expressions): every hairline/cap/hat-band bottom edge sits at <=0.20*HH from the
+// crown, above the brow line (~0.285*HH; shock-brow arcs ~0.20*HH), and two-hand props top out below
+// the chin at carry=1 — brows/eyes/mouth are never covered by hair, headgear or held props.
 // Per-character default fat/expr live in each make() `ex` arg; scene opts override them.
 import { Pen, bodyFront, headBlob, blobPts, mix, shade, mul } from "./toon";
 import type { FrontOpts, Outfit } from "./toon";
@@ -18,7 +21,7 @@ const BU = {
   small: { a: 102, torso: 0.8, legs: 0.95, tw: 0.7 },
 };
 /** accessory bone: which animated body part a drawing group is parented to (see make) */
-export type Bone = "head" | "torso" | "handR" | "handL" | "hands";
+export type Bone = "head" | "torso" | "handR" | "handL" | "hands" | "legs";
 export type Ctx = { p: Pen; cx: number; u: number; W: number; HH: number; hc: number; chin: number; crown: number; torsoBot: number; Ta: number; light: number; ow: number;
   H: ReturnType<typeof headBlob>; hp: P2[]; tp: P2[]; hR: P2; hL: P2; handR: number; bone: (b: Bone, fn: () => void) => void;
   /** two-hand prop anchor: centre only when both hands hold; otherwise follows the holding hand (weighted, smooth) */
@@ -64,8 +67,8 @@ const wideSleeves = (c: Ctx, col: string, cuff: string, s = 1) => {
   const { p, u } = c;
   for (const [bone, h, side] of [["handR", c.hR, 1], ["handL", c.hL, -1]] as const)
     c.bone(bone, () => {
-      p.ell(h[0] - side * 8 * u, h[1] - 16 * u, 27 * s * u, 42 * s * u, col, c.ow * 0.75, 0, 360, side * 14);
-      p.ell(h[0] - side * 4 * u, h[1] + 16 * u, 22 * s * u, 10 * s * u, cuff, 2 * u, 0, 360, side * 14);
+      p.ell(h[0] - side * 8 * u, h[1] - 10 * u, 27 * s * u, 42 * s * u, col, c.ow * 0.75, 0, 360, side * 14);
+      p.ell(h[0] - side * 4 * u, h[1] + 20 * u, 22 * s * u, 10 * s * u, cuff, 2 * u, 0, 360, side * 14);
     });
 };
 /** hair cap + centre parting (head bone). */
@@ -229,7 +232,8 @@ const make = (o: Outfit, seed: number, pre?: (c: Ctx) => void, post?: (c: Ctx) =
   const handsDelta = wSum > 0.001 ? (dL * wL + dR * wR) / wSum : (dR + dL) / 2;
   const rots: Record<Bone, number[] | null> = { head: headRot, torso: torsoRot,
     handR: handRot(armR[2], dR), handL: handRot(armL[2], dL),
-    hands: handRot(handsPt, handsDelta) };
+    hands: handRot(handsPt, handsDelta),
+    legs: null }; // legs are drawn unrotated in bodyFront: leg-attached items (trouser cuffs) stay planted
   const bone = (b: Bone, fn: () => void) => { const prev = p.rot; p.rot = rots[b]; fn(); p.rot = prev; };
   const c: Ctx = { p, cx: tcx, u, W, HH, hc, chin, crown, torsoBot, Ta: T.a, light, ow: 5 * u, H,
     hp: blobPts(300, hc, H), tp: blobPts(tcx, tcy, T), hR: armR[2], hL: armL[2], handR: 5.5 * u * (1 + 0.25 * fatK), bone, handsPt, opts: O };
@@ -258,14 +262,14 @@ export const CAST = {
       wideSleeves(c, "#2b3a7d", "#e9e2cf");
       c.bone("head", () => { thinBeard(c, "#211d28", 1.05, 0.95); cheeks(c, "rgba(232,163,126,0.35)");
         for (const s of [-1, 1]) p.ell(300 + s * 0.98 * c.H.a, c.hc + 0.08 * c.HH, 6 * u, 9 * u, "#f2c79b", 2 * u); // ears (listen beat)
-        hairCap(c, "#1c1a22", 0.34);
-        p.band([[300 - 0.72 * c.H.a, c.crown + 0.3 * c.HH], [300 + 0.72 * c.H.a, c.crown + 0.3 * c.HH]], "#d9a441", 3 * u, 0);
-        p.ell(300, c.crown + 0.3 * c.HH, 5 * u, 5 * u, "#d9a441", 1.8 * u); p.dot(300, c.crown + 0.3 * c.HH, 2 * u, "#7a2436");
+        hairCap(c, "#1c1a22", 0.2);
+        p.band([[300 - 0.72 * c.H.a, c.crown + 0.19 * c.HH], [300 + 0.72 * c.H.a, c.crown + 0.19 * c.HH]], "#d9a441", 3 * u, 0);
+        p.ell(300, c.crown + 0.19 * c.HH, 5 * u, 5 * u, "#d9a441", 1.8 * u); p.dot(300, c.crown + 0.19 * c.HH, 2 * u, "#7a2436");
         p.ell(300, c.crown - 8 * u, 11 * u, 9 * u, "#17141c", c.ow * 0.8); // topknot
         p.arc(300, c.crown - 2 * u, 11 * u, 5 * u, 20, 160, 2.4 * u, "#d9a441"); });
       // bronze earthquake jar cradled between hands (hands bone): dragons + balls + toads round rim
       const jx = c.handsPt[0], jy = c.handsPt[1];
-      c.bone("hands", () => {
+      if ((c.opts.carry ?? 0) > 0.62) c.bone("hands", () => {
         p.ell(jx, jy - 6 * u, 34 * u, 38 * u, "#8a6a35", 2.8 * u);
         p.ell(jx - 12 * u, jy - 22 * u, 10 * u, 14 * u, "rgba(201,164,92,0.5)", 0);
         for (const dx of [-24, -8, 8, 24]) { p.ell(jx + dx * u, jy - 44 * u, 6 * u, 5 * u, "#a07c3f", 1.8 * u); p.dot(jx + dx * u, jy - 52 * u, 3.4 * u, "#c9a45c"); }
@@ -296,7 +300,7 @@ export const CAST = {
       // hem wave band
       p.band([[c.cx - 0.55 * c.W, 872], [c.cx + 0.55 * c.W, 872]], "#e8b83a", 6 * u, 1.4 * u);
       wideSleeves(c, "#a6192e", "#e8b83a", 1.15);
-      c.bone("head", () => { cheeks(c, "rgba(232,154,122,0.45)"); hairCap(c, "#241a20", 0.36);
+      c.bone("head", () => { cheeks(c, "rgba(232,154,122,0.45)"); hairCap(c, "#241a20", 0.2);
         // mian crown board + gold rim + finial + ear covers
         const bw = 1.12 * c.H.a, ty = c.crown - 26 * u;
         p.poly([[300 - bw, ty + 10 * u], [300 + bw, ty + 10 * u], [300 + bw * 0.94, ty - 12 * u], [300 - bw * 0.94, ty - 12 * u]], "#1d1b22", c.ow * 0.85);
@@ -308,7 +312,7 @@ export const CAST = {
           p.dot(300 + k * 0.2 * c.H.a, ty + (16 + j * 6.5) * u, 3.4 * u, (k + j) % 4 === 0 ? "#2f5fb0" : ["#35a07c", "#c0353a", "#f6f1df"][Math.abs(k + j) % 3]);
       });
       // jade tablet (hu) in both hands
-      const tx = c.handsPt[0], tyy = c.handsPt[1];
+      const tx = c.handsPt[0], tyy = c.handsPt[1] + 8 * u; // top stays below chin at carry=1
       c.bone("hands", () => {
         p.poly([[tx - 15 * u, tyy + 34 * u], [tx + 15 * u, tyy + 34 * u], [tx + 12 * u, tyy - 52 * u], [tx, tyy - 64 * u], [tx - 12 * u, tyy - 52 * u]], "#9fd8c0", 2.6 * u);
         p.stroke([[tx + 12 * u, tyy - 52 * u], [tx + 15 * u, tyy + 34 * u]], 3.4 * u, "#35a07c");
@@ -326,13 +330,13 @@ export const CAST = {
       robeSkirt(c, "#6b2d5b", "#d9a441", 1.0); crossCollar(c, "#f2e3c6", "#6b2d5b", "#d9a441");
       sash(c, "#2e1f1a", "#3f8f6f"); pendant(c, 1, "#a63a4a", "#3f8f6f");
       wideSleeves(c, "#6b2d5b", "#f2e3c6", 1.1);
-      c.bone("head", () => { cheeks(c, "rgba(217,119,87,0.4)"); p.ell(300, c.hc + 0.16 * c.HH, 9 * u, 8 * u, "#d97757", 1.6 * u); // drinker's nose
+      c.bone("head", () => { cheeks(c, "rgba(217,119,87,0.4)"); p.ell(300, c.hc + 0.12 * c.HH, 9 * u, 8 * u, "#d97757", 1.6 * u); // drinker's nose, clear of laugh mouth
         for (const s of [-1, 1]) p.stroke([[300 + s * 8 * u, c.hc - 0.22 * c.HH - (s < 0 ? 5 * u : 0)], [300 + s * 30 * u, c.hc - 0.26 * c.HH - (s < 0 ? 5 * u : 0)]], 7 * u, "#2b211c"); // bushy brows, one raised
-        const cap = topCap(c, c.crown + 0.32 * c.HH, 1.05); capDraw(c, cap, "#17131c");
+        const cap = topCap(c, c.crown + 0.2 * c.HH, 1.05); capDraw(c, cap, "#17131c"); // above bushy brows
         p.poly([[300 - 34 * u, c.crown + 0.1 * c.HH], [300 + 34 * u, c.crown + 0.1 * c.HH], [300 + 26 * u, c.crown - 34 * u], [300 - 26 * u, c.crown - 34 * u]], "#17131c", c.ow * 0.85); // tall ridged cap
         p.stroke([[300, c.crown - 34 * u], [300, c.crown + 0.1 * c.HH]], 3 * u, "#2c2436");
         p.ell(300, c.crown - 38 * u, 5 * u, 5 * u, "#d9a441", 1.6 * u);
-        box(p, 300 - 8 * u, c.crown + 0.12 * c.HH, 300 + 8 * u, c.crown + 0.12 * c.HH + 12 * u, "#3f8f6f", 1.8 * u); });
+        box(p, 300 - 8 * u, c.crown + 0.04 * c.HH, 300 + 8 * u, c.crown + 0.04 * c.HH + 12 * u, "#3f8f6f", 1.8 * u); });
       // folding fan, left hand (handL bone): paper sector, ribs, calligraphy, red seal, tassel
       const [fx, fy] = c.hL;
       c.bone("handL", () => {
@@ -370,10 +374,10 @@ export const CAST = {
       c.bone("head", () => { thinBeard(c, "#3a2a20", 0.55, 1.05);
         p.ell(300 + 0.5 * c.H.a, c.hc + 0.2 * c.HH, 15 * u, 11 * u, "rgba(46,38,34,0.5)", 0); // soot cheek
         p.ell(300 + 0.62 * c.H.a, c.hc + 0.3 * c.HH, 10 * u, 8 * u, "rgba(46,38,34,0.35)", 0);
-        const cap = topCap(c, c.crown + 0.34 * c.HH, 1.06); capDraw(c, cap, "#9c3b2e"); // rust head cloth
-        p.band([[300 - 0.8 * c.H.a, c.crown + 0.3 * c.HH], [300 + 0.8 * c.H.a, c.crown + 0.3 * c.HH]], "#7c2c21", 5 * u, 0);
-        p.ell(300 - 0.82 * c.H.a, c.crown + 0.3 * c.HH, 9 * u, 9 * u, "#8a3327", 2 * u); // knot, screen-left
-        for (const dx of [-6, 5]) p.poly([[300 - 0.82 * c.H.a + dx * u, c.crown + 0.36 * c.HH], [300 - 0.82 * c.H.a + (dx + 9) * u, c.crown + 0.36 * c.HH], [300 - 0.82 * c.H.a + (dx + 4) * u, c.hc + 0.42 * c.HH]], "#8a3327", 1.8 * u); });
+        const cap = topCap(c, c.crown + 0.2 * c.HH, 1.06); capDraw(c, cap, "#9c3b2e"); // rust head cloth, above brows
+        p.band([[300 - 0.8 * c.H.a, c.crown + 0.19 * c.HH], [300 + 0.8 * c.H.a, c.crown + 0.19 * c.HH]], "#7c2c21", 5 * u, 0);
+        p.ell(300 - 0.82 * c.H.a, c.crown + 0.19 * c.HH, 9 * u, 9 * u, "#8a3327", 2 * u); // knot, screen-left
+        for (const dx of [-6, 5]) p.poly([[300 - 0.82 * c.H.a + dx * u, c.crown + 0.25 * c.HH], [300 - 0.82 * c.H.a + (dx + 9) * u, c.crown + 0.25 * c.HH], [300 - 0.82 * c.H.a + (dx + 4) * u, c.hc + 0.42 * c.HH]], "#8a3327", 1.8 * u); });
       if (c.opts.founderTool === "crucible") {
         // two-hand crucible pour (hands bone; propTiltL/R roll it, stream follows tilt)
         const [gx, gy] = c.handsPt;
@@ -426,7 +430,7 @@ export const CAST = {
         c.bone(bone, () => p.ell(h[0] - side * 5 * u, h[1] - 46 * u, 14 * u, 11 * u, "#b57f2a", 2 * u, 0, 360, side * 20)); // rolled cuffs
       c.bone("head", () => { cheeks(c, "rgba(224,110,70,0.4)");
         p.ell(300 - 0.52 * c.H.a, c.hc + 0.22 * c.HH, 12 * u, 9 * u, "rgba(43,32,28,0.5)", 0); // soot, left cheek
-        hairCap(c, "#1f1a24", 0.36);
+        hairCap(c, "#1f1a24", 0.2);
         for (const s of [-1, 1]) { // twin buns + red cord + tails
           p.ell(300 + s * 0.78 * c.H.a, c.crown + 0.08 * c.HH, 17 * u, 17 * u, "#1f1a24", c.ow * 0.8);
           p.arc(300 + s * 0.78 * c.H.a, c.crown + 0.08 * c.HH, 17 * u, 17 * u, 200, 340, 3.4 * u, "rgba(110,92,140,0.7)");
@@ -459,7 +463,7 @@ export const CAST = {
       p.band([[c.cx - 0.52 * c.W, 878], [c.cx + 0.52 * c.W, 878]], "#e8d9b0", 7 * u, 1.4 * u); // hem band
       wideSleeves(c, "#1f7a72", "#155e58", 1.05);
       c.bone("head", () => { cheeks(c, "rgba(232,139,125,0.55)"); p.dot(300 - 0.34 * c.H.a, c.hc + 0.14 * c.HH, 2.2 * u, "#3a2a20"); // mole
-        hairCap(c, "#2b211c", 0.4);
+        hairCap(c, "#2b211c", 0.2);
         p.ell(300, c.crown - 16 * u, 24 * u, 21 * u, "#2b211c", c.ow * 0.85); // high bun
         p.arc(300 - 6 * u, c.crown - 24 * u, 16 * u, 12 * u, 190, 320, 3 * u, "#5a4638");
         p.band([[300 - 34 * u, c.crown - 30 * u], [300 + 34 * u, c.crown - 4 * u]], "#3fa37c", 4.4 * u, 1.4 * u, "round"); // jade hairpin
@@ -508,9 +512,9 @@ export const CAST = {
         p.clip(pts, () => { for (let r = 0; r < 4; r++) p.stroke([[c.cx - 1.1 * c.Ta, c.torsoBot + (0.1 + r * 0.15) * c.HH], [c.cx + 1.1 * c.Ta, c.torsoBot + (0.1 + r * 0.15) * c.HH]], 3 * u, "#b3272d"); });
       }
       c.bone("head", () => {
-        const cap = topCap(c, c.crown + 0.3 * c.HH, 1.08); capDraw(c, cap, "#2e3138"); // helmet dome
-        p.band([[300 - 0.85 * c.H.a, c.crown + 0.28 * c.HH], [300 + 0.85 * c.H.a, c.crown + 0.28 * c.HH]], "#c9973f", 6 * u, 1.4 * u);
-        for (let k = -3; k <= 3; k++) p.dot(300 + k * 0.22 * c.H.a, c.crown + 0.28 * c.HH, 2.4 * u, "#e8c26a");
+        const cap = topCap(c, c.crown + 0.19 * c.HH, 1.08); capDraw(c, cap, "#2e3138"); // helmet dome, above stern brows
+        p.band([[300 - 0.85 * c.H.a, c.crown + 0.17 * c.HH], [300 + 0.85 * c.H.a, c.crown + 0.17 * c.HH]], "#c9973f", 6 * u, 1.4 * u);
+        for (let k = -3; k <= 3; k++) p.dot(300 + k * 0.22 * c.H.a, c.crown + 0.17 * c.HH, 2.4 * u, "#e8c26a");
         p.poly([[300 - 9 * u, c.crown - 2 * u], [300 + 9 * u, c.crown - 2 * u], [300 + 13 * u, c.crown - 62 * u], [300, c.crown - 74 * u], [300 - 13 * u, c.crown - 62 * u]], "#c22e2e", 2.4 * u); // plume
         p.stroke([[300, c.crown - 6 * u], [300, c.crown - 66 * u]], 3 * u, "#8f1f24");
         box(p, 300 - 11 * u, c.crown - 8 * u, 300 + 11 * u, c.crown + 4 * u, "#c9973f", 2 * u);
@@ -527,8 +531,8 @@ export const CAST = {
         p.stroke([[hx + 25 * u, hy - 150 * u], [hx + 20 * u, hy - 112 * u]], 5 * u, "#c22e2e");
         p.ell(hx + 10 * u, hy + 124 * u, 6 * u, 8 * u, "#a87b3a", 1.8 * u);
       });
-      // rectangular shield, left forearm (handL bone)
-      const [sx, sy] = c.hL;
+      // rectangular shield, left forearm (handL bone); seated low so its top edge stays below the jaw
+      const [sx, sy0] = c.hL; const sy = sy0 + 18 * u;
       c.bone("handL", () => {
         const pts: P2[] = [[sx - 46 * u, sy - 96 * u], [sx + 30 * u, sy - 96 * u], [sx + 34 * u, sy + 78 * u], [sx - 42 * u, sy + 78 * u]];
         p.gradFill(pts, "#4a2e20", "#382216", c.light); p.poly(pts, null, c.ow * 0.85);
@@ -556,7 +560,7 @@ export const CAST = {
       p.ell(c.cx + 0.82 * c.Ta, c.torsoBot - 0.26 * c.HH, 13 * u, 9 * u, "#8e2f4a", 2 * u, 0, 360, 25);
       p.band([[c.cx - 0.54 * c.W, 884], [c.cx + 0.54 * c.W, 884]], "#f0c040", 5 * u, 1.2 * u);
       wideSleeves(c, "#c94f6d", "#f6b48a");
-      c.bone("head", () => { cheeks(c, "rgba(242,161,142,0.55)"); hairCap(c, "#241a20", 0.42);
+      c.bone("head", () => { cheeks(c, "rgba(242,161,142,0.55)"); hairCap(c, "#241a20", 0.2);
         for (const s of [-1, 1]) { p.ell(300 + s * 0.72 * c.H.a, c.crown + 0.1 * c.HH, 16 * u, 16 * u, "#241a20", c.ow * 0.8);
           p.band([[300 + s * 0.55 * c.H.a, c.crown + 0.16 * c.HH], [300 + s * 0.95 * c.H.a, c.crown - 0.02 * c.HH]], "#c9a227", 3 * u, 1.2 * u, "round"); }
         for (const [dx, dy] of [[-0.72, 0.02], [0.72, 0.02], [0, -0.06]] as const) // plum blossoms
@@ -595,8 +599,9 @@ export const CAST = {
       p.ell(c.cx - 0.78 * c.Ta, c.torsoBot - 0.02 * c.HH, 15 * u, 18 * u, "#8a5a3a", 2.2 * u);
       p.dot(c.cx - 0.78 * c.Ta, c.torsoBot - 0.02 * c.HH, 6 * u, "#d9a82e");
       c.bone("head", () => { thinBeard(c, "#f4f1ea", 0.8, 0.8);
-        for (const s of [-1, 1]) p.stroke([[300 + s * 6 * u, c.hc - 0.2 * c.HH], [300 + s * 34 * u, c.hc - 0.1 * c.HH], [300 + s * 40 * u, c.hc + 0.06 * c.HH]], 6.5 * u, "#f4f1ea"); // drooping brows
-        hairCap(c, "#f4f1ea", 0.38);
+        for (const s of [-1, 1]) { const brow: P2[] = [[300 + s * 6 * u, c.hc - 0.22 * c.HH], [300 + s * 34 * u, c.hc - 0.12 * c.HH], [300 + s * 40 * u, c.hc + 0.06 * c.HH]];
+          p.stroke(brow, 8.6 * u); p.stroke(brow, 7.2 * u, "#f4f1ea"); } // drooping brows aligned over ink brows (no double brow), ink edge
+        hairCap(c, "#f4f1ea", 0.2);
         p.ell(300, c.crown - 12 * u, 15 * u, 13 * u, "#f4f1ea", c.ow * 0.8); // white topknot
         p.band([[300 - 26 * u, c.crown - 18 * u], [300 + 26 * u, c.crown - 8 * u]], "#8a5a34", 4 * u, 1.4 * u, "round");
         p.ell(300 + 28 * u, c.crown - 8 * u, 5 * u, 5 * u, "#6e4525", 1.6 * u); });
@@ -631,8 +636,12 @@ export const CAST = {
   // MESSENGER — exhausted courier: knotted headscarf + tails, dusty cloak, cross-body satchel,
   // sealed red report tube in both hands, sweat + dust. Signature: stagger / bow + present.
   messenger: make({ jacket: "#8a6a42", pants: "#3c4450", boots: "#4a3220", skin: "#d99a6c" }, 71,
-    (c) => { const { p, u } = c; // cloak back drape behind body
-      p.poly([[c.cx - 1.05 * c.Ta, c.chin], [c.cx + 0.9 * c.Ta, c.chin], [c.cx + 0.8 * c.Ta, c.torsoBot + 0.9 * c.HH], [c.cx - 1.25 * c.Ta, c.torsoBot + 1.05 * c.HH]], "#6b4f30", c.ow * 0.8); },
+    (c) => { const { p, u } = c; // cloak back drape behind body: TORSO bone (pre defaults to head,
+      // which would swing the cloak with every head turn/bow and detach it from the shoulders)
+      c.bone("torso", () => {
+        p.poly([[c.cx - 1.05 * c.Ta, c.chin], [c.cx + 0.9 * c.Ta, c.chin], [c.cx + 0.8 * c.Ta, c.torsoBot + 0.9 * c.HH], [c.cx - 1.25 * c.Ta, c.torsoBot + 1.05 * c.HH]], "#6b4f30", c.ow * 0.8);
+        p.band([[c.cx - 1.18 * c.Ta, c.torsoBot + 0.94 * c.HH], [c.cx + 0.78 * c.Ta, c.torsoBot + 0.82 * c.HH]], "#b89a6e", 7 * u, 1.2 * u); // dust-pale hem
+      }); },
     (c) => { const { p, u } = c;
       crossCollar(c, "#9a4038", "#8a6a42", "#c9a86a");
       // cloak patch + rope toggle
@@ -648,10 +657,10 @@ export const CAST = {
       c.bone("head", () => { cheeks(c, "rgba(200,163,126,0.4)");
         for (const [dx, dy] of [[-0.62, -0.18], [0.66, -0.05], [0.5, 0.28]] as const) p.ell(300 + dx * c.H.a, c.hc + dy * c.HH, 4 * u, 6 * u, "#cfe8f2", 1.4 * u); // sweat
         p.stroke([[300 - 0.7 * c.H.a, c.hc + 0.3 * c.HH], [300 - 0.25 * c.H.a, c.hc + 0.38 * c.HH]], 5 * u, "rgba(200,163,126,0.55)"); // dust wipe
-        const cap = topCap(c, c.crown + 0.36 * c.HH, 1.07); capDraw(c, cap, "#4a5a72"); // headscarf
-        p.band([[300 - 0.82 * c.H.a, c.crown + 0.3 * c.HH], [300 + 0.82 * c.H.a, c.crown + 0.3 * c.HH]], "#7a8aa5", 4 * u, 0);
-        p.ell(300 + 0.84 * c.H.a, c.crown + 0.3 * c.HH, 10 * u, 10 * u, "#35445a", 2 * u); // knot, right temple
-        for (const dx of [-4, 8]) p.poly([[300 + 0.84 * c.H.a + dx * u, c.crown + 0.38 * c.HH], [300 + 0.84 * c.H.a + (dx + 11) * u, c.crown + 0.38 * c.HH], [300 + 0.84 * c.H.a + (dx + 14) * u, c.hc + 0.55 * c.HH]], "#4a5a72", 1.8 * u); });
+        const cap = topCap(c, c.crown + 0.2 * c.HH, 1.07); capDraw(c, cap, "#4a5a72"); // headscarf, wrap above brows
+        p.band([[300 - 0.82 * c.H.a, c.crown + 0.19 * c.HH], [300 + 0.82 * c.H.a, c.crown + 0.19 * c.HH]], "#7a8aa5", 4 * u, 0);
+        p.ell(300 + 0.84 * c.H.a, c.crown + 0.19 * c.HH, 10 * u, 10 * u, "#35445a", 2 * u); // knot, right temple
+        for (const dx of [-4, 8]) p.poly([[300 + 0.84 * c.H.a + dx * u, c.crown + 0.25 * c.HH], [300 + 0.84 * c.H.a + (dx + 11) * u, c.crown + 0.25 * c.HH], [300 + 0.84 * c.H.a + (dx + 14) * u, c.hc + 0.55 * c.HH]], "#4a5a72", 1.8 * u); });
       // sealed report tube diagonal between hands (hands bone)
       const tx = c.handsPt[0], ty = c.handsPt[1];
       c.bone("hands", () => {
@@ -675,13 +684,16 @@ export const CAST = {
       crossCollar(c, "#d8cbb0", "#6f7a4a", "#4c5530");
       box(p, c.cx + 0.34 * c.Ta, c.torsoBot - 0.42 * c.HH, c.cx + 0.34 * c.Ta + 30 * u, c.torsoBot - 0.42 * c.HH + 27 * u, "#8a7a52", 2 * u); // hip patch
       sash(c, "#a8844e", "#6e532c", 0.24);
-      // rolled trouser cuffs over bare calves (torso bone, above sandals)
-      for (const s of [-1, 1]) p.ell(300 + s * 20 * u, 848, 21 * u, 13 * u, "#6e5a46", 2.2 * u);
+      // rolled trouser cuffs over bare calves (LEGS bone: legs don't rotate with torso bend/tilt)
+      c.bone("legs", () => { for (const s of [-1, 1]) { p.ell(300 + s * 20 * u, 848, 21 * u, 13 * u, "#6e5a46", 2.2 * u);
+        for (let k = -2; k <= 2; k++) p.stroke([[300 + s * 20 * u + k * 7 * u - 2 * u, 842], [300 + s * 20 * u + k * 7 * u + 2 * u, 842]], 1.6 * u, "#d8c9a0"); } });
       c.bone("head", () => { thinBeard(c, "#4a3a30", 0.75, 1.0);
-        for (const s of [-1, 1]) p.stroke([[300 + s * 0.55 * c.H.a, c.hc + 0.3 * c.HH], [300 + s * 0.38 * c.H.a, c.hc + 0.44 * c.HH]], 2 * u, "rgba(51,38,30,0.6)"); // nasolabial lines
+        for (const s of [-1, 1]) { p.stroke([[300 + s * 0.52 * c.H.a, c.hc + 0.18 * c.HH], [300 + s * 0.36 * c.H.a, c.hc + 0.3 * c.HH]], 2 * u, "rgba(51,38,30,0.6)"); // nasolabial lines, above beard
+          p.stroke([[300 + s * 0.5 * c.H.a, c.hc - 0.04 * c.HH], [300 + s * 0.62 * c.H.a, c.hc - 0.08 * c.HH]], 1.8 * u, "rgba(51,38,30,0.55)"); // crow's-feet
+          p.stroke([[300 + s * 0.5 * c.H.a, c.hc + 0.03 * c.HH], [300 + s * 0.62 * c.H.a, c.hc + 0.05 * c.HH]], 1.8 * u, "rgba(51,38,30,0.55)"); }
         // conical straw hat: cone + wide brim + weave rings/spokes + chin cord with red bead
-        const by = c.crown + 0.34 * c.HH;
-        p.ell(300, by, 1.62 * c.H.a, 16 * u, "#c2a052", c.ow * 0.85); // brim
+        const by = c.crown + 0.16 * c.HH; // brim seated high: bottom edge above brow line, eyes fully clear
+        p.ell(300, by, 1.62 * c.H.a, 9 * u, "#c2a052", c.ow * 0.85); // brim
         p.poly([[300 - 1.25 * c.H.a, by - 4 * u], [300 + 1.25 * c.H.a, by - 4 * u], [300, c.crown - 52 * u]], "#d9b96a", c.ow * 0.85);
         for (let k = 1; k <= 4; k++) p.stroke([[300 - 1.25 * c.H.a * (1 - k / 5), by - 4 * u - k * 11 * u], [300 + 1.25 * c.H.a * (1 - k / 5), by - 4 * u - k * 11 * u]], 2.2 * u, "#c4a24e");
         for (const dx of [-0.8, -0.4, 0.4, 0.8]) p.stroke([[300, c.crown - 50 * u], [300 + dx * 1.4 * c.H.a, by - 2 * u]], 1.8 * u, "#a8842f");
@@ -714,15 +726,18 @@ export const CAST = {
       p.band([[c.cx - 0.5 * c.W, 892], [c.cx + 0.5 * c.W, 892]], "#2a6b44", 9 * u, 1.4 * u); // hem band
       for (let k = -3; k <= 3; k++) p.poly([[c.cx + k * 24 * u - 6 * u, 892], [c.cx + k * 24 * u, 884], [c.cx + k * 24 * u + 6 * u, 892], [c.cx + k * 24 * u, 900]], "#f3e6c4", 1.2 * u);
       wideSleeves(c, "#3f8f5f", "#f6ecd0", 0.9);
-      c.bone("head", () => { cheeks(c, "rgba(244,154,138,0.55)"); hairCap(c, "#2b2135", 0.44);
-        for (const s of [-1, 1]) { // double-loop buns: ring with background hole
-          p.ell(300 + s * 0.74 * c.H.a, c.crown + 0.02 * c.HH, 19 * u, 26 * u, "#2b2135", c.ow * 0.8, 0, 360, s * -16);
-          p.ell(300 + s * 0.74 * c.H.a, c.crown + 0.02 * c.HH, 9 * u, 15 * u, "#f6ecd0", 2 * u, 0, 360, s * -16);
+      c.bone("head", () => { cheeks(c, "rgba(244,154,138,0.55)"); hairCap(c, "#2b2135", 0.2);
+        for (const s of [-1, 1]) { // double-loop buns: true ring, background shows through (no cream fill)
+          const lx = 300 + s * 0.74 * c.H.a, ly = c.crown + 0.02 * c.HH, la = s * -16 * Math.PI / 180;
+          for (let k = 0; k < 28; k++) { const t = k / 28 * Math.PI * 2, ex = 14 * u * Math.cos(t), ey = 20.5 * u * Math.sin(t);
+            p.dot(lx + ex * Math.cos(la) - ey * Math.sin(la), ly + ex * Math.sin(la) + ey * Math.cos(la), 5.4 * u, "#2b2135"); }
+          p.ell(lx, ly, 19.2 * u, 25.7 * u, null, 2.2 * u, 0, 360, s * -16);
+          p.ell(lx, ly, 8.8 * u, 15.2 * u, null, 2 * u, 0, 360, s * -16);
           p.dot(300 + s * 0.62 * c.H.a, c.crown + 0.24 * c.HH, 4 * u, "#e8b84b");
           p.dot(300 + s * 0.62 * c.H.a, c.crown + 0.24 * c.HH, 1.8 * u, "#c0353a");
         } });
-      // bronze toad + ball between hands (hands bone)
-      const tx = c.handsPt[0], ty = c.handsPt[1];
+      // bronze toad + ball between hands (hands bone); ball top stays below chin at carry=1
+      const tx = c.handsPt[0], ty = c.handsPt[1] + 6 * u;
       c.bone("hands", () => {
         for (const s of [-1, 1]) p.ell(tx + s * 34 * u, ty + 22 * u, 16 * u, 11 * u, "#7a4f22", 2.2 * u, 0, 360, s * 24); // hind legs
         p.ell(tx, ty + 2 * u, 42 * u, 30 * u, "#b07a3a", 2.8 * u); // body
