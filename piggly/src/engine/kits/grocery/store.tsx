@@ -640,7 +640,7 @@ const Set: React.FC<{m: Mats; f: number}> = ({m, f}) => {
       <ProduceCrate m={m} p={[13.45, 0, 2.85]} ry={-0.25} fruit={m.cabbage} /><ProduceCrate m={m} p={[13.5, 0.24, 2.8]} ry={0.15} fruit={m.apple} />
       <group position={[13.85, 0, 2.2]} rotation={[0, 0, 0.22]}><Tb a={[0, 0.35, 0]} b={[0, 1.45, 0]} r={0.016} m={m.woodFrame} />
         <M m={m.bread} g={cone} p={[0, 0.18, 0]} s={[0.22, 0.38, 0.22]} r={[Math.PI, 0, 0]} /></group>
-      <Pendant m={m} p={[12, 2.55, 0.9]} s={0.95} /><Pendant m={m} p={[11, 2.55, 2.6]} s={0.8} />
+      <Pendant m={m} p={[10.55, 2.55, 0.9]} s={0.95} /><Pendant m={m} p={[11, 2.55, 2.6]} s={0.8} />
     </group>
   );
 };
