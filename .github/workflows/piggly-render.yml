@@ -1,3 +1,4 @@
+# trigger render #8: camera-fix round 2 (gates-clean wide shots, no scenery penetration)
 # piggly-render — "Piggly Wiggly" (03_piggly) cloud render, 20 machines.
 # COMPLETELY SEPARATE from coldframe/Eratosthenes: own workflow name, own
 # concurrency group, own project folder (piggly/), own output + release tag.
