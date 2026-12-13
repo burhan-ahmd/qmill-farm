@@ -21,12 +21,12 @@
 //     taaj, messenger ka banner) clip na hon; card geometry usi
 //     hisaab se bari, lekin design origin (x=300 centre, soles
 //     y=975) local (0,0) par hi rehta hai — ground y=0 same.
-//   - ACTIVITIES: har character ki apni unique full-motion activity
-//     neeche localActivity() mein hai (walk/bend/carry/neck/reach/
-//     wave sab animated, koi frozen nahi). rig.ts par inhisaar nahi —
-//     woh abhi Eratosthenes ids rakhta hai. Accessories cast.ts mein
-//     haathon se attached hain, is liye carry/reach mein saath chalte
-//     hain.
+//   - ACTIVITIES: rig.ts activityPose PRIMARY hai (ek hi system —
+//     localActivity retire). Shot activity string override scene se
+//     aati hai; na mile to per-character signature work cycle. Koi
+//     idle khara nahi: stance stepping / walk / kaam har second.
+//     Accessories cast.ts mein haathon se attached hain, per-arm
+//     hold/reach/wave ke saath chalte hain (arm priority bug fix).
 //   - CAMERA FACE-TURN: scene.tsx lagged yaw ke baad residual angle
 //     applyTurn() se aata hai -> neckYaw + facing + look (aur camera
 //     bulandi -> neckPitch), chehra camera ke saath turn hota hai,
@@ -41,8 +41,10 @@
 // kare, usi frame ki texture bilkul wahi bane (koi seam/flicker nahi).
 import * as THREE from "three";
 import { Pen } from "./toon";
-import type { FrontOpts, Expr } from "./toon";
+import type { FrontOpts } from "./toon";
 import { CAST, FAT } from "./cast";
+import { activityPose } from "./rig";
+import type { Pose as RigPose } from "./rig";
 import { untone } from "./lights";
 
 /** Station x anchors (SCRIPT.md / beats.ts / ENVIRONMENT_A+B):
@@ -61,49 +63,28 @@ export const STATIONS = {
 
 export type CastId = keyof typeof CAST;
 
-/** Scene-owned world placement (x/z); scale/fat/activity yahan ke spec mein. */
-export type Placement = { x: number; z: number };
+/** Scene-owned world placement (x/z, world coords — scene PLACE_X jodta hai).
+ *  activity/visible optional shot overrides (SHOT_CONTRACT). */
+export type Placement = { x: number; z: number; activity?: string; visible?: boolean };
 
-type Spec = {
-  id: CastId; scale: number;
-  // fat cast.ts FAT[id] se aata hai (rig-details default per character)
-  /** activity cycle length in frames + phase offset (har ek alag) */
-  cycle: number; phase: number;
-  /** u-windows jahan character react karta hai (expression badalta hai);
-   *  beats.ts fractions: ball clang u 0.4186–0.4689 @x32, officials
-   *  laugh u 0.4689–0.6379, messenger u 0.6379–0.7712, vindication
-   *  u 0.8480–1.0 */
-  reacts: [number, number, Expr][];
-};
+type Spec = { id: CastId; scale: number; /** blink/shake desync seed */ phase: number };
 
 // Order matters: [0]=hero (zhangHeng), [1]=companion (scribeWoman),
-// baqi 10 station walay. Har station par 2 static characters —
-// scene.tsx placements deta hai (do depth lanes, aapas mein >2.6 m).
+// baqi 10. Placements/activities/visibility har frame shot se aate hain
+// (update state); buildCast placements sirf initial jagah hain.
 const SPECS: Spec[] = [
-  { id: "zhangHeng", scale: 1.02, cycle: 150, phase: 0,
-    reacts: [[0.0734, 0.1667, "smile"], [0.435, 0.5, "shock"], [0.4689, 0.6379, "nervous"], [0.848, 1.0, "relief"]] },
-  { id: "scribeWoman", scale: 0.98, cycle: 108, phase: 17,
-    reacts: [[0.0734, 0.1667, "smile"], [0.435, 0.5, "shock"], [0.848, 1.0, "relief"]] },
-  { id: "emperor", scale: 1.14, cycle: 210, phase: 31,
-    reacts: [[0.0734, 0.1667, "smile_closed"], [0.848, 1.0, "relief"]] },
-  { id: "courtOfficial", scale: 1.04, cycle: 96, phase: 43,
-    reacts: [[0.4689, 0.6379, "laugh"], [0.848, 1.0, "relief"]] },
-  { id: "bronzeFounder", scale: 1.08, cycle: 84, phase: 7,
-    reacts: [[0.1667, 0.3124, "grin"]] },
-  { id: "apprenticeBoy", scale: 0.88, cycle: 72, phase: 23,
-    reacts: [[0.1667, 0.3124, "laugh"]] },
-  { id: "servantGirl", scale: 0.92, cycle: 120, phase: 53,
-    reacts: [[0.435, 0.52, "shock"], [0.848, 1.0, "smile"]] },
-  { id: "guard", scale: 1.1, cycle: 144, phase: 67,
-    reacts: [[0.435, 0.5, "shock"]] },
-  { id: "teaSeller", scale: 0.96, cycle: 132, phase: 11,
-    reacts: [[0.4689, 0.6379, "laugh"]] },
-  { id: "marketWoman", scale: 0.98, cycle: 90, phase: 37,
-    reacts: [[0.4689, 0.6379, "laugh"]] },
-  { id: "messenger", scale: 1.05, cycle: 78, phase: 71,
-    reacts: [[0.6379, 0.7712, "nervous"], [0.848, 1.0, "relief"]] },
-  { id: "farmerWitness", scale: 1.03, cycle: 126, phase: 83,
-    reacts: [[0.6379, 0.7712, "shock"], [0.848, 1.0, "relief"]] },
+  { id: "zhangHeng", scale: 1.02, phase: 0 },
+  { id: "scribeWoman", scale: 0.98, phase: 17 },
+  { id: "emperor", scale: 1.14, phase: 31 },
+  { id: "courtOfficial", scale: 1.04, phase: 43 },
+  { id: "bronzeFounder", scale: 1.08, phase: 7 },
+  { id: "apprenticeBoy", scale: 0.88, phase: 23 },
+  { id: "servantGirl", scale: 0.92, phase: 53 },
+  { id: "guard", scale: 1.1, phase: 67 },
+  { id: "teaSeller", scale: 0.96, phase: 11 },
+  { id: "marketWoman", scale: 0.98, phase: 37 },
+  { id: "messenger", scale: 1.05, phase: 71 },
+  { id: "farmerWitness", scale: 1.03, phase: 83 },
 ];
 
 export const CAST_IDS: CastId[] = SPECS.map((s) => s.id);
@@ -131,13 +112,17 @@ const cardGeo = (() => {
 // Har numeric opt apni grid par snap hota hai PEHLE, phir key banti hai
 // aur wahi snapped opts draw hote hain — chunk-safe determinism.
 const SNAP: Partial<Record<keyof FrontOpts, number>> = {
-  phase: 1 / 24, look: 0.2, tilt: 1.2, headTilt: 1.2, wave: 0.2,
-  bend: 1.6, neckYaw: 0.12, neckPitch: 2, carry: 0.08, reach: 0.1,
+  phase: 1 / 24, look: 0.2, tilt: 1.2, headTilt: 1.2, wave: 0.2, waveL: 0.2,
+  bend: 1.6, neckYaw: 0.12, neckPitch: 2, carry: 0.08, reach: 0.1, reachL: 0.1,
+  holdL: 0.08, holdR: 0.08, propTiltL: 3, propTiltR: 3, stance: 0.05, swing: 0.1,
+  teaStream: 0.1, hoeRest: 0.1,
   fat: 0.02, armSwing: 0.1, stride: 0.05, lift: 4, light: 0.05, seed: 1,
 };
 
 function snappedOpts(raw: FrontOpts): FrontOpts {
   const o: FrontOpts = { ...raw };
+  delete o.shake; // tremor card transform par lagta hai, texture variants nahi banata
+  for (const k of Object.keys(o) as (keyof FrontOpts)[]) if (o[k] === undefined) delete o[k];
   for (const k of Object.keys(SNAP) as (keyof FrontOpts)[]) {
     const v = o[k];
     if (typeof v === "number" && Number.isFinite(v)) {
@@ -198,19 +183,41 @@ function textureFor(id: CastId, rawOpts: FrontOpts, hiRes: boolean): THREE.Canva
   return tex;
 }
 
-// ---------------- per-character activity ----------------
-const TAU = Math.PI * 2;
+// ---------------- rig activity (primary) + unit bridge ----------------
 const clamp = (x: number, a: number, b: number) => Math.max(a, Math.min(b, x));
-const frac = (x: number) => x - Math.floor(x);
-/** deterministic blink: 4-frame lid, gap 0.6–2.2 s, har character alag */
-function blinkAt(frame: number, seed: number): boolean {
-  let s = -Math.floor(40 * frac(seed * 0.37));
-  for (let n = 0; s <= frame && n < 400; n++) {
-    const d = frame - s;
-    if (d >= 0 && d < 4) return d === 1 || d === 2;
-    s += 18 + Math.floor(48 * frac(seed * 1.7 + n * 0.618));
-  }
-  return false;
+
+export type CastState = {
+  /** hero safar/cross par hai (scene activity se) */
+  walking?: boolean;
+  /** messenger gallop par hai */
+  running?: boolean;
+  /** ball-drop impact pulse 0..1: witnesses shock-react karte hain */
+  drop?: number;
+  /** shot placements (world x/z + activity): diya jaye to sirf inhi
+   *  characters visible hain — shot mein nahi to hidden. Khali object
+   *  = sab hidden (ECU insert). Undefined = legacy, sab visible. */
+  placements?: Partial<Record<CastId, Placement>>;
+  /** per-character shot activity override strings */
+  activities?: Partial<Record<CastId, string>>;
+  /** explicit visibility map ya list; placements se oopar jeet-ta hai */
+  visible?: Partial<Record<CastId, boolean>> | CastId[];
+};
+
+/** rig normalized units -> renderer degrees (REDESIGN_ACTIVITIES §1.2):
+ *  bend x26, neckPitch x24, baqi direct. swing instantaneous hai,
+ *  armSwing multiplier neutral 1 (swing jeet-ta hai toon/cast mein). */
+function rigToFront(pose: RigPose, id: CastId): FrontOpts {
+  const { bobY: _bobY, swayZ: _swayZ, ...rest } = pose;
+  return {
+    ...rest,
+    bend: clamp((pose.bend ?? 0) * 26, -60, 60),
+    neckPitch: clamp((pose.neckPitch ?? 0) * 24, -45, 45),
+    armSwing: 1,
+    stride: pose.mode === "stand"
+      ? Math.max(pose.stride ?? 0, (pose.stance ?? 0) * 0.9)
+      : pose.stride,
+    fat: FAT[id],
+  };
 }
 
 type Rig = {
@@ -220,183 +227,6 @@ type Rig = {
   back: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
   residual: number; pitch: number;
 };
-
-export type CastState = {
-  /** hero + companion safar par hain (scene heroX derivative se) */
-  walking?: boolean;
-  /** messenger road par daud raha hai (scene arrival window se) */
-  running?: boolean;
-  /** ball-drop impact pulse 0..1 (scene BALL_DROP se): 0 = kuch nahi,
-   *  1 = clang ka lamha, phir decay — witnesses isi par react karte hain */
-  drop?: number;
-};
-
-type Pose = { opts: FrontOpts; bobY: number; swayZ: number };
-
-/** Har character ki unique full-motion activity — bend/carry/reach/
- *  neck/wave/walk sab animated, koi frozen nahi. `u` story fraction
- *  hai (finale bow / messenger arrival jaise beat-locked poses ke
- *  liye), `drop` ball clang ka pulse. */
-function localActivity(rig: Rig, frame: number, u: number, state: CastState): Pose {
-  const s = rig.spec;
-  const walking = !!state.walking;
-  const drop = clamp(state.drop ?? 0, 0, 1);
-  const t = ((frame + s.phase) % s.cycle) / s.cycle; // 0..1 activity cycle
-  const w = Math.sin(TAU * t);
-  const opts: FrontOpts = {};
-  let bobY = 0.008 * Math.sin(TAU * t * 2 + s.phase); // saans/idle bob
-  let swayZ = 0.012 * w; // halka weight-shift
-
-  switch (s.id) {
-    case "zhangHeng":
-      // jar pesh karta / naapta hai: jhuk kar dragon ki taraf ishara,
-      // phir seedha ho kar court ko samjhata hai; clang par sar
-      // toad ki taraf jhuk jata hai
-      opts.bend = 7 + 7 * Math.sin(TAU * t);
-      opts.neckPitch = 8 + 10 * Math.sin(TAU * t + 0.7) + drop * 16;
-      opts.reach = 0.6 * Math.max(0, Math.sin(TAU * t + 2.4));
-      opts.look = 0.6 * Math.sin(TAU * t + 1.2);
-      if (walking) {
-        opts.mode = "stroll"; opts.phase = (frame % 36) / 36;
-        opts.armSwing = 0.85; opts.stride = 1.0; opts.bend = 3;
-        opts.reach = 0; opts.carry = 0.35; // scroll saath safar karta hai
-      } else opts.mode = "stand";
-      break;
-    case "scribeWoman":
-      // bamboo slips par likhti hai: carry + jhukao + qalam ki tez
-      // harkat, beech beech mein sar utha kar sunti hai
-      opts.carry = 0.62 + 0.08 * Math.sin(TAU * t * 3);
-      opts.bend = 11 + 4 * Math.sin(TAU * t * 3) - 6 * Math.max(0, Math.sin(TAU * t + 4));
-      opts.neckPitch = 15 + 5 * Math.sin(TAU * t * 3 + 0.5) - 10 * Math.max(0, Math.sin(TAU * t + 4)) + drop * 10;
-      opts.tilt = 2.0 * Math.sin(TAU * t * 3 + 0.6);
-      if (walking) {
-        opts.mode = "march"; opts.phase = (frame % 30) / 30;
-        opts.armSwing = 0.25; opts.stride = 0.95; opts.bend = 5;
-      } else opts.mode = "stand";
-      break;
-    case "emperor":
-      // shaahi sakoon: dheere sar ghuma kar court scan karta hai,
-      // halki si nod, aasteen wala haath kabhi kabhi uthta hai
-      opts.neckYaw = 0.5 * Math.sin(TAU * t);
-      opts.neckPitch = 2 + 4 * Math.sin(TAU * t * 2 + 1);
-      opts.bend = 2 + 2 * Math.sin(TAU * t * 2);
-      opts.reach = 0.35 * Math.max(0, Math.sin(TAU * t + 3.2));
-      swayZ = 0.005 * w;
-      opts.mode = "stand";
-      break;
-    case "courtOfficial":
-      // pehle shak/hansi: jhuk kar hansta, sar nafi mein hilata,
-      // haath se taal deta hai; finale (u>0.848) mein gehra bow
-      if (u > 0.848) {
-        opts.bend = 24 + 5 * Math.sin(TAU * t * 2);
-        opts.neckPitch = 18 + 4 * Math.sin(TAU * t * 2 + 0.5);
-        opts.carry = 0.55; // haath bandhe hue, izzat se
-      } else {
-        opts.bend = 9 * Math.max(0, Math.sin(TAU * t * 2));
-        opts.neckYaw = 0.65 * Math.sin(TAU * t * 2 + 0.4);
-        opts.neckPitch = 5 * Math.sin(TAU * t * 2 + 0.9);
-        opts.wave = 0.7 * Math.sin(TAU * t * 2 + 2.0);
-        bobY += 0.012 * Math.abs(Math.sin(TAU * t * 2));
-      }
-      opts.mode = "stand";
-      break;
-    case "bronzeFounder":
-      // hathora / pour: gehra jhukao, zor se reach, sar neeche
-      // kaam par, har chot par jism uchhalta hai
-      opts.bend = 14 + 12 * Math.max(0, Math.sin(TAU * t * 2));
-      opts.reach = 0.8 - 0.45 * Math.max(0, Math.sin(TAU * t * 2 + 0.6));
-      opts.neckPitch = 14 + 7 * Math.sin(TAU * t * 2 + 0.4);
-      bobY += 0.016 * Math.abs(Math.sin(TAU * t * 2));
-      opts.mode = "stand";
-      break;
-    case "apprenticeBoy":
-      // bhaari bronze hissa uthaye idhar udhar: carry + stroll-in-
-      // place, kabhi jhuk kar zameen se uthata hai
-      opts.mode = "stroll"; opts.phase = (frame % 32) / 32;
-      opts.armSwing = 0.3; opts.stride = 0.95;
-      opts.carry = 0.68 + 0.1 * Math.sin(TAU * t * 2);
-      opts.bend = 6 + 14 * Math.max(0, Math.sin(TAU * t + 3.6));
-      opts.neckPitch = 8 * Math.sin(TAU * t * 2) - 6;
-      bobY += 0.02 * Math.abs(Math.sin(TAU * t * 2));
-      break;
-    case "servantGirl":
-      // tray/lantern sambhal kar chalti hai: balance tilt ke khilaf
-      // headTilt; ball clang par startled hop + jar ki taraf sar
-      opts.mode = "stroll"; opts.phase = (frame % 44) / 44;
-      opts.armSwing = 0.3; opts.stride = 0.8;
-      opts.carry = 0.58 + 0.06 * Math.sin(TAU * t);
-      opts.tilt = 2.2 * Math.sin(TAU * t);
-      opts.headTilt = -2.2 * Math.sin(TAU * t);
-      opts.bend = 3 - drop * 7;
-      opts.neckYaw = 0.35 * Math.sin(TAU * t + 1) + drop * 0.75; // jar centre us ke daayein hai
-      opts.neckPitch = 4 + drop * 8;
-      bobY += drop * 0.09; // clang par uchhal
-      break;
-    case "guard":
-      // pehra: march-in-place, neza wala haath sakht, nazar scan;
-      // clang par sar jar ki taraf snap hota hai
-      opts.mode = "march"; opts.phase = (frame % 40) / 40; opts.lift = 26;
-      opts.armSwing = 0.55; opts.stride = 1.12;
-      opts.neckYaw = 0.8 * Math.sin(TAU * t) - drop * 0.85; // jar centre us ke baayein hai
-      opts.look = 0.9 * Math.sign(Math.sin(TAU * t)) - drop * 0.6;
-      opts.bend = -2 + drop * 5;
-      swayZ = 0.006 * w;
-      break;
-    case "teaSeller":
-      // chai daalta / graahak bulata hai: bend + carry kettle,
-      // beech mein wave se bulawa
-      opts.carry = 0.5 + 0.14 * Math.sin(TAU * t * 2);
-      opts.bend = 10 + 6 * Math.sin(TAU * t * 2);
-      opts.neckPitch = 12 + 6 * Math.sin(TAU * t * 2 + 1);
-      opts.wave = Math.max(0, Math.sin(TAU * t + 4.2)) * Math.sin(TAU * t * 4);
-      bobY += 0.01 * Math.abs(Math.sin(TAU * t * 2));
-      opts.mode = "stand";
-      break;
-    case "marketWoman":
-      // graahak ko awaaz deti hai: wave + jhuk kar salaam-ish bow,
-      // tokri carry, khushi se jhoolti hai
-      opts.wave = Math.sin(TAU * t * 2);
-      opts.carry = 0.42;
-      opts.bend = 8 * Math.max(0, Math.sin(TAU * t * 2 + 2.2));
-      opts.neckPitch = 6 * Math.sin(TAU * t * 2 + 0.8);
-      opts.neckYaw = 0.45 * Math.sin(TAU * t);
-      bobY += 0.014 * Math.abs(Math.sin(TAU * t * 2));
-      opts.mode = "stand";
-      break;
-    case "messenger":
-      // road par daud (scene position bhi aage badhata hai), phir
-      // gate par report pesh karte hue gehra bow, sar utha kar khabar
-      if (state.running) {
-        opts.mode = "march"; opts.phase = (frame % 18) / 18; opts.lift = 44;
-        opts.armSwing = 1.3; opts.stride = 1.35;
-        opts.bend = 13; opts.neckPitch = -5;
-        opts.carry = 0.3; // report scroll seene se laga
-        bobY += 0.03 * Math.abs(Math.sin(TAU * (frame % 18) / 18));
-      } else if (u > 0.74) {
-        opts.bend = 26 + 6 * Math.sin(TAU * t * 2);
-        opts.carry = 0.72; // report dono haathon mein pesh
-        opts.neckPitch = 14 - 16 * Math.max(0, Math.sin(TAU * t + 2.6)); // bow -> sar utha kar bolta hai
-        opts.mode = "stand";
-      } else {
-        opts.mode = "march"; opts.phase = (frame % 24) / 24;
-        opts.armSwing = 1.0; opts.stride = 1.15; opts.bend = 8;
-        opts.neckPitch = -4;
-      }
-      break;
-    case "farmerWitness":
-      // kaanpti zameen ki taraf ishara, phir jhuk kar daraar dekhta
-      // hai; kudali kandhe par carry rehti hai
-      opts.reach = 0.85 * Math.max(0, Math.sin(TAU * t + 1.2));
-      opts.bend = 16 * Math.max(0, Math.sin(TAU * t + 3.4));
-      opts.neckPitch = 12 * Math.sin(TAU * t + 0.6);
-      opts.neckYaw = 0.55 * Math.sin(TAU * t + 2.0);
-      opts.carry = 0.3;
-      bobY += 0.01 * Math.sin(TAU * t);
-      opts.mode = "stand";
-      break;
-  }
-  return { opts, bobY, swayZ };
-}
 
 function buildRig(spec: Spec, placement: Placement): Rig {
   const group = new THREE.Group();
@@ -453,19 +283,21 @@ function buildRig(spec: Spec, placement: Placement): Rig {
 
 export type Cast3D = {
   root: THREE.Group;
-  /** zhangHeng — root se bahar, scene heroX(u) par position karta hai */
+  /** zhangHeng — root se bahar, scene shot placement par rakhta hai */
   hero: THREE.Group;
-  /** scribeWoman — root se bahar, scene hero ke peeche-side rakhta hai */
+  /** scribeWoman — root se bahar, scene shot placement par rakhta hai */
   companion: THREE.Group;
-  /** saare 12 groups id se (scene messenger waghera ko hila sakta hai) */
+  /** saare 12 groups id se */
   byId: Record<CastId, THREE.Group>;
   update: (frame: number, u: number, state?: boolean | CastState) => void;
 };
 
 /** cast.ts walay 12 characters, fat side-shade canvas cards mein
- *  (NO white border). placements scene.tsx deta hai — har station
- *  par 2 static, hero/companion safar par. Placement na mile to
- *  character origin par khada hota hai (scene hamesha deta hai). */
+ *  (NO white border — silhouette dilation bilkul nahi, ink outline hi
+ *  sab se bahar wala kinara hai). Initial placements scene deta hai;
+ *  har frame update state shot placements+activities+visibility deta
+ *  hai: jo shot mein nahi woh hidden, koi doosri jagah khada nahi
+ *  nazar aata. */
 export function buildCast(placements: Partial<Record<CastId, Placement>> = {}): Cast3D {
   const root = new THREE.Group();
   root.name = "zhanghengCast";
@@ -475,24 +307,38 @@ export function buildCast(placements: Partial<Record<CastId, Placement>> = {}): 
 
   const update = (frame: number, u: number, state: boolean | CastState = {}) => {
     const st: CastState = typeof state === "boolean" ? { walking: state } : state;
+    const hasPlacements = st.placements !== undefined;
     for (const rig of rigs) {
       const s = rig.spec;
-      const { opts, bobY, swayZ } = localActivity(rig, frame, u, st);
-      opts.blink = blinkAt(frame, s.phase + 3);
-      for (const [u0, u1, expr] of s.reacts) {
-        if (u >= u0 && u <= u1) opts.expr = expr; // kahani ka reaction beat
-      }
-      // fat hamesha spec wala, activity jo bhi de
-      opts.fat = FAT[s.id];
-      // camera face-turn: residual -> neckYaw + facing + look, camera
-      // bulandi -> neckPitch (camera oopar = sar oopar = neckPitch -).
-      // Planned turn ka zor: residual ko 1.15x se neck mein daala
-      // jata hai taake chehra hamesha lens ki taraf parha jaye.
+      const placement = st.placements?.[s.id];
+      // visibility: explicit visible > placement.visible > placement
+      // maujoodgi (placements diye gaye hon to ghair-maujood = hidden)
+      let visible = true;
+      if (hasPlacements) visible = !!placement;
+      if (placement?.visible !== undefined) visible = placement.visible;
+      if (Array.isArray(st.visible)) visible = st.visible.includes(s.id);
+      else if (st.visible && st.visible[s.id] !== undefined) visible = !!st.visible[s.id];
+      rig.group.visible = visible;
+      if (placement) rig.group.position.set(placement.x, 0, placement.z);
+      if (!visible) continue; // hidden cast texture cache bhi nahi khata
+
+      const activity = st.activities?.[s.id] ?? placement?.activity;
+      const pose = activityPose(s.id, frame / 30, frame, {
+        walking: !!st.walking && (s.id === "zhangHeng" || s.id === "scribeWoman" || /walk|cross|stride/i.test(activity ?? "")),
+        running: !!st.running && s.id === "messenger",
+        drop: st.drop ?? 0,
+        u,
+        activity,
+      });
+      const opts = rigToFront(pose, s.id);
+      // camera face-turn: residual -> neckYaw + facing + look (activity
+      // gaze 0.7x rakha, camera jeet-ta hai — chehra lens ki taraf,
+      // peeth kabhi camera ki taraf nahi), bulandi -> neckPitch.
       const r = rig.residual;
-      opts.neckYaw = clamp((opts.neckYaw ?? 0) + r * 1.15, -1, 1);
+      opts.neckYaw = clamp((opts.neckYaw ?? 0) * 0.7 + r * 1.15, -1, 1);
       opts.neckPitch = clamp((opts.neckPitch ?? 0) - rig.pitch * 28, -45, 45);
-      opts.facing = r > 0.12 ? 1 : r < -0.12 ? -1 : 0;
-      opts.look = clamp((opts.look ?? 0) + r * 1.3, -1, 1);
+      opts.facing = r > 0.12 ? 1 : r < -0.12 ? -1 : (pose.facing ?? 0);
+      opts.look = clamp((opts.look ?? 0) * 0.7 + r * 1.3, -1, 1);
 
       const hiRes = s.id === "zhangHeng" || s.id === "scribeWoman" || s.id === "messenger";
       const tex = textureFor(s.id, opts, hiRes);
@@ -504,8 +350,11 @@ export function buildCast(placements: Partial<Record<CastId, Placement>> = {}): 
         const dm = rig.front.customDepthMaterial as THREE.MeshDepthMaterial;
         dm.map = tex; dm.needsUpdate = true;
       }
-      rig.card.position.y = bobY;
-      rig.card.rotation.z = swayZ;
+      // shake tremor: deterministic 17-23 Hz card jitter, seed-desynced
+      const shake = pose.shake ?? 0;
+      const jitter = shake * Math.sin(frame * 1.31 + s.phase * 2.7);
+      rig.card.position.y = pose.bobY + shake * 0.006 * Math.sin(frame * 1.47 + s.phase);
+      rig.card.rotation.z = pose.swayZ + jitter * 0.02;
       // camera bulandi ki taraf halka pitch (front plane jhuke)
       rig.card.rotation.x = -rig.pitch * 0.18;
     }

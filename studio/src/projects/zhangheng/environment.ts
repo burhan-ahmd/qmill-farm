@@ -1,53 +1,62 @@
-// Zhang Heng / The Ball That Felt an Earthquake — ANCIENT LUOYANG ENVIRONMENT.
-// One continuous painted-3D Han set, camera travels +x, character lane z=0,
-// sets behind the lane (z<0), LOW recognisable foreground z≈+3.4 (h<=0.55,
-// gaps at station centres) PLUS tall edge occluders at x=station±5.2, z≈+3.1
-// (named "fg:*", never centre-frame — framing.checkForegroundEdge).
-//   x=0  palace court (hall, vermilion pillars, grey tile roof, banners,
-//        presentation table, hero jar unveiled)        sign LUOYANG PALACE
-//   x=16 bronze workshop (foundry shed, furnace, bellows, design board,
-//        dragon/toad rows, jar on assembly turntable)  sign BRONZE WORKSHOP
-//   x=32 jar hall / observatory (colonnade, star map, armillary, water bowl,
-//        hero jar — THE west ball drops here)          sign LINGTAI · JAR HALL
-//   x=48 market street (shops, stalls, scales, wine jars, drum tower,
-//        after-drop jar on display)                    sign EAST MARKET
-//   x=64 west gate + messenger road (rammed-earth wall, gate tower, fields,
-//        mountains, finale map with draw-on direction line, after-drop jar)
-// Between stations: continuous loess ground, stone-slab road + drainage,
-// palace perimeter wall, layered roof ridges, watchtowers, pines, milestones.
-// Far layer: hazy hills + mountain ranges, roofline layers, clouds, birds.
-// Sky dome + fog are owned by lights.ts (makeLights) — not duplicated here.
-// Look: hand-painted canvas textures (deterministic seeded rng — chunk
-// machines must agree), thin ink edge lines on hero geometry, two-tone
-// warm-lit/cool-shade patch on every world material, Han palette with
-// vermilion rationed, 12+ unique props/station, 4 depth layers/station,
-// no blank slab. Signs pair real Chinese characters (large) with a smaller
-// English label (ENVIRONMENT_A §3 / ENVIRONMENT_B signage rule); English is
-// always present so signs stay readable even if a render machine lacks CJK.
-// Self-contained: imports only "three" (eratosthenes/environment.ts pattern).
-// API (eratosthenes-compatible, plus jar extras):
-//   buildEnvironment(scene?, helpers?): { root, update(frame,u), meshCount,
-//     signs, inventory, jars, stationGroups, dropStateAt(u) }
-//   update() is a pure function of (frame,u) — absolute values, seek-safe.
-//   Ball-drop state is a pure function of u (see DROP constants + jars[]).
-// Every prop is placed through the PROPS dictionary via place(); an unknown
-// name throws listing known names (never a silent missing prop).
+// Zhang Heng / The Ball That Felt an Earthquake — ANCIENT LUOYANG PLACES.
+// Six enclosed, separately-toggleable sets (REDESIGN_PLACES.md), dollhouse
+// cutaway on the camera (+z) side: side return walls run to z=+3.5, a lintel
+// frames the top, floors end at the walls. NO global ground slab / road /
+// plaza pads — every place owns its floor; the road exists only at the gate.
+//   x=0  palace hall interior (dais, pillars, lattice, rug)  LUOYANG PALACE
+//   x=16 bronze workshop interior (furnace, bellows, jar)    BRONZE WORKSHOP
+//   x=32 jar hall interior (platform, star map, THE drop)    LINGTAI · JAR HALL
+//   x=48 market square (shops on 3 sides, arch, stalls)      EAST MARKET
+//   x=64 west gate road (wall, passage, millet, map board)   WEST GATE
+//   x=80 observatory terrace, night (parapet, armillary,
+//        gnomon, jar copy, city lights below)                LINGTAI
+// Tall FG occluders (pillars/rafters/awnings/arch/rings, named "fg:*") sit
+// at |x|>=4.8, z<=3.3 — outside the camera safe volume
+// (x -2.6..2.4, y 0.9..4.3, z +3.4..13). colliders[] exports world AABBs
+// for walls/lintels/FG/large furniture so QA can sweep the camera.
+// Ball state is a pure function of FRAME, identical on every jar copy:
+// tremble shot 1 (f0-51) + pre-release (f738-747), seated otherwise,
+// release f748, land f762 (CLANG), resting after. Signs pair Chinese
+// (large) with English; deterministic seeded textures; no white border.
+// API: buildEnvironment(scene?, helpers?) -> { root, update(frame,u),
+//   setPlace(place|null), colliders, meshCount, signs, inventory, jars,
+//   stationGroups, placeGroups, dropStateAt(u) }
 import * as THREE from "three";
 
 export const STATION_X = {
-  palace: 0, workshop: 16, jarHall: 32, market: 48, gate: 64,
+  palace: 0, workshop: 16, jarHall: 32, market: 48, gate: 64, terrace: 80,
 } as const;
 export type StationKey = keyof typeof STATION_X;
+/** Place ids per SHOT_CONTRACT.md (westGate = legacy station key "gate"). */
+export type PlaceId = "palace" | "workshop" | "jarHall" | "market" | "westGate" | "terrace";
+export const PLACE_X: Record<PlaceId, number> = {
+  palace: 0, workshop: 16, jarHall: 32, market: 48, westGate: 64, terrace: 80,
+};
 
-/** u-timeline constants (paint.ts STATIONS centres; SCRIPT.md shares).
- *  Cold-open preview drop at the palace, THE drop in the jar hall,
- *  after-drop state in market/gate, finale map draw-on at the gate. */
+/** Frame timeline (1770f @30fps). Ball: tremble in shot 1, seated through
+ *  the palace/workshop story, release f748, land f762 = audio CLANG,
+ *  resting in market/gate/terrace finale. Every jar copy syncs. */
+export const BALL_TREMBLE_END = 51; // shot 1: f0-51, ball trembles, never falls
+export const BALL_PRE_RELEASE = 738; // shot 11 begins: strain/tremble builds
+export const BALL_RELEASE_FRAME = 748; // 24.92s jaw opens
+export const BALL_LAND_FRAME = 762; // 25.39s CLANG, ball in toad mouth
+export type BallState = "tremble" | "seated" | "falling" | "resting";
+export function ballStateAtFrame(frame: number): { state: BallState; p: number; tremble: number } {
+  if (frame <= BALL_TREMBLE_END) return { state: "tremble", p: 0, tremble: 1 };
+  if (frame < BALL_PRE_RELEASE) return { state: "seated", p: 0, tremble: 0 };
+  if (frame < BALL_RELEASE_FRAME)
+    return { state: "tremble", p: 0, tremble: (frame - BALL_PRE_RELEASE) / (BALL_RELEASE_FRAME - BALL_PRE_RELEASE) };
+  if (frame < BALL_LAND_FRAME)
+    return { state: "falling", p: (frame - BALL_RELEASE_FRAME) / (BALL_LAND_FRAME - BALL_RELEASE_FRAME), tremble: 0 };
+  return { state: "resting", p: 1, tremble: 0 };
+}
+/** u-timeline constants kept for compat (frame/1770 equivalents). */
 export const DROP = {
-  coldOpenStart: 0.004, coldOpenEnd: 0.03, // palace jar: preview drop, then seated for unveiling
-  tremorStart: 0.405, // jar hall: ripple / lamp sway / rods jump begin
-  dropStart: 0.4173, dropEnd: 0.4303, // west ball falls into toad, lands 25.39s = audio CLANG
-  mapStart: 0.83, mapEnd: 0.93, // gate finale map direction line draws on
-  gateDoorsStart: 0.8, gateDoorsEnd: 0.9, // gate leaves swing wider for messenger
+  coldOpenStart: 0, coldOpenEnd: BALL_TREMBLE_END / 1770,
+  tremorStart: BALL_PRE_RELEASE / 1770,
+  dropStart: BALL_RELEASE_FRAME / 1770, dropEnd: BALL_LAND_FRAME / 1770,
+  mapStart: 1287 / 1770, mapEnd: 1400 / 1770, // gate map line draws (shot 18)
+  gateDoorsStart: 1131 / 1770, gateDoorsEnd: 1287 / 1770, // messenger arrival
 } as const;
 /** Compass order around the jar, angle from +z (south, toward camera) to +x. */
 export const DIRECTIONS = [
@@ -796,12 +805,13 @@ type Anim = {
   dustMotes: THREE.Points | null;
   catTail: THREE.Group | null;
   waterMats: THREE.MeshBasicMaterial[];
+  practicals: { light: THREE.PointLight; base: number; phase: number; flicker: number }[];
 };
 const newAnim = (): Anim => ({
   flags: [], lanterns: [], pineCrowns: [], clouds: [], birds: [], flames: [],
   smoke: [], steam: [], armillary: null, bellows: null, lampChain: null,
   ripples: [], countingRods: null, mirrors: [], garlic: [], mapLine: [],
-  mapPulse: null, gateDoors: null, dustMotes: null, catTail: null, waterMats: [],
+  mapPulse: null, gateDoors: null, dustMotes: null, catTail: null, waterMats: [], practicals: [],
 });
 
 // ---------- HERO: the bronze jar (Houfeng Didong Yi reconstruction) ----------
@@ -1035,23 +1045,32 @@ export function buildBronzeJar(opts: {
   root.userData.jar = handle;
   return handle;
 }
-/** Position a jar's west ball + jaw for drop progress p (0 seated, 1 in toad).
- *  Fall is gravity-eased with a small settle bounce; ball ends VISIBLE in
- *  the toad mouth, never swallowed. Other balls stay seated. */
-function setJarDrop(jar: JarHandle, p: number) {
+/** Position a jar's west ball + jaw. p: 0 seated .. 1 landed in toad.
+ *  Tremble jitters the seated ball in the jaw (shot 1 / pre-release);
+ *  fall is gravity-eased, lands EXACTLY at p=1 (f762), then a small
+ *  settle bounce decays over ~14f. Ball ends VISIBLE in the toad mouth. */
+function setJarDrop(jar: JarHandle, p: number, tremble = 0, frame = 0) {
   const i = DROP_DIRECTION_INDEX;
   const a = (i / 8) * Math.PI * 2;
   const seatedY = 1.53, landedY = 0.74;
   const fall = p <= 0 ? 0 : p >= 1 ? 1 : p * p; // gravity ease-in
   let y = seatedY + (landedY - seatedY) * fall;
-  if (p > 0.82 && p < 1) y += Math.sin((p - 0.82) / 0.18 * Math.PI) * 0.045; // settle bounce
+  if (p >= 1 && frame > BALL_LAND_FRAME && frame < BALL_LAND_FRAME + 14) {
+    const k = (frame - BALL_LAND_FRAME) / 14;
+    y += Math.sin(k * Math.PI) * 0.03 * (1 - k); // settle bounce after CLANG
+  }
   const b = jar.balls[i];
-  // ball lives in jar-local (pre-rotation/scale) space via inner group parent;
-  // radial drifts 1.37 (mouth) -> 1.46 (toad mouth centre) as it lands
   const radial = 1.37 + 0.09 * fall;
-  b.position.set(Math.sin(a) * radial, y, Math.cos(a) * radial);
+  // tremble: deterministic micro-jitter, tangential + vertical, jaw strains
+  const tang = Math.sin(frame * 2.7) * 0.014 * tremble;
+  y += Math.abs(Math.sin(frame * 3.9)) * 0.009 * tremble;
+  b.position.set(
+    Math.sin(a) * radial + Math.cos(a) * tang, y,
+    Math.cos(a) * radial - Math.sin(a) * tang);
   b.visible = true;
-  jar.jaws[i].rotation.x = 0.34 * smooth(0, 0.18, p) * (p >= 1 ? 0.55 : 1);
+  jar.jaws[i].rotation.x =
+    0.34 * smooth(0, 0.18, p) * (p >= 1 ? 0.55 : 1) +
+    Math.sin(frame * 3.1) * 0.02 * tremble;
 }
 
 // ---------- prop dictionary (guarded lookup — unknown name throws) ----------
@@ -1254,7 +1273,8 @@ const PROPS: Record<string, Builder> = {
     cone(g, 0.42 * s, 0.75 * s, "#6f5c34", 0, 0.18 * s, 0, 9, true);
     ball(g, 0.3 * s, "#7a6a3f", -0.28 * s, 0.42 * s, 0.1 * s, 0.8);
     ball(g, 0.26 * s, "#7a6a3f", 0.3 * s, 0.38 * s, -0.08 * s, 0.8);
-    const rings = grp(g, 0, 1.62 * s, 0);
+    const sway = grp(g, 0, 1.62 * s, 0); // flags sway this, tilt survives
+    const rings = grp(sway, 0, 0, 0);
     rings.rotation.z = 0.61; // polar axis tilt ~35deg (Luoyang latitude)
     const bronze = "#a87a3a", bright = "#d9a854";
     ball(rings, 0.14 * s, "#44586e", 0, 0, 0); // earth centre
@@ -1273,7 +1293,7 @@ const PROPS: Record<string, Builder> = {
     }
     instanced(rings, geo("degreeTick", () => new THREE.BoxGeometry(0.09, 0.025, 0.05)), mat("#e8d9ae"), ticks);
     if (o.c === "hero") A.armillary = rings;
-    else A.flags.push({ g: rings, phase: (o.seed ?? 3) * 1.1, amp: 0.05 });
+    else A.flags.push({ g: sway, phase: (o.seed ?? 3) * 1.1, amp: 0.05 });
     return g;
   },
   waterClock: (A, p, x, z, o) => {
@@ -1808,7 +1828,7 @@ const PROPS: Record<string, Builder> = {
     cone(flame, 0.055 * s, 0.2 * s, basic("#f08a2e", 0.95), 0, 0, 0, 8).castShadow = false;
     cone(flame, 0.03 * s, 0.13 * s, basic("#ffd98a", 0.98), 0.015 * s, 0.03 * s, 0, 8).castShadow = false;
     A.flames.push({ g: flame, phase: (o.seed ?? 6) * 2.2 });
-    A.lampChain = chain;
+    if (o.c === "hero" || !A.lampChain) A.lampChain = chain;
     return g;
   },
   waterBowl: (A, p, x, z, o) => {
@@ -2556,12 +2576,19 @@ export type EnvironmentHelpers = {
 export type BuiltEnvironment = {
   root: THREE.Group;
   update: (frame: number, u: number) => void;
+  /** show only this place's set (null = all); accepts PlaceId or StationKey */
+  setPlace: (place: PlaceId | StationKey | null) => void;
+  /** world-space AABBs: side/back walls, lintels, ceilings, parapets,
+   *  FG occluders, arch pillars, jar/armillary — for camera sweep QA */
+  colliders: THREE.Box3[];
   meshCount: number;
   signs: THREE.Object3D[];
   inventory: string[];
   jars: JarHandle[];
   stationGroups: Record<StationKey, THREE.Group>;
-  /** west-ball drop progress per jar station at u (0 seated, 1 in toad) */
+  placeGroups: Record<PlaceId, THREE.Group>;
+  /** west-ball drop progress per jar station at u (0 seated, 1 in toad);
+   *  identical on every copy — state is a pure function of frame */
   dropStateAt: (u: number) => Record<StationKey, number>;
 };
 export function buildEnvironment(
@@ -2587,94 +2614,235 @@ export function buildEnvironment(
     return jar;
   };
 
-  // --- continuous ground / road / drainage (camera travels x -12..78) ---
-  const ground = mesh(root, geo("ground", () => new THREE.PlaneGeometry(124, 72)),
-    texMat("loess", TEX.loess(), 18, 10), 32, -0.02, -14, -Math.PI / 2);
-  ground.castShadow = false;
-  const road = box(root, 104, 0.09, 3.7, texMat("paving", TEX.paving(), 34, 1.3), 32, 0, 0);
-  road.castShadow = false;
-  for (const cz of [-2.05, 2.05]) { // drainage channels + stone edging
-    const chan = box(root, 104, 0.07, 0.42, "#6a563e", 32, 0.01, cz);
-    chan.castShadow = false;
-    const edge = box(root, 104, 0.15, 0.22, texMat("paving", TEX.paving(), 30, 1), 32, 0, cz + Math.sign(cz) * 0.34);
-    edge.castShadow = false;
-  }
-  // plank crossings over drainage at station centres
-  for (const sx of [0, 16, 32, 48, 64]) for (const cz of [-2.05, 2.05])
-    box(root, 1.5, 0.07, 0.85, texMat("timber", TEX.timber()), sx + 2.6, 0.1, cz, 0.04, true);
-  // station plaza pads — no blank slab under any beat
-  for (const sx of [0, 16, 32, 48, 64]) {
-    const pad = cyl(root, 6.1, 6.35, 0.13,
-      sx === 16 || sx === 64 ? texMat("loess", TEX.loess(), 5, 5) : texMat("paving", TEX.paving(), 5, 5),
-      sx, 0.02, -3.6, 36);
-    pad.castShadow = false;
-  }
-
-  // --- far Luoyang layer: perimeter wall, roof ridges, towers, hills ---
-  {
-    const wall = box(root, 118, 3.4, 1.1, texMat("rammed", TEX.rammed(), 26, 2), 32, 0, -19.5, 0, true);
-    wall.castShadow = false;
-    const coping = box(root, 118, 0.4, 1.5, texMat("rooftile", TEX.roofTile(), 40, 1), 32, 3.4, -19.5);
-    coping.castShadow = false;
-    // layered roof ridges behind stations (paler with distance via colour)
-    const ridgeCols = ["#7d8280", "#8a9296", "#9aa4a8"];
-    for (let i = 0; i < 22; i++) {
-      const rx = -16 + i * 4.6 + r() * 2.2;
-      const rz = -15.5 - (i % 3) * 2.6 - r() * 1.5;
-      const rw = 3.4 + r() * 2.6, rh = 2.2 + r() * 1.9;
-      const house = grp(root, rx, 0, rz, (r() - 0.5) * 0.22);
-      box(house, rw, rh, 2.2, i % 2 ? "#d8cbb2" : "#c9b896", 0, 0, 0);
-      tiledRoof(house, rw + 0.7, 2.9, 0.85 + r() * 0.5, rh, 0, { tileEnds: false });
+  // ===== enclosed-set helpers (no global slab; each place owns its floor) =====
+  const colliders: THREE.Box3[] = [];
+  /** world AABB collider; cx/cy/cz = local centre, w/h/d = size */
+  const addCollider = (key: StationKey, cx: number, cy: number, cz: number,
+    w: number, h: number, d: number) => {
+    const x = STATION_X[key] + cx;
+    colliders.push(new THREE.Box3(
+      new THREE.Vector3(x - w / 2, cy - h / 2, cz - d / 2),
+      new THREE.Vector3(x + w / 2, cy + h / 2, cz + d / 2)));
+  };
+  /** per-place floor: top at topY, ends at the walls (never a global slab) */
+  const floorSlab = (g: THREE.Group, w: number, d: number, cz: number,
+    material: THREE.Material, topY = 0) => {
+    const f = box(g, w, 0.16, d, material, 0, topY - 0.16, cz, 0, true);
+    f.castShadow = false;
+    // south floor edge + two steps down toward camera (dollhouse threshold)
+    box(g, Math.min(w, 9), 0.09, 0.55, texMat("paving", TEX.paving(), 6, 1),
+      0, topY - 0.09, cz + d / 2 + 0.27);
+    box(g, Math.min(w, 9), 0.09, 0.5, texMat("paving", TEX.paving(), 6, 1),
+      0, topY - 0.18, cz + d / 2 + 0.72);
+    return f;
+  };
+  const glowWindow = (g: THREE.Group, x: number, y: number, z: number,
+    w: number, h: number, ry: number, tint = "#ffe9b8") => {
+    const frame = box(g, w + 0.18, h + 0.18, 0.12, "#4a3828", 0, -h / 2 - 0.09, 0);
+    const wg = grp(g, x, y, z, ry);
+    wg.add(frame); frame.position.set(0, -h / 2 - 0.09, -0.04);
+    const pane = mesh(wg, geo(`pl${r2(w)},${r2(h)}`, () => new THREE.PlaneGeometry(w, h)),
+      new THREE.MeshBasicMaterial({ map: TEX.lattice(), color: new THREE.Color(tint) }), 0, 0, 0.03);
+    pane.castShadow = false;
+    return wg;
+  };
+  /** side return wall: segments [zSouth,zNorth][], skirting, timber posts,
+   *  glow lattice windows, optional threshold door (dark passage + ajar leaf
+   *  + blade of light) and headers over gaps. Runs to z=+3.5 (camera side). */
+  const sideWall = (g: THREE.Group, key: StationKey, side: -1 | 1, wallX: number,
+    h: number, material: THREE.Material, opts: {
+      segments: [number, number][]; windows?: number[]; windowY?: number;
+      windowH?: number; glow?: string;
+      door?: { z: number; w?: number; leaf?: boolean };
+      headers?: { z0: number; z1: number; y0: number }[];
+    }) => {
+    const x = side * wallX;
+    for (const [zS, zN] of opts.segments) {
+      const len = zS - zN, cz = (zS + zN) / 2;
+      box(g, 0.5, h, len, material, x, 0, cz, 0, true);
+      box(g, 0.14, 0.38, len, "#6e5138", x - side * 0.3, 0, cz); // skirting/dado
+      box(g, 0.62, 0.3, len, "#4a3828", x, h - 0.3, cz); // wall plate beam
+      for (let pz = zS - 0.4; pz > zN + 0.2; pz -= 2.9)
+        box(g, 0.2, h - 0.3, 0.2, "#5a4632", x - side * 0.32, 0, pz);
+      addCollider(key, x, h / 2, cz, 0.5, h, len);
+    }
+    for (const wz of opts.windows ?? [])
+      glowWindow(g, x - side * 0.27, opts.windowY ?? 3.1, wz, 1.5,
+        opts.windowH ?? 2.2, side < 0 ? Math.PI / 2 : -Math.PI / 2, opts.glow);
+    for (const hd of opts.headers ?? []) {
+      box(g, 0.5, h - hd.y0, Math.abs(hd.z0 - hd.z1), material,
+        x, hd.y0, (hd.z0 + hd.z1) / 2, 0, true);
+      addCollider(key, x, (h + hd.y0) / 2, (hd.z0 + hd.z1) / 2,
+        0.5, h - hd.y0, Math.abs(hd.z0 - hd.z1));
+    }
+    if (opts.door) {
+      const dz = opts.door.z, dw = opts.door.w ?? 1.8;
+      box(g, 0.56, h - 2.7, dw + 0.3, material, x, 2.7, dz, 0, true); // header
+      box(g, 0.24, 2.85, 0.24, "#4a3828", x, 0, dz - dw / 2);
+      box(g, 0.24, 2.85, 0.24, "#4a3828", x, 0, dz + dw / 2);
+      addCollider(key, x, (h + 2.7) / 2, dz, 0.56, h - 2.7, dw + 0.3);
+      if (opts.door.leaf !== false) {
+        // dark passage behind the wall + ajar leaf + light blade at its end
+        box(g, 1.7, 2.7, dw, "#1c1410", x + side * 1.05, 0, dz);
+        const blade = mesh(g, geo("doorBlade", () => new THREE.PlaneGeometry(dw * 0.7, 2.3)),
+          basic(opts.glow ?? "#ffe9b8", 0.85), x + side * 1.86, 1.25, dz,
+          0, side < 0 ? Math.PI / 2 : -Math.PI / 2);
+        blade.castShadow = false;
+        const leaf = box(g, 0.1, 2.6, dw * 0.52, "#5a2e24",
+          x - side * 0.18, 0, dz - dw * 0.28, side * 0.7, true);
+        leaf.rotation.y = side * 0.7;
+      }
+    }
+  };
+  /** ceiling: dark panel + cross/longitudinal beams (never sky through it);
+   *  optional smoke hole [x0,x1,zSouth,zNorth]. South part stays open. */
+  const ceiling = (g: THREE.Group, key: StationKey, w: number,
+    zSouth: number, zNorth: number, y: number,
+    opts: { hole?: [number, number, number, number]; panel?: THREE.Material } = {}) => {
+    const panel = opts.panel ?? texMat("timber", TEX.timber(), 6, 4);
+    const cz = (zSouth + zNorth) / 2, d = zSouth - zNorth;
+    const slab = (cx: number, cw: number, pz: number, pd: number) => {
+      if (cw <= 0.05 || pd <= 0.05) return;
+      const m = box(g, cw, 0.12, pd, panel, cx, y, pz);
+      m.castShadow = false;
+    };
+    if (opts.hole) {
+      const [hx0, hx1, hzS, hzN] = opts.hole;
+      slab((-w / 2 + hx0) / 2, hx0 + w / 2, cz, d);
+      slab((hx1 + w / 2) / 2, w / 2 - hx1, cz, d);
+      slab((hx0 + hx1) / 2, hx1 - hx0, (zSouth + hzS) / 2, zSouth - hzS);
+      slab((hx0 + hx1) / 2, hx1 - hx0, (hzN + zNorth) / 2, hzN - zNorth);
+      // smoke-hole kerb
+      box(g, hx1 - hx0 + 0.3, 0.22, 0.18, "#3e2f22", (hx0 + hx1) / 2, y - 0.05, hzS);
+      box(g, hx1 - hx0 + 0.3, 0.22, 0.18, "#3e2f22", (hx0 + hx1) / 2, y - 0.05, hzN);
+    } else slab(0, w, cz, d);
+    for (let bz = zSouth - 0.5; bz > zNorth; bz -= 1.7)
+      box(g, w, 0.28, 0.24, "#4a3828", 0, y - 0.28, bz, 0, true); // rafters
+    for (const bx of [-w / 4, w / 4])
+      box(g, 0.26, 0.34, d, "#3e2f22", bx, y - 0.34, cz);
+    addCollider(key, 0, y + 0.06, cz, w, 0.5, d);
+  };
+  /** south lintel: dollhouse frame top + edge posts (FG pillars, |x|>=4.8) */
+  const southLintel = (g: THREE.Group, key: StationKey, w: number, y: number,
+    z = 3.3, h = 0.6, colour = "#5a3428") => {
+    box(g, w, h, 0.5, colour, 0, y, z, 0, true);
+    box(g, w, 0.14, 0.62, "#c9a44c", 0, y + h, z); // gilt trim line
+    for (const sx of [-1, 1]) {
+      const px = sx * (w / 2 - 0.35);
+      cyl(g, 0.3, 0.34, 0.32, "#8a8578", px, 0, z, 12, true);
+      cyl(g, 0.2, 0.23, y - 0.32, colour, px, 0.32, z, 13);
+      bracket(g, px, y - 0.55, z, 0.9);
+      addCollider(key, px, y / 2, z, 0.55, y, 0.55);
+    }
+    addCollider(key, 0, y + h / 2, z, w, h, 0.5);
+  };
+  const lightShaft = (g: THREE.Group, x: number, y: number, z: number,
+    w = 1.7, len = 6.4, opacity = 0.12) => {
+    const shaft = mesh(g, geo("lightShaft", () => new THREE.PlaneGeometry(w, len)),
+      new THREE.MeshBasicMaterial({ color: new THREE.Color("#ffe9b8"), transparent: true,
+        opacity, depthWrite: false, side: THREE.DoubleSide }),
+      x, y, z, 0.62, 0.12, 0);
+    shaft.castShadow = false; shaft.receiveShadow = false; shaft.renderOrder = 3;
+    return shaft;
+  };
+  /** fake glow pool / awning shade / AO decal on a floor */
+  const floorDecal = (g: THREE.Group, x: number, z: number, rx: number, rz: number,
+    colour: string, alpha: number, y = 0.025) => {
+    const m = mesh(g, geo("decalDisc", () => new THREE.CircleGeometry(1, 24)),
+      basic(colour, alpha), x, y, z, -Math.PI / 2);
+    m.scale.set(rx, rz, 1);
+    m.castShadow = false; m.receiveShadow = false; m.renderOrder = 2;
+    return m;
+  };
+  /** lantern/banner string across a square (bottom edge y>=3.4) */
+  const lanternString = (g: THREE.Group, z: number, y: number, seed: number,
+    x0 = -7.4, x1 = 7.4, n = 9) => {
+    const r = rngOf(seed);
+    let prev: V3 = [x0, y, z];
+    for (let i = 1; i <= n; i++) {
+      const t = i / n;
+      const px = x0 + (x1 - x0) * t;
+      const py = y - Math.sin(t * Math.PI) * 0.55;
+      tube(g, prev, [px, py, z], 0.016, "#3a2c22");
+      if (i < n) {
+        const cols = ["#c14a32", "#e8c87a", "#44586e", "#7d8a5e"];
+        const lamp = ball(g, 0.16, basic(cols[Math.floor(r() * 4) % 4], 0.96), px, py - 0.24, z, 1.15);
+        lamp.castShadow = false;
+        cyl(g, 0.05, 0.05, 0.07, "#8c2f24", px, py - 0.1, z, 7);
+        cone(g, 0.045, 0.18, "#b03a2e", px, py - 0.58, z, 6).rotation.x = Math.PI;
+      }
+      prev = [px, py, z];
+    }
+  };
+  /** deterministic floor dressing inside one set (lane + jar ring kept clear) */
+  const scatterFloor = (g: THREE.Group, seed: number, w: number,
+    zSouth: number, zNorth: number, n = 80, y = 0.05) => {
+    const r = rngOf(seed);
+    const stones: Inst[] = [], shards: Inst[] = [];
+    for (let i = 0; i < n; i++) {
+      const x = (r() - 0.5) * (w - 1), z = zNorth + r() * (zSouth - zNorth);
+      if (Math.abs(x) < 2.5 && z > -2.2) continue; // acting lane
+      if (Math.hypot(x, z + 4.85) < 2.7) continue; // jar clear ring
+      if (i % 3) stones.push({ x, y, z, s: 0.4 + r() * 0.9, ry: r() * 3,
+        c: ["#b8a284", "#9a958a", "#c9b896"][Math.floor(r() * 3) % 3] });
+      else shards.push({ x, y: y - 0.01, z, s: 0.55 + r() * 0.8, ry: r() * 3,
+        rz: (r() - 0.5) * 0.4, c: ["#6e7276", "#7d8280", "#8a8f8c"][i % 3] });
+    }
+    instanced(g, geo("pebble", () => new THREE.SphereGeometry(0.14, 8, 6)), mat("#ffffff"), stones);
+    instanced(g, geo("tileShard", () => new THREE.BoxGeometry(0.3, 0.045, 0.22)), mat("#ffffff"), shards);
+  };
+  /** low FG dressing at the frame edges only (|x|>=4.8, z<=3.3, h<=0.55) */
+  const lowFg = (g: THREE.Group, seed: number) => {
+    const r = rngOf(seed);
+    for (const sx of [-1, 1]) for (let i = 0; i < 3; i++) {
+      const x = sx * (4.9 + r() * 1.9), z = 3.0 + r() * 0.3;
+      if ((i + (sx > 0 ? 1 : 0)) % 2)
+        place(A, g, "grassTuft", x, z, { s: 0.85, seed: seed + i * 7 + (sx > 0 ? 3 : 0) });
+      else place(A, g, "rockCluster", x, z, { s: 0.55, seed: seed + i * 11 + (sx > 0 ? 5 : 0) });
+    }
+  };
+  /** scoped far layer for outdoor sets: roofline houses behind the set;
+   *  dark=true adds lit windows (terrace city below / night market edge) */
+  const backdropHouses = (g: THREE.Group, seed: number, zBase: number,
+    yBase = 0, n = 7, spread = 16, dark = false) => {
+    const r = rngOf(seed);
+    const windows: Inst[] = [];
+    for (let i = 0; i < n; i++) {
+      const hx = -spread / 2 + (i / Math.max(1, n - 1)) * spread + (r() - 0.5) * 1.6;
+      const hz = zBase - (i % 3) * 2.4 - r() * 1.4;
+      const hw = 3.2 + r() * 2.4, hh = 2.1 + r() * 1.8;
+      const house = grp(g, hx, yBase - (dark ? (i % 3) * 1.1 : 0), hz, (r() - 0.5) * 0.2);
+      box(house, hw, hh, 2.2, dark ? "#3a4258" : i % 2 ? "#d8cbb2" : "#c9b896", 0, 0, 0);
+      tiledRoof(house, hw + 0.7, 2.9, 0.8 + r() * 0.5, hh, 0, { tileEnds: false });
       house.traverse((o) => { o.castShadow = false; });
-      void ridgeCols;
+      if (dark) for (let k = 0; k < 5; k++)
+        windows.push({ x: hx + (r() - 0.5) * hw * 0.75,
+          y: yBase - (i % 3) * 1.1 + 0.5 + r() * (hh - 0.9), z: hz + 1.16, s: 0.8 + r() * 0.7 });
     }
-    // watchtowers + gate-tower silhouettes
-    for (const [tx, ts] of [[-11, 1.0], [24, 0.85], [56, 0.95], [78, 1.1]] as const) {
-      const tower = grp(root, tx, 0, -21.5);
-      box(tower, 3.2 * ts, 6.4 * ts, 3.0 * ts, texMat("rammed", TEX.rammed(), 2, 3), 0, 0, 0, 0, true);
-      box(tower, 3.9 * ts, 2.0 * ts, 3.6 * ts, "#e0d4ba", 0, 6.4 * ts, 0, 0, true);
-      for (const px of [-1.6, 0, 1.6])
-        cyl(tower, 0.14 * ts, 0.14 * ts, 2.0 * ts, "#a63a2a", px * ts, 6.4 * ts, 1.85 * ts, 9);
-      tiledRoof(tower, 4.7 * ts, 4.4 * ts, 1.25 * ts, 8.4 * ts, 0);
-      tower.traverse((o) => { o.castShadow = false; });
+    if (windows.length) {
+      const im = instanced(g, geo("litWindow", () => new THREE.BoxGeometry(0.3, 0.42, 0.05)),
+        basic("#ffd98a", 0.95), windows);
+      im.castShadow = false;
     }
-    for (let i = 0; i < 8; i++) { // hazy hills
-      const hill = ball(root, 10 + r() * 8, i % 2 ? "#7a8aa0" : "#8a9ab0",
-        -20 + i * 16 + r() * 5, -3.2, -44 - r() * 12, 0.4, 1.6, 0.7);
-      hill.castShadow = false; hill.receiveShadow = false;
-    }
-    for (let i = 0; i < 7; i++)
-      place(A, root, "cloud", -10 + i * 15 + r() * 5, -38 - r() * 10, { s: 1.15 + r() * 0.6, seed: i + 1, y: 14 + r() * 5 });
+  };
+  /** clouds + birds scoped to one outdoor set (hidden with it indoors) */
+  const skyProps = (g: THREE.Group, seed: number) => {
+    const r = rngOf(seed);
     for (let i = 0; i < 4; i++)
-      place(A, root, "bird", i * 11, -16 - i * 3, { seed: i + 1, y: 9.5 + i * 0.9 });
-  }
-  // scattered ground dressing (instanced, deterministic)
-  {
-    const stones: Inst[] = [];
-    for (let i = 0; i < 260; i++)
-      stones.push({ x: -13 + r() * 96, y: 0.06, z: -11 + r() * 9.2,
-        s: 0.45 + r() * 1.1, ry: r() * 3, c: ["#b8a284", "#9a958a", "#c9b896"][Math.floor(r() * 3) % 3] });
-    instanced(root, geo("pebble", () => new THREE.SphereGeometry(0.14, 8, 6)), mat("#ffffff"), stones);
-    const shards: Inst[] = [];
-    for (let i = 0; i < 90; i++)
-      shards.push({ x: -12 + r() * 94, y: 0.05, z: -9.5 + r() * 8.6,
-        s: 0.6 + r() * 0.9, ry: r() * 3, rz: (r() - 0.5) * 0.4, c: ["#6e7276", "#7d8280", "#8a8f8c"][i % 3] });
-    instanced(root, geo("tileShard", () => new THREE.BoxGeometry(0.3, 0.045, 0.22)), mat("#ffffff"), shards);
-  }
-  // LOW foreground (z+3.4, h<=0.55, gaps at station centres) + between-station dressing
-  for (let x = -10; x < 78; x += 2.7) {
-    if ([0, 16, 32, 48, 64].some((sx) => Math.abs(x - sx) < 2.3)) continue;
-    const kind = Math.floor(r() * 3);
-    const fx = x + (r() - 0.5) * 1.2;
-    if (kind === 0) place(A, root, "grassTuft", fx, 3.4 + r() * 0.5, { s: 0.9, seed: Math.floor(x) + 40 });
-    else if (kind === 1) place(A, root, "rockCluster", fx, 3.45 + r() * 0.5, { s: 0.6, seed: Math.floor(x) + 80 });
-    else place(A, root, "grassTuft", fx, 3.55 + r() * 0.4, { s: 0.7, seed: Math.floor(x) + 120 });
-  }
-  for (const mx of [8, 24, 40, 56]) place(A, root, "milestone", mx, -2.85, { s: 0.85, ry: 0.06 });
-  for (const [tx, tz, ts] of [[-7.5, -6.2, 0.95], [8.5, -6.6, 1.05], [24.5, -6.4, 0.9],
-    [40.5, -6.8, 1.0], [56.5, -6.2, 0.95], [73, -6.6, 1.05]] as const)
-    place(A, root, "roadTree", tx, tz, { s: ts, seed: Math.floor(tx) + 30 });
-  for (const bx of [8, 40]) place(A, root, "courtBanner", bx, -4.6, { s: 0.82, seed: bx });
+      place(A, g, "cloud", -11 + i * 7 + r() * 3, -34 - r() * 8,
+        { s: 1.1 + r() * 0.55, seed: seed + i, y: 13.5 + r() * 4.5 });
+    for (let i = 0; i < 3; i++)
+      place(A, g, "bird", -8 + i * 7, -15 - i * 3, { seed: seed + 20 + i, y: 9 + i * 0.9 });
+  };
+  /** warm practical point light (env materials only; no shadows) */
+  const practical = (g: THREE.Group, x: number, y: number, z: number,
+    colour: string, base: number, flicker = 0, phase = 0) => {
+    const light = new THREE.PointLight(new THREE.Color(colour), base, 14, 2);
+    light.position.set(x, y, z);
+    g.add(light);
+    A.practicals.push({ light, base, phase, flicker });
+    return light;
+  };
 
   const stationGroups = {} as Record<StationKey, THREE.Group>;
   const station = (key: StationKey) => {
@@ -2686,12 +2854,46 @@ export function buildEnvironment(
   /** tall foreground edge occluder (parallax) — named fg:*, off-centre only */
   const fg = (parent: THREE.Object3D, name: string, obj: THREE.Group) => {
     obj.name = `fg:${name}`;
+    // FG occluders live at |x|>=4.8, z<=3.3 (outside camera safe volume)
+    colliders.push(new THREE.Box3(
+      new THREE.Vector3(parent.position.x + obj.position.x - 0.65, 0, obj.position.z - 0.65),
+      new THREE.Vector3(parent.position.x + obj.position.x + 0.65, 5.2, obj.position.z + 0.65)));
     return obj;
   };
 
-  // ================= x=0 PALACE COURT =================
+  // ================= x=0 PALACE HALL INTERIOR =================
   {
     const g = station("palace");
+    // enclosed hall: own floor to the walls, side returns, ceiling, lintel
+    floorSlab(g, 15, 15, -4, texMat("paving", TEX.paving(), 7, 7), 0.14);
+    box(g, 7, 0.045, 5, "#2e4057", 0, 0.14, -1.7, 0, true); // indigo court rug
+    box(g, 6.5, 0.05, 4.5, texMat("silk", TEX.silk(), 4, 3), 0, 0.145, -1.7);
+    sideWall(g, "palace", -1, 7.25, 6.2, texMat("whitewash", TEX.whitewash(), 5, 2),
+      { segments: [[3.5, -11.5]], windows: [-3, -7], windowY: 3.4 });
+    sideWall(g, "palace", 1, 7.25, 6.2, texMat("whitewash", TEX.whitewash(), 5, 2),
+      { segments: [[3.5, -0.1], [-1.9, -11.5]], windows: [-3, -7], windowY: 3.4,
+        door: { z: -1 } }); // east threshold door (transition)
+    ceiling(g, "palace", 15, -2, -11.5, 6.05,
+      { panel: texMat("bamboo", TEX.bamboo(), 7, 4) });
+    southLintel(g, "palace", 15, 4.9);
+    // two pillar rows + longitudinal beams (interior colonnade)
+    for (const px of [-5.2, 5.2]) {
+      for (const pz of [-2, -5])
+        place(A, g, "vermilionPillar", px, pz, { s: 0.95, y: 0.14 });
+      box(g, 0.5, 0.48, 9.5, "#7a3326", px, 5.35, -4.6, 0, true);
+      addCollider("palace", px, 2.7, -2, 0.7, 5.4, 0.7);
+      addCollider("palace", px, 2.7, -5, 0.7, 5.4, 0.7);
+    }
+    // scroll shelves against side walls (ex-wings, now inside)
+    place(A, g, "scrollShelf", -6.65, -6.6, { seed: 20, ry: Math.PI / 2, y: 0.14 });
+    place(A, g, "scrollShelf", 6.65, -6.6, { seed: 22, ry: -Math.PI / 2, y: 0.14 });
+    place(A, g, "incenseBurner", 3.4, -4.6, { seed: 36, y: 0.14 });
+    lightShaft(g, 5.6, 3.2, -3.2, 1.9, 6.8, 0.1); // east lattice shafts
+    lightShaft(g, 5.6, 3.2, -7.2, 1.9, 6.8, 0.09);
+    floorDecal(g, 1.35, -2.75, 2.1, 2.1, "#3a3648", 0.28, 0.2); // jar AO pool
+    practical(g, 0, 3.6, -3.5, "#ffd9a0", 26, 0.05, 1.3);
+    scatterFloor(g, 301, 14.4, 3.2, -11.2, 60, 0.19);
+    lowFg(g, 302);
     // raised platform (rammed earth + stone facing) + steps
     box(g, 15.5, 1.1, 6.4, texMat("rammed", TEX.rammed(), 6, 1), 0, 0, -8.6, 0, true);
     box(g, 15.9, 0.22, 6.8, texMat("paving", TEX.paving(), 7, 3), 0, 1.1, -8.6, 0, true);
@@ -2727,39 +2929,28 @@ export function buildEnvironment(
     instanced(g, geo("beamDiamond", () => new THREE.BoxGeometry(0.3, 0.3, 0.05)), mat("#ffffff"), diamonds);
     tiledRoof(g, 16.4, 6.6, 2.15, 7.1, -9.4);
     sign(g, "洛陽宮", "LUOYANG PALACE", 0, 5.85, -7.7, 3.9, 1.0, { bg: "#3a2c22" });
-    // side wings receding (lower roofs, scroll shelves inside)
-    for (const sx of [-1, 1]) {
-      const wing = grp(g, sx * 8.6, 0, -7.6, sx * -0.38);
-      box(wing, 5.6, 0.8, 4.6, texMat("rammed", TEX.rammed(), 3, 1), 0, 0, 0, 0, true);
-      box(wing, 5.2, 3.1, 0.55, texMat("whitewash", TEX.whitewash(), 2, 1), 0, 0.8, -1.95, 0, true);
-      for (const px of [-2.2, -0.75, 0.75, 2.2])
-        place(A, wing, "vermilionPillar", px, 1.55, { s: 0.66, y: 0.8 });
-      box(wing, 5.6, 0.4, 0.45, "#7a3326", 0, 4.05, 1.55, 0, true);
-      tiledRoof(wing, 6.4, 5.2, 1.35, 4.45, -0.2);
-      place(A, wing, "scrollShelf", sx * -1.2, -1.35, { seed: 21 + sx, ry: 0 });
-    }
     // hero jar centre-right of acting lane + presentation + court dressing
     addJar(g, "palace", 1.35, 0.14, -2.75, { scale: 1.06 });
     sign(g, "張衡", "ZHANG HENG · 132 CE", 3.05, 0.85, -1.55, 1.7, 0.62, { posts: true, ry: -0.18 });
     sign(g, "宮廷", "PALACE COURT", -4.7, 2.5, -4.4, 2.2, 0.85, { posts: true, ry: 0.14 });
     sign(g, "朝會", "IMPERIAL AUDIENCE", 4.85, 2.5, -4.5, 2.5, 0.85, { posts: true, ry: -0.14 });
     place(A, g, "presentationTable", -2.15, -2.5, { ry: 0.14, y: 0.14 });
-    place(A, g, "floorMats", 0, -0.7, { seed: 5 });
-    place(A, g, "courtBanner", -5.9, -3.1, { seed: 37 });
-    place(A, g, "courtBanner", 6.1, -3.2, { seed: 38 });
+    place(A, g, "floorMats", 0, -0.7, { seed: 5, y: 0.2 });
+    place(A, g, "courtBanner", -5.9, -3.1, { seed: 37, y: 0.14 });
+    place(A, g, "courtBanner", 6.1, -3.2, { seed: 38, y: 0.14 });
     for (let i = 0; i < 4; i++)
-      place(A, g, "hangingLantern", [-5.4, -2.75, 2.75, 5.4][i], -7.55, { y: 6.5, seed: 41 + i });
+      place(A, g, "hangingLantern", [-3.4, 3.4, -3.4, 3.4][i], [-2, -2, -5.5, -5.5][i],
+        { y: 5.95, seed: 41 + i });
     place(A, g, "incenseBurner", -3.4, -4.6, { seed: 35 });
     place(A, g, "dingVessel", 4.35, -5.6, { s: 1.05 });
-    place(A, g, "halberdRack", 6.6, -5.4, { ry: -0.32 });
+    place(A, g, "halberdRack", -6.55, -5.4, { ry: Math.PI / 2, y: 0.14 });
     place(A, g, "stoneLantern", -1.85, -3.9, {});
     place(A, g, "stoneLantern", 1.95, -3.95, {});
-    place(A, g, "pineTree", -6.4, -4.9, { s: 1.05, seed: 39 });
     place(A, g, "armillary", -5.2, -7.3, { s: 0.82, y: 1.32, seed: 43 });
     place(A, g, "waterClock", 5.5, -7.5, { s: 0.95, y: 1.32, ry: -0.2 });
     place(A, g, "craneStand", -2.35, -9.3, { y: 1.32 });
     place(A, g, "craneStand", 2.35, -9.3, { y: 1.32, ry: Math.PI });
-    place(A, g, "canopyStand", 7.3, -7.6, { ry: -0.4 });
+    place(A, g, "canopyStand", -3.7, -10.0, { ry: -0.4, y: 1.32 });
     place(A, g, "brazier", -3.1, -2.85, { seed: 45 });
     place(A, g, "brazier", 3.35, -2.9, { seed: 46 });
     // drainage grate + fallen leaves detail
@@ -2769,16 +2960,35 @@ export function buildEnvironment(
     fg(g, "palaceBannerEdge", place(A, g, "courtBanner", -5.4, 3.15, { s: 1.12, seed: 91 }));
     fg(g, "palaceLantern", place(A, g, "hangingLantern", -4.9, 3.3, { y: 4.6, s: 1.35, seed: 92 }));
     fg(g, "palacePine", place(A, g, "pineTree", 5.6, 3.2, { s: 0.92, seed: 93, c: "ground" }));
-    fg(g, "palaceStoneLanternCap", place(A, g, "stoneLantern", 4.7, 3.55, { s: 0.8 }));
+    fg(g, "palaceStoneLanternCap", place(A, g, "stoneLantern", 5.0, 3.3, { s: 0.8 }));
   }
 
-  // ================= x=16 BRONZE WORKSHOP =================
+  // ================= x=16 BRONZE WORKSHOP INTERIOR =================
   {
     const g = station("workshop");
+    // enclosed foundry: loess floor to the walls, side returns, low beamed
+    // ceiling with smoke hole over the furnace, low south lintel
+    floorSlab(g, 14.5, 14, -3.5, texMat("loess", TEX.loess(), 6, 6), 0);
+    sideWall(g, "workshop", -1, 7.0, 4.9, texMat("rammed", TEX.rammed(), 5, 2),
+      { segments: [[3.5, -10.5]], windows: [-6], windowY: 3.5, windowH: 1.1, glow: "#e8d9ae" });
+    sideWall(g, "workshop", 1, 7.0, 4.9, texMat("rammed", TEX.rammed(), 5, 2),
+      { segments: [[3.5, -1.1], [-2.9, -10.5]], windows: [-6.5], windowY: 3.5,
+        windowH: 1.1, glow: "#e8d9ae", door: { z: -2, w: 1.8 } }); // big east door
+    ceiling(g, "workshop", 14.5, -1, -10.5, 4.55,
+      { hole: [-5.7, -2.6, -6.1, -9.3] }); // smoke hole over furnace
+    southLintel(g, "workshop", 14.5, 4.4, 3.3, 0.5, "#3e2f22");
+    // soot-darkened upper back wall + furnace glow pool + fire practical
+    const soot = box(g, 13.4, 1.9, 0.06, basic("#241a12", 0.42), 0, 3.0, -9.46);
+    soot.castShadow = false;
+    floorDecal(g, -4.15, -6.9, 2.5, 2.2, "#f08a2e", 0.3);
+    floorDecal(g, 2.15, -3.15, 2.2, 2.2, "#3a2c1c", 0.3);
+    practical(g, -3.6, 1.9, -6.6, "#ff9a3c", 55, 0.55, 0.6); // furnace fire
+    practical(g, 2.5, 3.2, -4, "#ffd9a0", 12, 0.08, 2.1);
+    lightShaft(g, 5.9, 2.2, -2, 1.6, 5.2, 0.09); // east door daylight blade
+    scatterFloor(g, 303, 13.8, 3.2, -10.2, 90);
+    lowFg(g, 304);
     // open-front foundry shed: posts, beams, tiled roof, back/side walls
     box(g, 13.5, 4.4, 0.6, texMat("rammed", TEX.rammed(), 5, 2), 0, 0, -9.8, 0, true);
-    for (const sx of [-6.5, 6.5])
-      box(g, 0.6, 3.9, 5.2, texMat("rammed", TEX.rammed(), 2, 2), sx, 0, -7.4, 0, true);
     // smoke vents high in back wall
     for (const vx of [-3.4, 3.4]) {
       box(g, 1.3, 0.9, 0.2, "#2e241c", vx, 3.3, -9.45, 0, true);
@@ -2793,7 +3003,7 @@ export function buildEnvironment(
     }
     box(g, 13.6, 0.5, 0.55, "#3e2f22", 0, 4.75, -5.6, 0, true);
     tiledRoof(g, 15.2, 7.4, 1.95, 5.25, -7.9);
-    sign(g, "青銅作坊", "BRONZE WORKSHOP", 0, 4.15, -5.15, 3.7, 0.95, { bg: "#2e241c" });
+    sign(g, "青銅作坊", "BRONZE WORKSHOP", 0, 4.65, 3.62, 3.7, 0.95, { bg: "#2e241c" }); // on lintel, readable in wide
     // furnace inside-left + bellows + casting zone
     place(A, g, "furnace", -4.15, -7.7, { s: 1.12, seed: 51 });
     place(A, g, "bellows", -2.15, -7.35, { ry: 0.25 });
@@ -2821,25 +3031,25 @@ export function buildEnvironment(
     sign(g, "蟾蜍", "TOADS", 1.15, 1.95, -8.95, 1.55, 0.68, {});
     place(A, g, "ingotStack", -0.7, -8.5, { seed: 54 });
     sign(g, "銅", "BRONZE", -0.7, 1.55, -9.05, 1.35, 0.66, {});
-    place(A, g, "charcoalStore", -6.9, -3.6, { ry: 0.35, seed: 55 });
+    place(A, g, "charcoalStore", -6.35, -3.6, { ry: 0.35, seed: 55 });
     place(A, g, "handCart", -4.6, -1.55, { ry: 0.5, seed: 56 });
-    place(A, g, "mouldRack", -6.3, -6.9, { ry: 0.28, seed: 57 });
-    place(A, g, "toolRack", 6.85, -5.5, { ry: -0.42 });
+    place(A, g, "mouldRack", -6.25, -6.9, { ry: Math.PI / 2, seed: 57 });
+    place(A, g, "toolRack", 6.45, -5.5, { ry: -Math.PI / 2 });
     place(A, g, "quenchTrough", 6.15, -2.7, { ry: -0.24, seed: 58 });
     sign(g, "水", "WATER", 6.7, 1.5, -3.35, 1.25, 0.64, { posts: true, ry: -0.24 });
     place(A, g, "grindingStone", 4.35, -2.35, { ry: -0.3 });
     place(A, g, "waterJars", -1.15, -5.85, { ry: 0.2 });
-    place(A, g, "ladder", 7.15, -7.9, { ry: -0.5, s: 0.95 });
+    place(A, g, "ladder", 6.5, -7.9, { ry: -0.5, s: 0.95 });
     place(A, g, "cat", -3.15, -6.15, { ry: 0.8 });
-    place(A, g, "hangingLantern", 0.4, -5.45, { y: 4.72, s: 0.85, seed: 59 });
+    place(A, g, "hangingLantern", 0.4, -5.45, { y: 4.45, s: 0.85, seed: 59 });
     // roof-tile repair stack + straw hat on pole + apron peg (human presence)
     for (let i = 0; i < 6; i++)
-      box(g, 0.62, 0.09, 0.48, "#6e7276", -7.35, i * 0.1, -5.6, (i % 2) * 0.14, i === 5);
-    cyl(g, 0.04, 0.05, 1.9, "#a8905e", 7.35, 0, -4.3, 8);
-    cone(g, 0.36, 0.22, "#d8b878", 7.35, 1.82, -4.3, 13, true);
-    box(g, 0.52, 0.85, 0.06, "#5e6b5a", 7.28, 0.75, -4.22, 0.15, true);
+      box(g, 0.62, 0.09, 0.48, "#6e7276", -6.6, i * 0.1, -5.6, (i % 2) * 0.14, i === 5);
+    cyl(g, 0.04, 0.05, 1.9, "#a8905e", 6.6, 0, -4.3, 8);
+    cone(g, 0.36, 0.22, "#d8b878", 6.6, 1.82, -4.3, 13, true);
+    box(g, 0.52, 0.85, 0.06, "#5e6b5a", 6.53, 0.75, -4.22, 0.15, true);
     // foreground parallax: hanging tongs TL, mould stack BR, charcoal basket BL
-    const fgTools = grp(g, -5.3, 0, 3.2);
+    const fgTools = grp(g, -5.7, 0, 3.2);
     cyl(fgTools, 0.06, 0.07, 4.6, "#3e2f22", 0, 0, 0, 9);
     const fgBeam = cyl(fgTools, 0.055, 0.055, 2.2, "#3e2f22", 0.7, 4.45, 0, 8);
     fgBeam.rotation.z = Math.PI / 2;
@@ -2849,23 +3059,43 @@ export function buildEnvironment(
     tube(fgTools, [1.35, 4.45, 0], [1.35, 3.95, 0], 0.022, "#35302c");
     fg(g, "workshopTongs", fgTools);
     fg(g, "workshopMouldStack", place(A, g, "mouldRack", 5.7, 3.25, { ry: -0.35, seed: 94 }));
-    fg(g, "workshopCharcoal", place(A, g, "charcoalStore", -4.4, 3.65, { ry: 0.5, seed: 95 }));
-    fg(g, "workshopLantern", place(A, g, "hangingLantern", 5.0, 3.35, { y: 4.4, s: 1.2, seed: 96 }));
+    fg(g, "workshopCharcoal", place(A, g, "charcoalStore", -5.1, 3.25, { ry: 0.5, seed: 95 }));
+    fg(g, "workshopLantern", place(A, g, "hangingLantern", 5.1, 3.25, { y: 4.4, s: 1.2, seed: 96 }));
   }
 
-  // ================= x=32 JAR HALL / OBSERVATORY =================
+  // ================= x=32 JAR HALL INTERIOR =================
   {
     const g = station("jarHall");
+    // enclosed hall: south floor to the walls, side returns (east lattice
+    // glow section + west ajar doors kept), beamed ceiling, south lintel
+    floorSlab(g, 15, 6.6, 0.2, texMat("paving", TEX.paving(), 7, 3), 0);
+    sideWall(g, "jarHall", -1, 7.45, 6.2, texMat("rammed", TEX.rammed(), 5, 2),
+      { segments: [[3.5, -7.85], [-10.75, -11.5]], windows: [-3], windowY: 3.6,
+        door: { z: -9.3, w: 2.9, leaf: false } }); // west doors below
+    sideWall(g, "jarHall", 1, 7.45, 6.2, texMat("rammed", TEX.rammed(), 5, 2),
+      { segments: [[3.5, -6.4], [-10.9, -11.5]], windows: [-3], windowY: 3.6,
+        headers: [{ z0: -6.4, z1: -10.9, y0: 4.65 }] }); // east lattice section
+    ceiling(g, "jarHall", 15.4, -4, -11.5, 6.35,
+      { panel: texMat("bamboo", TEX.bamboo(), 7, 4) });
+    southLintel(g, "jarHall", 15, 5.2);
+    for (const px of [-6.4, 6.4]) { // side pillars close the room
+      place(A, g, "vermilionPillar", px, -4.5, { s: 0.94, y: 1.05 });
+      addCollider("jarHall", px, 3.4, -4.5, 0.7, 4.8, 0.7);
+    }
+    floorDecal(g, 0, -4.85, 2.7, 2.7, "#3a3648", 0.22, 1.07); // jar AO ring
+    practical(g, 0, 4.2, -5.5, "#ffe2b0", 24, 0.04, 0.9);
+    scatterFloor(g, 305, 14.4, 3.2, -2.8, 40);
+    lowFg(g, 306);
     // raised observatory platform + balustrade + steps
-    box(g, 16.5, 0.85, 8.6, texMat("rammed", TEX.rammed(), 7, 1), 0, 0, -7.4, 0, true);
-    box(g, 16.9, 0.2, 9.0, texMat("paving", TEX.paving(), 8, 4), 0, 0.85, -7.4, 0, true);
+    box(g, 15.4, 0.85, 8.6, texMat("rammed", TEX.rammed(), 7, 1), 0, 0, -7.4, 0, true);
+    box(g, 15.7, 0.2, 9.0, texMat("paving", TEX.paving(), 8, 4), 0, 0.85, -7.4, 0, true);
     place(A, g, "steps", 0, -2.55, { s: 0.82, y: 0.02 });
-    for (const bx of [-7.6, -5.7, -3.8, 3.8, 5.7, 7.6]) {
+    for (const bx of [-7.0, -5.2, -3.8, 3.8, 5.2, 7.0]) {
       box(g, 0.24, 0.85, 0.24, "#9a958a", bx, 1.05, -3.35, 0, true);
       ball(g, 0.17, "#a89f8b", bx, 2.02, -3.35);
     }
-    box(g, 5.6, 0.14, 0.2, "#8a8578", -5.7, 1.78, -3.35);
-    box(g, 5.6, 0.14, 0.2, "#8a8578", 5.7, 1.78, -3.35);
+    box(g, 3.6, 0.14, 0.2, "#8a8578", -5.4, 1.78, -3.35);
+    box(g, 3.6, 0.14, 0.2, "#8a8578", 5.4, 1.78, -3.35);
     // hall: thick north wall (star map), west doors ajar, east lattice,
     // south colonnade of 6 vermilion pillars, deep-eave tiled roof
     box(g, 15.2, 5.4, 0.85, texMat("rammed", TEX.rammed(), 6, 2), 0, 1.05, -11.2, 0, true);
@@ -2901,7 +3131,7 @@ export function buildEnvironment(
     const worn = torus(g, 2.55, 0.07, "#8f8878", 0, 1.07, -4.85, Math.PI / 2);
     worn.scale.set(1, 1, 0.24); worn.castShadow = false; // polished foot-traffic ring
     addJar(g, "jarHall", 0, 1.43, -4.85, { scale: 1.12 });
-    sign(g, "候風", "HOUFENG · AWAITING THE QI", 1.95, 2.0, -3.7, 1.85, 0.66, { posts: true, ry: -0.22 });
+    sign(g, "候風", "HOUFENG · AWAITING THE QI", 2.65, 2.0, -3.55, 1.85, 0.66, { posts: true, ry: -0.22 });
     // armillary east by lattice light + work zone north + instruments
     place(A, g, "armillary", 4.7, -5.6, { s: 1.18, y: 1.05, c: "hero", seed: 61 });
     place(A, g, "deskSet", -3.9, -9.55, { ry: 0.05, y: 1.05 });
@@ -2909,13 +3139,12 @@ export function buildEnvironment(
     place(A, g, "scrollShelf", 1.8, -10.35, { seed: 62, y: 1.05 });
     place(A, g, "waterClock", -6.5, -9.9, { y: 1.05, ry: 0.3 });
     place(A, g, "waterBowl", -1.85, -3.55, { y: 1.05 });
-    place(A, g, "oilLamp", -2.35, -8.7, { y: 1.05, seed: 63 });
+    place(A, g, "oilLamp", -2.35, -8.7, { y: 1.05, seed: 63, c: "hero" });
     place(A, g, "mirrorStand", -1.55, -9.7, { y: 1.05, ry: 0.35 });
     place(A, g, "ewerSet", 3.1, -9.75, { y: 1.05, ry: -0.15 });
     place(A, g, "hempMat", -3.9, -8.35, { y: 1.08, ry: 0.04 });
     place(A, g, "ladder", 6.85, -9.9, { y: 1.05, ry: -0.35, s: 0.9 });
-    place(A, g, "gnomon", -9.6, -6.4, { ry: 0.35 });
-    place(A, g, "pineTree", -7.9, -4.2, { s: 0.95, seed: 64 });
+    place(A, g, "pineTree", -6.3, -4.6, { s: 0.72, seed: 64, y: 1.05 }); // potted pine, platform corner (gnomon -> terrace)
     place(A, g, "brazier", 3.2, -3.6, { y: 1.05, s: 0.85, seed: 65 });
     for (let i = 0; i < 4; i++)
       place(A, g, "hangingLantern", [-5.2, -2.65, 2.65, 5.2][i], -6.55, { y: 5.95, s: 0.9, seed: 66 + i });
@@ -2945,12 +3174,61 @@ export function buildEnvironment(
     // foreground parallax: pillar edge, lamp chain, lattice edge
     fg(g, "jarHallPillar", place(A, g, "vermilionPillar", -5.35, 3.15, { s: 1.08 }));
     fg(g, "jarHallLamp", place(A, g, "oilLamp", 5.15, 3.3, { seed: 97 }));
-    fg(g, "jarHallScrollRack", place(A, g, "scrollShelf", 5.9, 3.45, { ry: -0.5, seed: 98 }));
+    fg(g, "jarHallScrollRack", place(A, g, "scrollShelf", 5.9, 3.25, { ry: -0.5, seed: 98 }));
   }
 
-  // ================= x=48 MARKET STREET =================
+  // ================= x=48 MARKET SQUARE (enclosed chowk) =================
   {
     const g = station("market");
+    // own paving to the shop fronts + cross drains (no global slab/road)
+    floorSlab(g, 16, 14.5, -3.75, texMat("paving", TEX.paving(), 8, 7), 0);
+    for (const [dw, dd, dx, dz] of [[15.4, 0.42, 0, -2.2], [0.42, 13.8, 3.2, -3.75]] as const) {
+      const drain = box(g, dw, 0.05, dd, "#5a4a38", dx, 0.005, dz);
+      drain.castShadow = false;
+    }
+    floorDecal(g, 0.55, -1.35, 2.2, 2.2, "#3a3648", 0.25); // jar display AO
+    for (const ax of [-5.6, -1.4, 3.1, 6.9]) // awning shade stripes
+      floorDecal(g, ax, -3.1, 1.9, 1.1, "#2e2a3a", 0.3);
+    // side return shops close the square east/west (fronts face centre)
+    const returns: { side: -1 | 1; z: number; zh: string; en: string; c: string }[] = [
+      { side: -1, z: -3, zh: "茶", en: "TEA", c: "#7d8a5e" },
+      { side: -1, z: -7, zh: "書", en: "BOOKS", c: "#44586e" },
+      { side: 1, z: -3, zh: "鞋", en: "SHOES", c: "#a85a3c" },
+      { side: 1, z: -7, zh: "藥草", en: "HERBS", c: "#5e6b5a" },
+    ];
+    for (const shop of returns) {
+      const sg = grp(g, shop.side * 7.6, 0, shop.z, shop.side < 0 ? Math.PI / 2 : -Math.PI / 2);
+      box(sg, 3.9, 3.7, 0.6, texMat("whitewash", TEX.whitewash(), 2, 2), 0, 0, -1.5, 0, true);
+      box(sg, 3.5, 3.0, 0.25, "#2a2019", 0, 0.35, -1.16);
+      for (const px of [-1.8, 1.8]) cyl(sg, 0.13, 0.15, 3.7, "#6e4a2f", px, 0, 0.55, 10);
+      box(sg, 4.0, 0.34, 0.4, "#5a4632", 0, 3.6, 0.55, 0, true);
+      const awn = box(sg, 4.1, 0.08, 1.9,
+        texMat(`awning:${shop.c}:#e8dfce`, TEX.awning(shop.c, "#e8dfce"), 2, 1),
+        0, 3.05, 0.75, 0, true);
+      awn.rotation.x = 0.38;
+      tiledRoof(sg, 4.7, 3.6, 1.0, 3.94, -0.55);
+      box(sg, 3.6, 0.13, 0.95, texMat("timber", TEX.timber()), 0, 0.86, 0.15, 0, true);
+      box(sg, 3.9, 0.34, 1.7, texMat("paving", TEX.paving(), 3, 1), 0, 0, 0.35, 0, true);
+      sign(sg, shop.zh, shop.en, 0, 3.35, 0.85, 1.7, 0.72, { bg: "#3a2c22" });
+      addCollider("market", shop.side * 7.6, 1.85, shop.z, 2.6, 3.7, 4.0);
+    }
+    // south entrance arch (FG frame): pillars at |x|=4.8, beam + sign above
+    // the camera corridor, tiled cap — EAST MARKET readable in every wide
+    for (const sx of [-1, 1]) {
+      place(A, g, "vermilionPillar", sx * 4.8, 3.3, { s: 0.92 });
+      addCollider("market", sx * 4.8, 2.5, 3.3, 0.7, 5.0, 0.7);
+    }
+    box(g, 11.2, 0.52, 0.55, "#7a3326", 0, 4.62, 3.3, 0, true);
+    tiledRoof(g, 11.8, 1.7, 0.62, 5.14, 3.3);
+    sign(g, "東市", "EAST MARKET", 0, 4.88, 3.64, 3.3, 0.88, { bg: "#8c2f24", fg: "#f2e3bc" });
+    sign(g, "市", "MARKET", -4.8, 3.4, 3.72, 1.15, 0.72, { bg: "#3a2c22" });
+    addCollider("market", 0, 4.88, 3.3, 11.2, 0.55, 0.55);
+    lanternString(g, -1, 4.15, 401);
+    lanternString(g, -5, 4.3, 402);
+    backdropHouses(g, 403, -14.5, 0, 7, 17); // roofline behind north shops
+    skyProps(g, 404);
+    scatterFloor(g, 405, 15.4, 3.2, -10.6, 90);
+    lowFg(g, 406);
     // north permanent shops: timber fronts, tiled roofs, sign boards, counters
     const shops: { x: number; zh: string; en: string; c: string; h: number }[] = [
       { x: -6.3, zh: "酒", en: "WINE", c: "#8c4a3a", h: 3.6 },
@@ -3011,15 +3289,14 @@ export function buildEnvironment(
     // after-drop jar on display stand (officials laughed here; ball in toad)
     box(g, 2.5, 0.3, 2.5, texMat("paving", TEX.paving(), 2, 2), 0.55, 0.1, -1.35, 0.06, true);
     addJar(g, "market", 0.55, 0.4, -1.35, { scale: 0.94 });
-    sign(g, "東市", "EAST MARKET", -8.15, 3.3, -4.6, 2.6, 1.0, { posts: true, ry: 0.42 });
     // street life + furniture
     place(A, g, "oxCart", -7.3, -1.5, { ry: 0.55, seed: 86 });
     place(A, g, "barrow", 5.2, -0.9, { ry: -0.65 });
-    place(A, g, "waterStation", 8.15, -4.9, { seed: 87 });
-    place(A, g, "noticeBoard", 8.35, -6.7, { ry: -0.3, seed: 88 });
+    place(A, g, "waterStation", 6.85, -4.9, { seed: 87 });
+    place(A, g, "noticeBoard", 6.95, -6.7, { ry: -0.9, seed: 88 });
     place(A, g, "birdcages", -0.4, -6.35, { y: 3.6, seed: 89 });
     place(A, g, "carryingPoles", -3.6, -1.15, { ry: 0.4 });
-    place(A, g, "carryingPoles", 7.6, -1.7, { ry: -0.8 });
+    place(A, g, "carryingPoles", 6.7, -1.7, { ry: -0.8 });
     for (const bx of [-8.3, -3.9, 4.4, 8.6]) { // bollards + tethering posts
       cyl(g, 0.17, 0.21, 0.72, "#8a8578", bx, 0, -2.35, 11, true);
       ball(g, 0.17, "#9a958a", bx, 0.78, -2.35, 0.75);
@@ -3027,7 +3304,7 @@ export function buildEnvironment(
       torus(g, 0.11, 0.022, "#4a4038", bx + 0.55, 0.92, -2.42);
     }
     // cross-alley depth cue: wellhead + laundry between shops (far left)
-    const alley = grp(g, -8.7, 0, -8.6, 0.3);
+    const alley = grp(g, -6.95, 0, -5.1, 0.3);
     cyl(alley, 0.55, 0.62, 0.75, texMat("paving", TEX.paving()), 0, 0, 0, 13, true);
     ball(alley, 0.42, "#5e8a9a", 0, 0.72, 0, 0.25);
     tube(alley, [-0.8, 2.5, -0.4], [0.9, 2.65, -0.4], 0.018, "#a8905e");
@@ -3037,29 +3314,51 @@ export function buildEnvironment(
           side: THREE.DoubleSide })), -0.45 + i * 0.55, 2.08, -0.4);
       A.flags.push({ g: laundry as unknown as THREE.Group, phase: i * 2.2, amp: 0.12 });
     }
-    // market gate arch + drum tower behind (far end, still — nobody knows)
-    const gateArch = grp(g, 10.6, 0, -6.2, -0.55);
-    for (const sx of [-1.9, 1.9]) cyl(gateArch, 0.2, 0.24, 4.3, "#8c3a2a", sx, 0, 0, 12);
-    box(gateArch, 5.0, 0.5, 0.55, "#7a3326", 0, 4.3, 0, 0, true);
-    tiledRoof(gateArch, 5.6, 1.7, 0.7, 4.8, 0);
-    sign(gateArch, "市", "MARKET", 0, 3.55, 0.38, 1.7, 0.95, { bg: "#8c2f24", fg: "#f2e3bc" });
-    const drumTower = grp(g, 13.2, 0, -11.5);
-    box(drumTower, 3.4, 5.6, 3.2, texMat("rammed", TEX.rammed(), 2, 3), 0, 0, 0, 0, true);
-    box(drumTower, 4.1, 2.1, 3.9, "#e0d4ba", 0, 5.6, 0, 0, true);
-    cyl(drumTower, 0.85, 0.85, 0.95, "#a63a2a", 0, 6.15, 1.55, 18, true).rotation.x = Math.PI / 2;
-    ball(drumTower, 0.78, "#e8dfce", 0, 6.62, 2.05, 1, 1, 0.2);
-    tiledRoof(drumTower, 5.0, 4.7, 1.3, 7.7, 0);
+    // drum tower, north-east corner of the square (still — nobody knows)
+    const drumTower = grp(g, 6.9, 0, -10.9);
+    box(drumTower, 3.2, 5.6, 3.0, texMat("rammed", TEX.rammed(), 2, 3), 0, 0, 0, 0, true);
+    box(drumTower, 3.9, 2.1, 3.7, "#e0d4ba", 0, 5.6, 0, 0, true);
+    cyl(drumTower, 0.85, 0.85, 0.95, "#a63a2a", 0, 6.15, 1.45, 18, true).rotation.x = Math.PI / 2;
+    ball(drumTower, 0.78, "#e8dfce", 0, 6.62, 1.95, 1, 1, 0.2);
+    tiledRoof(drumTower, 4.8, 4.5, 1.3, 7.7, 0);
     drumTower.traverse((o) => { o.castShadow = false; });
+    addCollider("market", 6.9, 3.8, -10.9, 3.4, 7.6, 3.2);
     // foreground parallax: cart wheel/firewood L, garlic top, awning pole R
-    fg(g, "marketOxCart", place(A, g, "oxCart", -5.9, 3.35, { ry: 1.15, seed: 99 }));
-    fg(g, "marketGarlic", place(A, g, "vegStall", 5.4, 3.5, { ry: -0.4, seed: 100 }));
+    fg(g, "marketOxCart", place(A, g, "oxCart", -5.9, 3.25, { ry: 1.15, seed: 99 }));
+    fg(g, "marketGarlic", place(A, g, "vegStall", 5.5, 3.25, { ry: -0.4, seed: 100 }));
     fg(g, "marketStallEdge", place(A, g, "marketStall", 6.3, 3.3, { ry: -0.55, c: "#44586e", seed: 101 }));
-    fg(g, "marketBirdcage", place(A, g, "birdcages", -4.7, 3.3, { y: 3.9, seed: 102 }));
+    fg(g, "marketBirdcage", place(A, g, "birdcages", -5.1, 3.25, { y: 3.9, seed: 102 }));
+    fg(g, "marketAwningBack", place(A, g, "marketStall", -6.4, 3.25, { ry: Math.PI - 0.3, c: "#a85a3c", seed: 113 }));
   }
 
-  // ================= x=64 WEST GATE + MESSENGER ROAD =================
+  // ================= x=64 WEST GATE ROAD =================
   {
     const g = station("gate");
+    // road strip through the gate + millet fields either side (no slab):
+    // the road is the story here, fields fill everything beside it
+    const roadStrip = box(g, 3.7, 0.14, 13.6, texMat("paving", TEX.paving(), 1.4, 7),
+      0, -0.05, -2.8, 0, true); // z +4 .. -9.6, into the passage
+    roadStrip.castShadow = false;
+    const roadWest = box(g, 2.6, 0.12, 6.6, texMat("paving", TEX.paving(), 1, 4),
+      0, -0.06, -12.9); // narrowing beyond the gate
+    roadWest.castShadow = false;
+    for (const sx of [-1, 1]) {
+      const field = box(g, 6.8, 0.12, 12.4, sx < 0
+        ? texMat("loess", TEX.loess(), 4, 6) : mat("#a8a86e"),
+        sx * 5.85, -0.14, -2.4);
+      field.castShadow = false;
+      const drain = box(g, 0.42, 0.1, 9.2, "#6a563e", sx * 2.12, -0.02, -0.6);
+      drain.castShadow = false;
+      box(g, 0.22, 0.16, 9.2, texMat("paving", TEX.paving(), 1, 8), sx * 2.42, -0.02, -0.6);
+    }
+    for (const [mx, mz, ms] of [[-5.2, -1.8, 1.15], [5.4, -2.0, 1.1],
+      [-8.4, -5.9, 1.2], [8.6, -5.7, 1.15], [-5.6, 1.6, 1.0], [6.0, 1.4, 1.05]] as const)
+      place(A, g, "milletPatch", mx, mz, { s: ms, ry: mx * 0.06, seed: 420 + Math.floor(mx * 3 + mz) });
+    floorDecal(g, 2.35, -2.9, 2.2, 2.2, "#3a3648", 0.28, 0.1); // jar AO
+    practical(g, -1.65, 2.6, -2.6, "#ffd9a0", 16, 0.05, 1.7); // map board glow
+    skyProps(g, 430);
+    scatterFloor(g, 431, 17, 3.4, -8.6, 70);
+    lowFg(g, 432);
     // massive rammed-earth city wall (battered, compaction bands) with gate gap
     for (const sx of [-1, 1]) {
       const wallSeg = box(g, 11.5, 7.6, 2.6, texMat("rammed", TEX.rammed(), 6, 4),
@@ -3160,7 +3459,7 @@ export function buildEnvironment(
     place(A, g, "milletPatch", -7.6, -3.4, { ry: 0.15, seed: 106 });
     place(A, g, "milletPatch", 8.2, -3.2, { ry: -0.1, seed: 107 });
     place(A, g, "scarecrow", -6.4, -2.2, { ry: 0.4, seed: 108 });
-    place(A, g, "farmerHut", 9.3, -6.9, { ry: -0.42, s: 0.95, seed: 109 });
+    place(A, g, "farmerHut", -9.2, -7.0, { ry: 0.42, s: 0.95, seed: 109 });
     place(A, g, "brokenWheel", -5.15, -1.35, { ry: 0.7 });
     place(A, g, "deadTree", 7.15, -5.3, { s: 1.05, ry: 0.4 });
     for (const [tx, tz, ts] of [[-9.5, -5.6, 1.0], [11.5, -4.6, 0.92], [-12.5, -4.2, 1.08]] as const)
@@ -3174,7 +3473,7 @@ export function buildEnvironment(
     cyl(g, 0.17, 0.13, 0.26, "#8a6a4a", -5.15, 0.55, -0.75, 10, true);
     tube(g, [-5.6, 0.95, -1.1], [-5.15, 0.82, -0.75], 0.016, "#a8905e");
     // relay station compound mid-distance (north side)
-    const relay = grp(g, -11.8, 0, -8.2, 0.34);
+    const relay = grp(g, 8.7, 0, -7.7, -0.34); // east side, inside the set
     box(relay, 5.6, 2.1, 0.5, texMat("rammed", TEX.rammed(), 3, 1), 0, 0, -2.0, 0, true);
     box(relay, 0.5, 2.1, 4.4, texMat("rammed", TEX.rammed(), 2, 1), -2.8, 0, 0, 0, true);
     box(relay, 0.5, 2.1, 4.4, texMat("rammed", TEX.rammed(), 2, 1), 2.8, 0, 0, 0, true);
@@ -3207,25 +3506,161 @@ export function buildEnvironment(
     }
     // foreground parallax: milestone edge, tree trunk, millet heads, trough
     fg(g, "gateMilestone", place(A, g, "milestone", -5.15, 3.3, { s: 1.3, ry: 0.3 }));
-    fg(g, "gateTree", place(A, g, "roadTree", 5.65, 3.35, { s: 1.18, seed: 111 }));
-    fg(g, "gateMillet", place(A, g, "milletPatch", 4.55, 3.85, { ry: 0.3, seed: 112 }));
-    fg(g, "gateTrough", place(A, g, "horseTrough", -4.65, 3.7, { ry: 0.45 }));
+    fg(g, "gateTree", place(A, g, "roadTree", 5.65, 3.25, { s: 1.18, seed: 111 }));
+    fg(g, "gateMillet", place(A, g, "milletPatch", 5.1, 3.25, { ry: 0.3, seed: 112 }));
+    fg(g, "gateTrough", place(A, g, "horseTrough", -5.1, 3.25, { ry: 0.45 }));
   }
 
-  // ---------- drop state by u (pure; shared by update + dropStateAt) ----------
-  const dropStateAt = (u: number): Record<StationKey, number> => {
-    // palace cold-open preview: falls, lands, then seated again for unveiling
-    const cold = u < DROP.coldOpenStart ? 0
-      : u < DROP.coldOpenEnd ? smooth(DROP.coldOpenStart, DROP.coldOpenEnd, u)
-      : u < 0.055 ? 1 - smooth(DROP.coldOpenEnd + 0.008, 0.055, u) : 0;
-    const hall = smooth(DROP.dropStart, DROP.dropEnd, u);
-    return {
-      palace: cold,
-      workshop: 0, // assembly: every ball seated / in dish, nothing drops
-      jarHall: hall,
-      market: 1, // after-drop: west ball resting in west toad
-      gate: 1,
+  // ================= x=80 OBSERVATORY TERRACE (night, new set) =================
+  {
+    const g = station("terrace");
+    // stone-slab rooftop: parapet on 3 sides, low south parapet segments
+    // (centre open for camera), star-chart inlay, jar installation copy,
+    // armillary + gnomon, city lights + west road lanterns below, stars
+    floorSlab(g, 15, 14.5, -3.75, texMat("paving", TEX.paving(), 7, 7), 0);
+    // parapets with tile coping
+    const parapet = (cx: number, cz: number, w: number, d: number, h: number) => {
+      box(g, w, h, d, texMat("rammed", TEX.rammed(), Math.max(2, Math.round(w / 2)), 1),
+        cx, 0, cz, 0, true);
+      box(g, w === 0.55 ? 0.85 : w + 0.25, 0.16, d === 0.55 ? 0.85 : d + 0.25,
+        texMat("rooftile", TEX.roofTile(), Math.max(2, Math.round(w / 1.6)), 1),
+        cx, h, cz);
+      addCollider("terrace", cx, h / 2, cz, w, h, d);
     };
+    parapet(0, -10.8, 15, 0.55, 1.05); // north
+    parapet(-7.2, -3.75, 0.55, 14.5, 1.05); // west
+    parapet(7.2, -3.75, 0.55, 14.5, 1.05); // east
+    parapet(-4.9, 3.4, 5.2, 0.55, 0.55); // south-west segment (FG edge)
+    parapet(4.9, 3.4, 5.2, 0.55, 0.55); // south-east segment
+    for (const [px, pz] of [[-7.2, -10.8], [7.2, -10.8], [-7.2, 3.4], [7.2, 3.4]] as const) {
+      box(g, 0.7, 1.35, 0.7, "#8a8578", px, 0, pz, 0, true);
+      ball(g, 0.3, "#9a958a", px, 1.5, pz, 0.8);
+    }
+    // star-chart inlay: dark disc, pale rings, 8 direction ticks
+    cyl(g, 2.65, 2.75, 0.05, "#2e3448", 0, 0.01, -1.7, 36, true);
+    for (const rr of [2.45, 1.8, 1.1]) {
+      const ring = torus(g, rr, 0.028, basic("#d9c7a7", 0.9), 0, 0.075, -1.7, Math.PI / 2);
+      ring.castShadow = false;
+    }
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      box(g, 0.1, 0.04, 0.5, basic("#e8c87a", 0.95),
+        Math.sin(a) * 2.12, 0.06, -1.7 + Math.cos(a) * 2.12, a);
+      ball(g, 0.07, basic("#f2e3bc", 0.95),
+        Math.sin(a) * 1.45, 0.09, -1.7 + Math.cos(a) * 1.45).castShadow = false;
+    }
+    place(A, g, "hempMat", 0, -1.7, { y: 0.09, s: 1.15 });
+    // jar installation copy on circular plinth (ball syncs with all copies)
+    cyl(g, 1.95, 2.1, 0.18, texMat("paving", TEX.paving(), 4, 1), 0, 0, -4.7, 28, true);
+    addJar(g, "terrace", 0, 0.18, -4.7, { scale: 1.12 });
+    addCollider("terrace", 0, 1.2, -4.7, 3.4, 2.4, 3.4);
+    floorDecal(g, 0, -4.7, 2.6, 2.6, "#141a2e", 0.4, 0.03);
+    // instruments: armillary hero, gnomon (moved from jar hall), sighting tube
+    place(A, g, "armillary", 3.2, -6.7, { s: 1.3, seed: 501 });
+    addCollider("terrace", 3.2, 1.4, -6.7, 2.2, 2.8, 2.2);
+    place(A, g, "gnomon", -3.4, -6.9, { ry: 0.2 });
+    addCollider("terrace", -3.4, 1.3, -7.3, 1.2, 2.6, 2.6);
+    const sight = grp(g, -1.6, 0, -9.7, 0.15); // Han sighting tube to the sky
+    cyl(sight, 0.34, 0.42, 0.5, "#8a8578", 0, 0, 0, 12, true);
+    cyl(sight, 0.09, 0.11, 1.05, "#6f5c34", 0, 0.5, 0, 10);
+    const tubeMesh = cyl(sight, 0.085, 0.105, 2.3, "#a87a3a", 0, 1.35, -0.55, 12, true);
+    tubeMesh.rotation.x = 0.72;
+    torus(sight, 0.13, 0.025, "#c99a4e", 0, 2.12, -1.28, 0.72);
+    ball(sight, 0.06, basic("#f2e3bc", 0.95), 0, 2.16, -1.32).castShadow = false;
+    // corner shed (threshold): scroll shelves inside, lamp glow, ajar door
+    const shed = grp(g, -6.0, 0, -9.55);
+    box(shed, 3.2, 2.9, 0.45, texMat("rammed", TEX.rammed(), 2, 2), 0, 0, -1.35, 0, true);
+    box(shed, 0.45, 2.9, 3.1, texMat("rammed", TEX.rammed(), 2, 2), -1.45, 0, 0, 0, true);
+    box(shed, 0.45, 2.9, 3.1, texMat("rammed", TEX.rammed(), 2, 2), 1.45, 0, 0, 0, true);
+    box(shed, 1.05, 2.9, 0.4, texMat("whitewash", TEX.whitewash(), 1, 2), -1.1, 0, 1.45, 0, true);
+    box(shed, 1.05, 2.9, 0.4, texMat("whitewash", TEX.whitewash(), 1, 2), 1.1, 0, 1.45, 0, true);
+    box(shed, 3.3, 0.65, 0.42, texMat("whitewash", TEX.whitewash(), 2, 1), 0, 2.25, 1.45, 0, true);
+    const shedGlow = mesh(shed, geo("shedGlow", () => new THREE.PlaneGeometry(1.05, 2.2)),
+      basic("#ffca7a", 0.9), 0, 1.12, 1.2);
+    shedGlow.castShadow = false;
+    const shedDoor = box(shed, 0.09, 2.2, 0.95, "#5a2e24", 0.62, 0, 1.72, 0, true);
+    shedDoor.rotation.y = -0.75;
+    tiledRoof(shed, 4.1, 3.9, 0.95, 2.9, 0);
+    place(A, shed, "scrollShelf", -0.75, -0.85, { seed: 502 }).scale.setScalar(0.8);
+    place(A, shed, "oilLamp", 0.85, 0.5, { seed: 503 });
+    sign(g, "靈臺", "LINGTAI · OBSERVATORY", -6.0, 3.35, -7.95, 2.9, 0.82, { bg: "#2e3448" });
+    addCollider("terrace", -6.0, 1.6, -9.55, 3.4, 3.2, 3.4);
+    // star map board against north parapet + desk/charts + water clock
+    const mapBoard = grp(g, 5.9, 0, -10.25, -0.12);
+    box(mapBoard, 2.5, 1.9, 0.12, "#5a4632", 0, 0.55, 0, 0, true);
+    const mapFace = mesh(mapBoard, geo("terraceStarMap", () => new THREE.PlaneGeometry(2.3, 1.7)),
+      new THREE.MeshBasicMaterial({ map: TEX.starMap() }), 0, 1.5, 0.075);
+    mapFace.castShadow = false;
+    for (const sx of [-1.05, 1.05]) box(mapBoard, 0.13, 0.6, 0.13, "#6e4a2f", sx, 0, 0.25);
+    place(A, g, "deskSet", -4.6, -4.2, { ry: 0.25, seed: 504 });
+    place(A, g, "waterClock", 5.7, -8.5, { ry: -0.3, seed: 505 });
+    place(A, g, "waterBowl", 1.95, -3.15, { seed: 506 }); // stars reflected
+    place(A, g, "brazier", -5.8, -2.6, { seed: 507 });
+    place(A, g, "pineTree", 6.35, -9.55, { s: 0.95, seed: 508 });
+    place(A, g, "courtBanner", 6.55, -5.4, { s: 0.9, seed: 509 });
+    place(A, g, "stoneLantern", -6.6, 2.6, { seed: 510 });
+    place(A, g, "stoneLantern", 6.6, 2.6, { seed: 511 });
+    for (const [lx, lz, ls] of [[-4.5, -3, 512], [4.5, -3, 513], [0.6, -8.9, 514]] as const) {
+      place(A, g, "oilLamp", lx, lz, { seed: ls });
+      floorDecal(g, lx, lz, 1.5, 1.5, "#f0a84e", 0.3);
+    }
+    place(A, g, "hangingLantern", -4.35, -7.9, { y: 3.6, seed: 515 });
+    practical(g, 0, 3.0, -4.2, "#ffca7a", 30, 0.12, 0.4); // lamp pool
+    practical(g, -6.0, 1.8, -8.6, "#ffb45e", 16, 0.18, 2.4); // shed glow
+    // city below: dark roof ridges + lit windows, west road lantern line
+    backdropHouses(g, 520, -15.5, -3.4, 8, 24, true);
+    backdropHouses(g, 521, -22, -5.6, 7, 30, true);
+    const roadLights: Inst[] = [];
+    for (let i = 0; i < 14; i++)
+      roadLights.push({ x: -3.5 - i * 1.55, y: -2.6 - i * 0.32, z: -14.5 - i * 1.35,
+        s: 1 - i * 0.045 });
+    const rl = instanced(g, geo("roadLantern", () => new THREE.SphereGeometry(0.17, 9, 7)),
+      basic("#ffd98a", 0.96), roadLights);
+    rl.castShadow = false;
+    // stars + moon (scoped to terrace; sky dome/fog stay with lights.ts)
+    {
+      const n = 420, pos = new Float32Array(n * 3), sr = rngOf(999);
+      for (let i = 0; i < n; i++) {
+        pos[i * 3] = (sr() - 0.5) * 76;
+        pos[i * 3 + 1] = 7 + sr() * 30;
+        pos[i * 3 + 2] = -26 - sr() * 30;
+      }
+      const starGeo = new THREE.BufferGeometry();
+      starGeo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+      const stars = new THREE.Points(starGeo, new THREE.PointsMaterial({
+        color: new THREE.Color("#f4f0e2"), size: 0.14, transparent: true,
+        opacity: 0.92, depthWrite: false }));
+      stars.castShadow = false;
+      g.add(stars);
+      const moon = ball(g, 1.55, basic("#eef0e4", 0.98), -15, 19.5, -52, 1, 1, 0.18);
+      moon.castShadow = false;
+      const halo = ball(g, 2.5, basic("#cdd8f0", 0.22), -15, 19.5, -52.6, 1, 1, 0.12);
+      halo.castShadow = false;
+    }
+    skyProps(g, 530); // night clouds drift over the terrace
+    scatterFloor(g, 531, 14.4, 3.1, -10.4, 45);
+    lowFg(g, 532);
+    // FG occluders: sighting rings BR, lamp BL, pine edge — all |x|>=4.8
+    const fgRings = grp(g, 5.7, 0, 3.15);
+    cyl(fgRings, 0.3, 0.38, 0.4, "#8a8578", 0, 0, 0, 12, true);
+    cyl(fgRings, 0.07, 0.09, 1.5, "#6f5c34", 0, 0.4, 0, 9);
+    const ringSway = grp(fgRings, 0, 2.35, 0);
+    const ringGrp = grp(ringSway, 0, 0, 0);
+    ringGrp.rotation.z = 0.5;
+    torus(ringGrp, 0.72, 0.04, "#a87a3a", 0, 0, 0, Math.PI / 2);
+    torus(ringGrp, 0.64, 0.035, "#d9a854", 0, 0, 0);
+    torus(ringGrp, 0.55, 0.03, "#8a5f2c", 0, 0, 0, 0.6, 0.8);
+    ball(ringGrp, 0.11, "#44586e", 0, 0, 0);
+    A.flags.push({ g: ringSway, phase: 5.3, amp: 0.045 });
+    fg(g, "terraceRings", fgRings);
+    fg(g, "terraceLamp", place(A, g, "oilLamp", -5.2, 3.25, { seed: 540 }));
+    fg(g, "terracePine", place(A, g, "pineTree", -6.1, 3.2, { s: 0.85, seed: 541, c: "ground" }));
+  }
+
+  // ---------- ball state by frame (pure; every jar copy syncs) ----------
+  const dropStateAt = (u: number): Record<StationKey, number> => {
+    const p = ballStateAtFrame(clamp01(u) * 1770).p;
+    return { palace: p, workshop: p, jarHall: p, market: p, gate: p, terrace: p };
   };
   jars.forEach((jar) => {
     jar.dropAt = (u: number) => dropStateAt(u)[jar.station as StationKey] ?? 0;
@@ -3234,10 +3669,11 @@ export function buildEnvironment(
   // ---------- update: pure function of (frame, u), absolute values ----------
   function update(frame: number, u: number): void {
     const t = frame / 30;
-    const uu = clamp01(u);
-    // tremor envelope: subtle, jar-hall window only (world trembles, camera never)
-    const tremor = smooth(DROP.tremorStart, DROP.dropStart, uu) *
-      (1 - smooth(DROP.dropEnd, DROP.dropEnd + 0.035, uu));
+    void u; // frame is the master clock; u kept for API compat
+    const ball = ballStateAtFrame(frame);
+    // tremor envelope around the drop (world trembles, camera never)
+    const tremor = smooth(700, BALL_RELEASE_FRAME, frame) *
+      (1 - smooth(BALL_LAND_FRAME, BALL_LAND_FRAME + 48, frame));
     for (const f of A.flags) {
       f.g.rotation.y = Math.sin(t * 2.1 + f.phase) * f.amp;
       f.g.rotation.z = Math.sin(t * 3.0 + f.phase * 1.7) * f.amp * 0.35;
@@ -3266,18 +3702,18 @@ export function buildEnvironment(
     }
     for (const c of A.clouds) c.g.position.x = c.x + Math.sin(t * 0.045 + c.phase) * 1.8;
     for (const b of A.birds) {
-      b.g.position.x = -16 + ((frame * 0.05 + b.off) % 104);
+      b.g.position.x = -14 + ((frame * 0.05 + b.off) % 28); // local to its set
       b.g.position.y = b.y + Math.sin(t * 1.5 + b.off) * 0.55;
       b.g.rotation.z = Math.sin(t * 7 + b.off) * 0.17;
       b.g.rotation.y = 0.12 * Math.sin(t * 0.6 + b.off);
     }
     if (A.armillary) {
       // hand-turned a few degrees in jar-hall beat, settles with overshoot wobble
-      const turn = smooth(0.4, 0.46, uu);
+      const turn = smooth(561, 700, frame); // jar-hall beat, before the drop
       A.armillary.rotation.y = turn * 0.55 + Math.sin(t * 2.4) * 0.012 * (1 - turn * 0.6);
     }
     if (A.bellows) {
-      const work = smooth(0.2, 0.26, uu) * (1 - smooth(0.34, 0.4, uu));
+      const work = smooth(396, 440, frame) * (1 - smooth(520, 561, frame)); // workshop shots
       A.bellows.rotation.z = -0.04 - work * (0.1 + 0.09 * Math.sin(t * 2.6));
     }
     if (A.lampChain)
@@ -3308,15 +3744,22 @@ export function buildEnvironment(
       (A.dustMotes.material as THREE.PointsMaterial).opacity = 0.5 + tremor * 0.3;
     }
     if (A.catTail) A.catTail.rotation.y = Math.sin(t * 1.9) * 0.16;
-    // hero jars: ball-drop state by u + workshop turntable inspection turn
-    const drops = dropStateAt(uu);
+    // hero jars: ball state by FRAME, identical on every copy (terrace
+    // shot-1 tremble -> seated -> f748 release -> f762 land -> resting)
     for (const jar of jars) {
-      setJarDrop(jar, drops[jar.station as StationKey] ?? 0);
+      setJarDrop(jar, ball.p, ball.tremble, frame);
       if (jar.turntable)
-        jar.turntable.rotation.y = -0.35 + smooth(0.18, 0.36, uu) * 1.15 + Math.sin(t * 0.3) * 0.02;
+        jar.turntable.rotation.y = -0.35 + smooth(380, 560, frame) * 1.15 + Math.sin(t * 0.3) * 0.02;
+    }
+    // practicals: furnace flicker syncs with bellows phase (sin t*2.6)
+    for (const pr of A.practicals) {
+      const bellowsPush = Math.max(0, Math.sin(t * 2.6 - 0.6));
+      pr.light.intensity = pr.base * (1 + pr.flicker *
+        (0.55 * bellowsPush + 0.3 * Math.sin(t * 11 + pr.phase) +
+         0.15 * Math.sin(t * 23 + pr.phase * 3) - 0.35));
     }
     // finale map line draws on + quake pulse; gate doors swing for messenger
-    const mapP = smooth(DROP.mapStart, DROP.mapEnd, uu);
+    const mapP = smooth(1287, 1400, frame); // direction line, shot 18
     A.mapLine.forEach((seg, i) => { seg.visible = i < mapP * A.mapLine.length; });
     if (A.mapPulse) {
       const pulse = 1 + 0.22 * Math.sin(t * 3.4) * mapP;
@@ -3324,12 +3767,26 @@ export function buildEnvironment(
       (A.mapPulse.material as THREE.MeshBasicMaterial).opacity = 0.25 + 0.6 * mapP;
     }
     if (A.gateDoors) {
-      const open = 0.16 + smooth(DROP.gateDoorsStart, DROP.gateDoorsEnd, uu) * 0.62;
+      const open = 0.16 + smooth(1131, 1287, frame) * 0.62; // messenger arrival
       A.gateDoors.l.rotation.y = -open;
       A.gateDoors.r.rotation.y = open;
     }
   }
   update(0, 0);
+
+  // visibility: only the active place renders (null = all, for QA stills)
+  const placeGroups: Record<PlaceId, THREE.Group> = {
+    palace: stationGroups.palace, workshop: stationGroups.workshop,
+    jarHall: stationGroups.jarHall, market: stationGroups.market,
+    westGate: stationGroups.gate, terrace: stationGroups.terrace,
+  };
+  const setPlace = (place: PlaceId | StationKey | null): void => {
+    const key: StationKey | null = place === null ? null
+      : place === "westGate" ? "gate" : place;
+    (Object.keys(stationGroups) as StationKey[]).forEach((k) => {
+      stationGroups[k].visible = key === null || k === key;
+    });
+  };
 
   let meshCount = 0;
   root.traverse((o) => { if ((o as THREE.Mesh).isMesh) meshCount++; });
@@ -3337,8 +3794,8 @@ export function buildEnvironment(
   if (helpers.onSign) signs.forEach((s) => helpers.onSign!(s));
   if (scene) scene.add(root);
   return {
-    root, update, meshCount, signs: [...signs], inventory,
-    jars, stationGroups, dropStateAt,
+    root, update, setPlace, colliders, meshCount, signs: [...signs], inventory,
+    jars, stationGroups, placeGroups, dropStateAt,
   };
 }
 export const ENVIRONMENT_INVENTORY = PROP_NAMES;

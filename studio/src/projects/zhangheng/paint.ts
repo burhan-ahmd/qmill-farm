@@ -52,6 +52,10 @@ export const PALETTE = {
 // lights.ts writes these uniforms every update(u); every paintedMaterial
 // shares the SAME uniform objects, so one write relights the whole scene.
 export const PAINT_LIGHT = {
+  /** sun/moon/lantern key direction (world, toward the light); lights.ts writes
+   *  it every update — same vector as directional light 0, exported so env
+   *  two-tone materials can sync to the shot preset (see ENV_TWOTONE). */
+  uSunDir: { value: new THREE.Vector3(-0.5, 0.82, 0.42).normalize() },
   uLitCol: { value: new THREE.Vector3(1.38, 1.33, 1.26) },
   uShadeCol: { value: new THREE.Vector3(0.47, 0.49, 0.55) },
   uShadeLift: { value: new THREE.Vector3(0.06, 0.061, 0.068) },
@@ -485,37 +489,172 @@ export const starMapTex = (seed = 103) =>
     g.fillRect(460, 324, 9, 9); g.fillRect(474, 324, 9, 9); g.fillRect(467, 338, 9, 9);
   });
 
-// ------------------------------------------------------------- station grade
-// Story timeline u in [0,1] (SCRIPT.md line stations): palace unveiling ->
-// workshop making -> jar hall drop -> market scepticism -> gate vindication.
-// u centres are the midpoints of each station's script share; lights.ts
-// blends presets across the same boundaries so light/sky/grade move together.
+// ------------------------------------------------- places, moments, grade
+// REDESIGN (SHOT_CONTRACT + REDESIGN_SHOTS + REDESIGN_PLACES): six separate
+// places, 24 hard-cut shots, each place at its own time of day. Light/grade
+// are a pure function of FRAME (u only derives the frame when the caller does
+// not pass one), so a hard cut changes the light instantly at the boundary
+// frame and the blend is smooth (smoothstep t01) inside the shot. No
+// cross-shot blending ever: shot N's last frame and shot N+1's first frame
+// are different moments on purpose.
+// This schedule mirrors REDESIGN_SHOTS.md frames; scene may pass the real
+// shotAt(frame) result ({id, place, f0, f1}) to gradeAt/lights.update and
+// then the shot's own f0/f1/place win — only the id->moment map is read
+// from here, so boundary tweaks in shots.ts cannot desync the light.
+
+export type PlaceId = "palace" | "workshop" | "jarHall" | "market" | "westGate" | "terrace";
+/** world x anchor per place (SHOT_CONTRACT; same values shots.ts exports) */
+export const PLACE_X: Record<PlaceId, number> = {
+  palace: 0, workshop: 16, jarHall: 32, market: 48, westGate: 64, terrace: 80,
+};
+/** 59.00 s at 30 fps (beats.ts TOTAL) — frame derivation from u */
+export const FRAME_COUNT = 1770;
+
+/** one lighting moment: a place at a time of day (lights.ts LIGHTS + GRADES) */
+export type MomentId =
+  | "palaceMorning" | "palaceLater"
+  | "workshopForge"
+  | "jarDusk" | "jarLanternNight" | "jarAfternoon"
+  | "marketMorning" | "westGateDawn" | "terraceNight";
+
+/** default moment per place (fallback when a shot id is unknown) */
+export const PLACE_MOMENT: Record<PlaceId, MomentId> = {
+  palace: "palaceMorning", workshop: "workshopForge", jarHall: "jarLanternNight",
+  market: "marketMorning", westGate: "westGateDawn", terrace: "terraceNight",
+};
+
+/** numeric drift inside a shot, lerped drift0 -> drift1 by smooth t01.
+ *  az/el in degrees added; *K are multipliers; star is added to starK. */
+export type LightDrift = Partial<{
+  az: number; el: number; hemiK: number; sunK: number;
+  litK: number; shadeK: number; star: number; glowK: number;
+}>;
+
+export type ShotLightDef = {
+  id: number; f0: number; f1: number; place: PlaceId;
+  from: MomentId; to: MomentId;
+  drift0?: LightDrift; drift1?: LightDrift;
+};
+
+/** 24 shots (REDESIGN_SHOTS.md table). Consecutive same-moment shots chain
+ *  their drift so the sun keeps moving across cuts inside one moment;
+ *  jarHall shots 11-12 (the drop) have from===to and zero drift — the
+ *  light must NOT change while the ball falls. */
+export const SHOT_LIGHTS: ShotLightDef[] = [
+  { id: 1, f0: 0, f1: 51, place: "terrace", from: "terraceNight", to: "terraceNight", drift0: { star: -0.15 }, drift1: { star: 0 } },
+  { id: 2, f0: 51, f1: 132, place: "palace", from: "palaceMorning", to: "palaceMorning", drift0: { el: -3, hemiK: 0.94 }, drift1: { el: 0, hemiK: 1 } },
+  { id: 3, f0: 132, f1: 192, place: "palace", from: "palaceMorning", to: "palaceMorning", drift0: { el: 0 }, drift1: { el: 2 } },
+  { id: 4, f0: 192, f1: 249, place: "palace", from: "palaceMorning", to: "palaceMorning", drift0: { el: 2 }, drift1: { el: 3.5 } },
+  { id: 5, f0: 249, f1: 327, place: "palace", from: "palaceMorning", to: "palaceMorning", drift0: { el: 3.5 }, drift1: { el: 5, hemiK: 1.05 } },
+  { id: 6, f0: 327, f1: 396, place: "workshop", from: "workshopForge", to: "workshopForge", drift0: { litK: 0.94 }, drift1: { litK: 1.02 } },
+  { id: 7, f0: 396, f1: 477, place: "workshop", from: "workshopForge", to: "workshopForge", drift0: { litK: 1.02 }, drift1: { litK: 1.06 } },
+  { id: 8, f0: 477, f1: 561, place: "workshop", from: "workshopForge", to: "workshopForge", drift0: { litK: 1.06, shadeK: 1 }, drift1: { litK: 0.98, shadeK: 0.88 } },
+  { id: 9, f0: 561, f1: 639, place: "jarHall", from: "jarDusk", to: "jarDusk", drift0: { el: 2, star: -0.1 }, drift1: { el: -2.5, star: 0.08, hemiK: 0.92 } },
+  { id: 10, f0: 639, f1: 738, place: "jarHall", from: "jarDusk", to: "jarLanternNight", drift0: { el: -2.5 }, drift1: {} },
+  { id: 11, f0: 738, f1: 792, place: "jarHall", from: "jarLanternNight", to: "jarLanternNight" },
+  { id: 12, f0: 792, f1: 873, place: "jarHall", from: "jarLanternNight", to: "jarLanternNight" },
+  { id: 13, f0: 873, f1: 948, place: "market", from: "marketMorning", to: "marketMorning", drift0: { el: -2 }, drift1: { el: 0 } },
+  { id: 14, f0: 948, f1: 1032, place: "market", from: "marketMorning", to: "marketMorning", drift0: { el: 0 }, drift1: { el: 2.5, hemiK: 1.04 } },
+  { id: 15, f0: 1032, f1: 1131, place: "jarHall", from: "jarAfternoon", to: "jarAfternoon", drift0: { el: 2 }, drift1: { el: 0 } },
+  { id: 16, f0: 1131, f1: 1206, place: "westGate", from: "westGateDawn", to: "westGateDawn", drift0: { el: -2, star: 0.12 }, drift1: { el: 0, star: 0 } },
+  { id: 17, f0: 1206, f1: 1287, place: "westGate", from: "westGateDawn", to: "westGateDawn", drift0: { el: 0 }, drift1: { el: 2 } },
+  { id: 18, f0: 1287, f1: 1365, place: "westGate", from: "westGateDawn", to: "westGateDawn", drift0: { el: 2 }, drift1: { el: 4, hemiK: 1.08, glowK: 0.9 } },
+  { id: 19, f0: 1365, f1: 1428, place: "jarHall", from: "jarAfternoon", to: "jarAfternoon", drift0: { el: -3, az: -4 }, drift1: { el: -5, az: -7, litK: 1.03 } },
+  { id: 20, f0: 1428, f1: 1491, place: "palace", from: "palaceLater", to: "palaceLater", drift0: { hemiK: 0.97 }, drift1: { hemiK: 1.02 } },
+  { id: 21, f0: 1491, f1: 1560, place: "terrace", from: "terraceNight", to: "terraceNight", drift0: { star: -0.08 }, drift1: { star: 0 } },
+  { id: 22, f0: 1560, f1: 1617, place: "terrace", from: "terraceNight", to: "terraceNight" },
+  { id: 23, f0: 1617, f1: 1686, place: "terrace", from: "terraceNight", to: "terraceNight", drift0: { glowK: 1 }, drift1: { glowK: 1.15 } },
+  { id: 24, f0: 1686, f1: 1770, place: "terrace", from: "terraceNight", to: "terraceNight", drift0: { star: 0, hemiK: 1 }, drift1: { star: 0.1, hemiK: 0.94 } },
+];
+
+/** structural subset of shots.ts ShotDef — pass shotAt(frame).shot directly */
+export type ShotLike = { id: number; place: PlaceId; f0: number; f1: number };
+
+export type LightSchedule = {
+  shotId: number; place: PlaceId; from: MomentId; to: MomentId;
+  /** smoothstepped position inside the shot, 0 at its first frame */
+  t01: number; rawT: number;
+  drift0: LightDrift; drift1: LightDrift;
+};
+
+const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
+const smooth01 = (x: number) => { const t = clamp01(x); return t * t * (3 - 2 * t); };
+
+/** frame (+ optional real shot from shotAt) -> which moments to blend.
+ *  Pure/deterministic; hard cut = the boundary frame already belongs to
+ *  the next shot (f0 inclusive), so light changes exactly on the cut. */
+export function lightScheduleAt(frame: number, shot?: ShotLike): LightSchedule {
+  const f = Math.min(FRAME_COUNT, Math.max(0, frame));
+  const def = shot
+    ? SHOT_LIGHTS.find((s) => s.id === shot.id)
+    : SHOT_LIGHTS.find((s) => f >= s.f0 && f < s.f1) ?? SHOT_LIGHTS[SHOT_LIGHTS.length - 1];
+  const f0 = shot ? shot.f0 : def ? def.f0 : 0;
+  const f1 = shot ? shot.f1 : def ? def.f1 : FRAME_COUNT;
+  const place = shot ? shot.place : def ? def.place : "terrace";
+  const rawT = clamp01((f - f0) / Math.max(1, f1 - f0));
+  return {
+    shotId: shot ? shot.id : def ? def.id : SHOT_LIGHTS.length,
+    place,
+    from: def ? def.from : PLACE_MOMENT[place],
+    to: def ? def.to : PLACE_MOMENT[place],
+    t01: smooth01(rawT), rawT,
+    drift0: def?.drift0 ?? {}, drift1: def?.drift1 ?? {},
+  };
+}
+
+/** callers pass (u), (u, frame), (u, frame, shot) or (u, place, shot) —
+ *  scene.tsx uses the last form; all resolve to the same schedule */
+export type FrameOrPlaceOrShot = number | PlaceId | ShotLike;
+export function lightScheduleAtU(u: number, a?: FrameOrPlaceOrShot, shot?: ShotLike): LightSchedule {
+  const shotObj = shot ?? (a && typeof a === "object" ? a : undefined);
+  const frame = typeof a === "number" ? a : Math.round(clamp01(u) * FRAME_COUNT);
+  const sched = lightScheduleAt(frame, shotObj);
+  // place-only call (no shot): honour the place's default moment
+  if (typeof a === "string" && !shotObj && sched.place !== a) {
+    return { ...sched, place: a, from: PLACE_MOMENT[a], to: PLACE_MOMENT[a], drift0: {}, drift1: {} };
+  }
+  return sched;
+}
+
+// ------------------------------------------- env two-tone sync (shared)
+// environment.ts carries its own twoTone patch with FIXED sun/warm/cool
+// uniforms (REDESIGN_PLACES §5.3: at night props would stay morning-lit).
+// lights.ts writes these shared uniform objects every update from the shot
+// preset; environment only has to import ENV_TWOTONE and Object.assign it
+// into its shader uniforms instead of its local shadeUniforms — one line,
+// no API change. Until then characters (paintedMaterial) are already synced
+// via PAINT_LIGHT + directional light 0, and env Lambert props still get
+// the per-place sun/hemi/practical from the rig.
+export const ENV_TWOTONE = {
+  uSunDir: PAINT_LIGHT.uSunDir,
+  uWarm: { value: new THREE.Color(1.15, 1.05, 0.9) },
+  uCool: { value: new THREE.Color(0.64, 0.7, 0.92) },
+};
+
+// ------------------------------------------------- legacy station blend
+// Kept for API compatibility (old callers / debug): u-centres are now only
+// approximate — the shot schedule above is the source of truth.
 export const STATIONS = [
   { name: "palace", u: 0.08 },
   { name: "workshop", u: 0.27 },
   { name: "jarHall", u: 0.46 },
   { name: "market", u: 0.65 },
-  { name: "gate", u: 0.88 },
+  { name: "westGate", u: 0.88 },
+  { name: "terrace", u: 0.97 },
 ] as const;
-export type StationName = (typeof STATIONS)[number]["name"];
-/** half-width of the smooth blend window around each station boundary */
+export type StationName = PlaceId;
 export const BLEND = 0.035;
 
-/** blend weights over STATIONS at timeline u (smoothstep across boundaries, sums to 1) */
+/** blend weights over STATIONS at timeline u (legacy; sums to 1) */
 export function stationWeights(u: number): number[] {
   const w = STATIONS.map(() => 0);
-  const x = Math.min(1, Math.max(0, u));
+  const x = clamp01(u);
   for (let i = 0; i < STATIONS.length - 1; i++) {
     const b = (STATIONS[i].u + STATIONS[i + 1].u) / 2;
-    if (x < b - BLEND) {
-      w[i] = 1;
-      return w;
-    }
+    if (x < b - BLEND) { w[i] = 1; return w; }
     if (x < b + BLEND) {
-      const t = (x - (b - BLEND)) / (2 * BLEND);
-      const s = t * t * (3 - 2 * t);
-      w[i] = 1 - s;
-      w[i + 1] = s;
+      const s = smooth01((x - (b - BLEND)) / (2 * BLEND));
+      w[i] = 1 - s; w[i + 1] = s;
       return w;
     }
   }
@@ -523,6 +662,7 @@ export function stationWeights(u: number): number[] {
   return w;
 }
 
+// ------------------------------------------------------------------ grade
 export type Grade = {
   sat: [number, number, number];
   saturation: [number, number, number]; // alias of sat
@@ -535,62 +675,82 @@ export type Grade = {
   amount: number;
 };
 
-// Grade philosophy (Eratosthenes lesson): gentle S + modest sat trim only;
-// earthy Han albedos start muted, so mid sat ~1.0 keeps vermilion/bronze
-// alive while shadow sat <1 stops shade pixels clipping. Gate dusk lifts
-// blacks/mids so the finale jar/map never go dark.
+// Grade philosophy (Eratosthenes lesson): gentle S + modest sat trim only.
+// Dark moments (forge / lantern night / terrace) lift blacks+mids so faces
+// read; the grade changes on the hard cut with the light, blends only
+// inside a shot whose moment itself changes (shot 10 dusk -> lantern).
 type GradeCore = Omit<Grade, "saturation" | "vignette">;
-const GRADES: Record<StationName, GradeCore> = {
-  palace: { // clear morning ceremony
+const GRADES: Record<MomentId, GradeCore> = {
+  palaceMorning: { // cool ceremony, shafts warm
     sat: [0.92, 1.0, 1.02], ky: [0.01, 0.11, 0.29, 0.6, 0.835, 0.945, 1],
-    tintS: [0.004, 0.0], tintM: [0, 0], tintH: [0.002, 0.002], vig: [0.12, 0.46], amount: 1,
+    tintS: [0.002, 0.002], tintM: [0, 0], tintH: [0.002, 0.002], vig: [0.14, 0.44], amount: 1,
   },
-  workshop: { // smoky amber interior, fire is the saturation source
-    sat: [0.9, 0.98, 1.0], ky: [0.012, 0.115, 0.3, 0.61, 0.84, 0.95, 1],
-    tintS: [0.006, -0.002], tintM: [0.001, 0.0], tintH: [-0.002, 0.003], vig: [0.15, 0.44], amount: 1,
+  palaceLater: { // flatter, humbler — less contrast, less sat
+    sat: [0.92, 0.98, 1.0], ky: [0.016, 0.125, 0.305, 0.605, 0.84, 0.95, 1],
+    tintS: [0.003, 0.001], tintM: [0, 0], tintH: [0.001, 0.001], vig: [0.12, 0.46], amount: 1,
   },
-  jarHall: { // still noon, brightest/flattest — light must NOT dramatise the drop
+  workshopForge: { // darkest set: lifted blacks, warm shadows, fire sat
+    sat: [0.9, 1.0, 1.03], ky: [0.03, 0.145, 0.325, 0.615, 0.845, 0.95, 1],
+    tintS: [0.01, -0.004], tintM: [0.002, -0.001], tintH: [-0.002, 0.003], vig: [0.2, 0.4], amount: 1,
+  },
+  jarDusk: { // blue hour falling, ember highlights
+    sat: [0.92, 1.0, 1.02], ky: [0.022, 0.135, 0.315, 0.61, 0.84, 0.95, 1],
+    tintS: [0.002, 0.006], tintM: [0, 0.001], tintH: [0.003, 0.001], vig: [0.15, 0.43], amount: 1,
+  },
+  jarLanternNight: { // lantern pools on blue dark; faces lifted, drop holds
+    sat: [0.92, 1.01, 1.03], ky: [0.032, 0.15, 0.33, 0.62, 0.845, 0.95, 1],
+    tintS: [-0.002, 0.008], tintM: [0.001, 0.001], tintH: [0.004, 0.0], vig: [0.18, 0.41], amount: 1,
+  },
+  jarAfternoon: { // bright still proof light, flattest grade
     sat: [0.92, 0.98, 1.0], ky: [0.01, 0.12, 0.31, 0.62, 0.85, 0.95, 1],
-    tintS: [0.004, 0.0], tintM: [0, 0], tintH: [0.0, 0.001], vig: [0.08, 0.52], amount: 1,
+    tintS: [0.004, 0.0], tintM: [0, 0], tintH: [0.0, 0.001], vig: [0.09, 0.5], amount: 1,
   },
-  market: { // hard midday bustle, colours saturate in sun
+  marketMorning: { // clear next-morning calm
     sat: [0.92, 1.0, 1.02], ky: [0.01, 0.115, 0.3, 0.615, 0.85, 0.95, 1],
-    tintS: [0.005, 0.0], tintM: [0, 0], tintH: [0.0, 0.001], vig: [0.09, 0.5], amount: 1,
+    tintS: [0.004, 0.0], tintM: [0, 0], tintH: [0.0, 0.001], vig: [0.1, 0.48], amount: 1,
   },
-  gate: { // golden arrival -> blue-hour hold, lifted so jar/map read
-    sat: [0.94, 1.02, 1.04], ky: [0.028, 0.14, 0.33, 0.62, 0.845, 0.95, 1],
-    tintS: [0.008, -0.002], tintM: [0.001, 0.0], tintH: [-0.001, 0.004], vig: [0.12, 0.45], amount: 1,
+  westGateDawn: { // rose horizon, blue shade, lifted foreground
+    sat: [0.94, 1.02, 1.04], ky: [0.026, 0.14, 0.325, 0.62, 0.845, 0.95, 1],
+    tintS: [0.004, 0.004], tintM: [0.001, 0.0], tintH: [0.004, 0.0], vig: [0.13, 0.44], amount: 1,
+  },
+  terraceNight: { // deep blue, stars; blacks lifted so jar/faces read
+    sat: [0.9, 0.98, 1.0], ky: [0.036, 0.155, 0.335, 0.625, 0.85, 0.955, 1],
+    tintS: [-0.004, 0.01], tintM: [-0.001, 0.002], tintH: [0.0, 0.002], vig: [0.16, 0.42], amount: 1,
   },
 };
 
-/** blended grade at timeline u — feed to the post grade effect (last in chain) */
-export function gradeAt(u: number): Grade {
-  const w = stationWeights(u);
-  const acc: Grade = {
-    sat: [0, 0, 0], saturation: [0, 0, 0], ky: [0, 0, 0, 0, 0, 0, 0],
-    tintS: [0, 0], tintM: [0, 0], tintH: [0, 0], vig: [0, 0], vignette: [0, 0], amount: 0,
+const lerpN = (a: number, b: number, t: number) => a + (b - a) * t;
+const lerp2 = (a: [number, number], b: [number, number], t: number): [number, number] =>
+  [lerpN(a[0], b[0], t), lerpN(a[1], b[1], t)];
+const lerp3 = (a: [number, number, number], b: [number, number, number], t: number): [number, number, number] =>
+  [lerpN(a[0], b[0], t), lerpN(a[1], b[1], t), lerpN(a[2], b[2], t)];
+
+/** grade for one moment (no blending) */
+export function gradeForMoment(m: MomentId): Grade {
+  const g = GRADES[m];
+  const sat: [number, number, number] = [...g.sat];
+  const vig: [number, number] = [...g.vig];
+  return {
+    sat, saturation: sat, ky: [...g.ky],
+    tintS: [...g.tintS], tintM: [...g.tintM], tintH: [...g.tintH],
+    vig, vignette: vig, amount: g.amount,
   };
-  STATIONS.forEach((s, i) => {
-    if (w[i] === 0) return;
-    const g = GRADES[s.name];
-    if (acc.amount === 0) {
-      acc.sat = [g.sat[0] * w[i], g.sat[1] * w[i], g.sat[2] * w[i]];
-      acc.ky = g.ky.map((k) => k * w[i]);
-      acc.tintS = [g.tintS[0] * w[i], g.tintS[1] * w[i]];
-      acc.tintM = [g.tintM[0] * w[i], g.tintM[1] * w[i]];
-      acc.tintH = [g.tintH[0] * w[i], g.tintH[1] * w[i]];
-      acc.vig = [g.vig[0] * w[i], g.vig[1] * w[i]];
-    } else {
-      acc.sat = [acc.sat[0] + g.sat[0] * w[i], acc.sat[1] + g.sat[1] * w[i], acc.sat[2] + g.sat[2] * w[i]];
-      acc.ky = acc.ky.map((k, j) => k + g.ky[j] * w[i]);
-      acc.tintS = [acc.tintS[0] + g.tintS[0] * w[i], acc.tintS[1] + g.tintS[1] * w[i]];
-      acc.tintM = [acc.tintM[0] + g.tintM[0] * w[i], acc.tintM[1] + g.tintM[1] * w[i]];
-      acc.tintH = [acc.tintH[0] + g.tintH[0] * w[i], acc.tintH[1] + g.tintH[1] * w[i]];
-      acc.vig = [acc.vig[0] + g.vig[0] * w[i], acc.vig[1] + g.vig[1] * w[i]];
-    }
-    acc.amount += g.amount * w[i];
-  });
-  acc.saturation = acc.sat;
-  acc.vignette = acc.vig;
-  return acc;
+}
+
+/** shot grade at u — pass frame and/or shotAt(frame).shot when available;
+ *  hard cut changes grade with the light, blend only inside the shot. */
+export function gradeAt(u: number, frame?: FrameOrPlaceOrShot, shot?: ShotLike): Grade {
+  const s = lightScheduleAtU(u, frame, shot);
+  if (s.from === s.to || s.t01 === 0) return gradeForMoment(s.from);
+  if (s.t01 === 1) return gradeForMoment(s.to);
+  const a = GRADES[s.from], b = GRADES[s.to], t = s.t01;
+  const sat = lerp3(a.sat, b.sat, t);
+  const vig = lerp2(a.vig, b.vig, t);
+  return {
+    sat, saturation: sat,
+    ky: a.ky.map((k, i) => lerpN(k, b.ky[i], t)),
+    tintS: lerp2(a.tintS, b.tintS, t), tintM: lerp2(a.tintM, b.tintM, t),
+    tintH: lerp2(a.tintH, b.tintH, t),
+    vig, vignette: vig, amount: lerpN(a.amount, b.amount, t),
+  };
 }

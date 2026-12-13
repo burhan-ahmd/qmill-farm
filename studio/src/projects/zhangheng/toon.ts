@@ -462,18 +462,45 @@ export type FrontOpts = {
   /** neck pitch in degrees (+ = look down / chin tuck, - = look up); head pivots at the neck base, not the chin.
    *  Default 0. */
   neckPitch?: number;
-  /** carry 0..1: both arms bend forward, elbows out, hands together at waist (low) rising to chest (1), drawn in
-   *  front of the torso. Overrides wave/prop/rifle arm poses. Default 0. */
+  /** carry 0..1: BOTH arms bend forward, elbows out, hands together at waist (low) rising to chest (1).
+   *  Shortcut for holdL=holdR=carry. An explicit reach/wave on one side overrides ONLY that side's
+   *  carry-derived hold (the other arm keeps holding) — carry+reach/wave/write/point all render. */
   carry?: number;
-  /** right-arm reach -1..1: + reaches out/up to screen-right, - reaches across the body. Overrides the right
-   *  hang/wave/prop arm (not carry). Default 0. */
+  /** per-side carry 0..1 (elbow out, hand at waist->chest). Explicit hold{side} wins over
+   *  reach/wave on that side; unset sides fall back to `carry`. */
+  holdL?: number; holdR?: number;
+  /** right-arm reach -1..1: + reaches out/up to screen-right, - reaches across the body. Default 0. */
   reach?: number;
+  /** left-arm reach -1..1, mirror of `reach`: + out/up to screen-left, - across the body. Default 0. */
+  reachL?: number;
+  /** left raised-arm wave -1..1; omitted = arm down (same rule as `wave`). */
+  waveL?: number;
+  /** held-prop wrist roll in degrees, added to the hand bone's forearm delta (cast.ts):
+   *  hammer strike, crucible/tea pour, hoe swing, brush dip read from this. */
+  propTiltL?: number; propTiltR?: number;
+  /** tremor amplitude 0..1 (quake/shock/strain). Applied by the card renderer
+   *  (characters3d) as deterministic tilt/bob jitter, not drawn into the texture. */
+  shake?: number;
+  /** standing weight-shift stepping 0..1: even in mode "stand" the feet alternately
+   *  lift in small steps (phase-driven). 0 = planted (bow/hold beats only). */
+  stance?: number;
+  /** instantaneous arm counter-swing -1..1 (+ right arm forward). When present it is
+   *  used INSTEAD of deriving swing from phase, so carry can damp it (rig.ts). */
+  swing?: number;
   /** fat 0..1: wider torso/dress, slightly wider head, thicker limbs/hands. Default 0 = locked cast proportions. */
   fat?: number;
-  /** walk arm-swing multiplier (1 = default swing, 0 = arms still). Default 1. */
+  /** walk arm-swing multiplier (1 = default swing, 0 = arms still). Default 1. Ignored when `swing` is set. */
   armSwing?: number;
   /** walk stride multiplier (1 = default lift/foot excursion/knee flex). Default 1. */
   stride?: number;
+  /** cast.ts prop states, switched by activity: founder hammer vs two-hand crucible pour. */
+  founderTool?: "hammer" | "crucible";
+  /** apprentice basket in hands vs set down (bellows work). */
+  apprenticeProp?: "basket" | "none";
+  /** teapot stream 0..1 (0 = no stream, 1 = full pour). Default 1 (legacy sheet). */
+  teaStream?: number;
+  /** hoe 1 = resting on shoulder (legacy drawing), 0 = working the ground. Default 1. */
+  hoeRest?: number;
 };
 
 const footStroke = (p: Pen, a: P2, b: P2, w: number, col: string) => {
@@ -482,11 +509,14 @@ const footStroke = (p: Pen, a: P2, b: P2, w: number, col: string) => {
 };
 
 export const bodyFront = (p: Pen, o: Outfit, opts: FrontOpts) => {
-  const { phase = 0, expr = "neutral", mode = "march", look = 0, blink = false, lift = 60, prop = null, tilt = 0, headTilt = 0, wave,
-    light = DEF_LIGHT, facing = 0, seed = 1, bend = 0, neckYaw = 0, neckPitch = 0, carry = 0, reach = 0, fat = 0,
-    armSwing = 1, stride = 1 } = opts;
+  const { phase = 0, expr = "neutral", mode = "march", look = 0, blink = false, lift = 60, prop = null, tilt = 0, headTilt = 0, wave, waveL,
+    light = DEF_LIGHT, facing = 0, seed = 1, bend = 0, neckYaw = 0, neckPitch = 0, carry = 0, reach = 0, reachL = 0, fat = 0,
+    armSwing = 1, stride = 1, stance = 0, swing, holdL, holdR, propTiltR = 0 } = opts;
   const Bd = BUILD[o.build ?? "adult"], skin = o.skin ?? SKIN, two = Math.PI * 2, lid = lidOf(blink);
-  const fatK = clamp(fat, 0, 1), carryK = clamp(carry, 0, 1), reachK = clamp(reach, -1, 1);
+  const fatK = clamp(fat, 0, 1), carryK = clamp(carry, 0, 1), reachK = clamp(reach, -1, 1), reachLK = clamp(reachL, -1, 1);
+  const stanceK = clamp(stance, 0, 1);
+  // per-side holds: explicit hold{side} wins; unset side falls back to carry (shortcut)
+  const holdLK = clamp(holdL ?? carryK, 0, 1), holdRK = clamp(holdR ?? carryK, 0, 1);
   const yaw = clamp(neckYaw, -1, 1), pitch = clamp(neckPitch, -45, 45), bendK = clamp(bend, -60, 60);
   const swingK = clamp(armSwing, 0, 2.5), strideK = clamp(stride, 0, 2.5);
   // bend: forward bow brings the upper body toward the viewer (slightly larger); lean-back shrinks it
@@ -497,7 +527,8 @@ export const bodyFront = (p: Pen, o: Outfit, opts: FrontOpts) => {
   const W = 2 * H.a, HH = 2 * baseB, u = (2 * Bd.a) / 100;
   const tall = (1 + Bd.torso + Bd.legs) * HH, sole = 975;
   // body bob 5 % (march) / 3 % (stroll) of the height, lowest at contact (phase 0 and 0.5)
-  const bob = mode === "march" ? 0.025 * tall * Math.cos(2 * two * phase) : mode === "stroll" ? 0.015 * tall * Math.cos(2 * two * phase) : 0;
+  const bob = mode === "march" ? 0.025 * tall * Math.cos(2 * two * phase) : mode === "stroll" ? 0.015 * tall * Math.cos(2 * two * phase)
+    : mode === "stand" ? stanceK * 0.008 * tall * Math.cos(2 * two * phase) : 0; // stance stepping bob, nobody frozen
   const torsoBot = mode === "sit" ? sole - 0.2 * HH : sole - Bd.legs * HH + bob;
   const hipY = torsoBot - 0.12 * HH;
   // waist bend: upper body squashes toward the hip pivot (head/shoulders lower), hips shift back against the lean
@@ -541,13 +572,16 @@ export const bodyFront = (p: Pen, o: Outfit, opts: FrontOpts) => {
   } else {
     // walk cycle (march/stroll; stand = stride 0): swing foot lifts, knee flexes, foot pitches toe-up -> pointed -> plant.
     // Dress characters step too: thighs hide under the skirt, shins/feet show below the hem.
-    const L = (mode === "march" ? lift * 1.25 : mode === "stroll" ? lift * 0.55 : 0) * strideK * (o.dress ? 0.75 : 1);
+    // stance: standing weight-shift steps (small alternating foot lifts) so workers' feet never freeze
+    const L = (mode === "march" ? lift * 1.25 * strideK : mode === "stroll" ? lift * 0.55 * strideK
+      : mode === "stand" ? stanceK * 34 * Math.max(0.45, strideK) : 0) * (o.dress ? 0.75 : 1);
+    const excursionK = mode === "stand" ? Math.max(strideK, stanceK) : strideK;
     for (const [side, ph] of [[-1, 0], [1, 0.5]] as const) {
       const sn = Math.sin(two * (phase + ph)), cs = Math.cos(two * (phase + ph));
       const up = Math.max(0, sn) * L;
       const hip: P2 = [cx0 + side * (15 + 6 * fatK) * u, hipY];
       // fore-aft excursion reads as toward/away from viewer: forward foot pulls toward centre, back foot splays out
-      const fx = 300 + side * ((o.dress ? 13 : 22) + 8 * fatK) * u - side * cs * 6 * u * strideK * (L ? 1 : 0);
+      const fx = 300 + side * ((o.dress ? 13 : 22) + 8 * fatK) * u - side * cs * 6 * u * excursionK * (L ? 1 : 0);
       const fy = sole - 4 * u - up;
       leg2(hip, [fx, fy], side, up);
       const toeDy = up > 0.5 ? (-7 * cs + 3.5 * sn) * u : 0.5 * u; // foot pitch through the swing
@@ -555,7 +589,8 @@ export const bodyFront = (p: Pen, o: Outfit, opts: FrontOpts) => {
     }
   }
   // ---- upper body: rotates about the hips (tilt + bend lean + a small weight-shift sway on every step) ----
-  const sway = mode === "march" ? 1.6 * Math.sin(two * phase) : mode === "stroll" ? 1.0 * Math.sin(two * phase) : 0;
+  const sway = mode === "march" ? 1.6 * Math.sin(two * phase) : mode === "stroll" ? 1.0 * Math.sin(two * phase)
+    : mode === "stand" ? stanceK * 1.1 * Math.sin(two * phase) : 0;
   const A = tilt + sway + bendK * 0.16;
   p.rot = A ? [rad(A), cx0, hipY] : null;
   const dress = !!o.dress && mode !== "sit" && mode !== "fall";
@@ -574,44 +609,68 @@ export const bodyFront = (p: Pen, o: Outfit, opts: FrontOpts) => {
       [hx, chin + 1.04 * HH - Math.abs(f) * 10 * u - 7 * u * fp]];
   };
   /** carry pose for one side: elbow out/down, forearm forward, hand meeting its pair at waist->chest */
-  const carryArm = (side: number): [P2, P2, P2] => [sh(side),
+  const carryArm = (side: number, amt: number): [P2, P2, P2] => [sh(side),
     [tcx + side * (1.08 * T.a + 9 * u), chin + 0.68 * HH],
-    [tcx + side * (15 - 7 * carryK) * u, chin + (0.9 - 0.2 * carryK) * HH]];
-  /** right-arm reach target: + out/up, - across the body */
-  const reachArm = (): [P2, P2, P2] => reachK >= 0
-    ? [sh(1), [tcx + 1.18 * T.a + 16 * u, chin + 0.3 * HH], [tcx + 1.4 * T.a + 42 * u, chin + 0.02 * HH]]
-    : [sh(1), [tcx + 0.92 * T.a + 6 * u, chin + 0.64 * HH], [tcx - 0.25 * T.a, chin + 0.78 * HH]];
+    [tcx + side * (15 - 7 * amt) * u, chin + (0.9 - 0.2 * amt) * HH]];
+  /** reach target for one side: + out/up toward that side, - across the body */
+  const reachArm = (side: number, val: number): [P2, P2, P2] => val >= 0
+    ? [sh(side), [tcx + side * (1.18 * T.a + 16 * u), chin + 0.3 * HH], [tcx + side * (1.4 * T.a + 42 * u), chin + 0.02 * HH]]
+    : [sh(side), [tcx + side * (0.92 * T.a + 6 * u), chin + 0.64 * HH], [tcx - side * 0.25 * T.a, chin + 0.78 * HH]];
+  /** raised wave/beckon arm for one side */
+  const waveArm = (side: number, val: number): [P2, P2, P2] => {
+    const S = sh(side);
+    return [S, [tcx + side * (1.1 * T.a + 10 * u + 3 * u * val), S[1] - 0.22 * HH],
+      [tcx + side * (1.18 * T.a + 16 * u + 12 * u * val), S[1] - 0.6 * HH]];
+  };
   const blendArm = (a: [P2, P2, P2], b: [P2, P2, P2], t: number): [P2, P2, P2] =>
     [a[0], lerp2(a[1], b[1], t), lerp2(a[2], b[2], t)];
-  const sw = (mode === "march" || mode === "stroll" ? Math.sin(two * phase) : 0) * swingK;
+  // instantaneous swing (rig) wins over phase-derived swing, so carry damping is real
+  const sw = swing !== undefined ? clamp(swing, -1.6, 1.6)
+    : (mode === "march" || mode === "stroll" ? Math.sin(two * phase) : mode === "stand" ? stanceK * 0.35 * Math.sin(two * phase) : 0) * swingK;
   // rifle at the order: butt by the right hip, held by the hanging right hand, muzzle past the crown
   const R0: P2 = [cx0 + 47 * u, torsoBot + 0.12 * HH], R1: P2 = [cx0 + 64 * u, crown - 0.32 * HH];
-  const rifle = !!o.rifle && carryK === 0 && reachK === 0 && (mode === "march" || mode === "stand" || mode === "stroll");
+  const rifle = !!o.rifle && holdRK === 0 && reachK === 0 && wave === undefined && (mode === "march" || mode === "stand" || mode === "stroll");
   type Arm = { pts: [P2, P2, P2]; front: boolean };
   const arms: Arm[] = [];
   if (mode === "sit") for (const side of [-1, 1]) arms.push({ pts: [sh(side), [tcx + side * (1.1 * T.a + 6 * u), sh(side)[1] + 0.4 * HH], [tcx + side * (1.2 * T.a + 10 * u), torsoBot + 0.04 * HH]], front: false });
   else if (mode === "fall") for (const side of [-1, 1]) arms.push({ pts: [sh(side), [tcx + side * (1.15 * T.a + 12 * u), sh(side)[1] - 0.25 * HH], [tcx + side * (1.3 * T.a + 24 * u), sh(side)[1] - 0.68 * HH]], front: false });
-  else if (carryK > 0) {
-    // both arms forward, hands together in front of the torso (accessories sit between/above the hands)
-    for (const side of [-1, 1]) arms.push({ pts: blendArm(hang(side, side < 0 ? -sw : sw), carryArm(side), carryK), front: carryK > 0.05 });
-  } else {
-    arms.push({ pts: prop === "shako" ? hang(-1, 0) : hang(-1, -sw), front: false });
-    if (reachK !== 0) arms.push({ pts: blendArm(hang(1, sw), reachArm(), Math.abs(reachK)), front: true });
-    else if (rifle) {
-      const G = lerp2(R0, R1, 0.1);
-      arms.push({ pts: [sh(1), [tcx + 1.12 * T.a + 5 * u, sh(1)[1] + 0.45 * HH], G], front: false });
-    } else if (wave !== undefined) {
-      const S = sh(1);
-      arms.push({ pts: [S, [tcx + 1.1 * T.a + 10 * u + 3 * u * wave, S[1] - 0.22 * HH], [tcx + 1.18 * T.a + 16 * u + 12 * u * wave, S[1] - 0.6 * HH]], front: false });
-    } else if (prop === "icecream") {
-      const S = sh(1);
-      arms.push({ pts: [S, [tcx + 1.05 * T.a + 4 * u, S[1] + 0.45 * HH], [tcx + 0.5 * T.a, S[1] + 0.4 * HH]], front: true });
-    } else if (Array.isArray(prop)) {
-      const S = sh(1), k = clamp(prop[1], 0, 1);
-      const E = lerp2([tcx + 1.1 * T.a + 10 * u, S[1] - 0.15 * HH], [tcx + 1.2 * T.a + 10 * u, S[1] + 0.3 * HH], k);
-      const Hd = lerp2([tcx + 1.15 * T.a + 14 * u, S[1] - 0.55 * HH], [tcx + 1.45 * T.a + 22 * u, S[1] + 0.35 * HH], k);
-      arms.push({ pts: [S, E, Hd], front: true });
-    } else arms.push({ pts: hang(1, sw), front: false });
+  else {
+    // PER-ARM SOLVE (arm priority bug fix): each arm independently.
+    // explicit hold{side} > wave{side} (unless full point reach>=0.95) > reach{side}
+    // > carry-derived hold > hang/swing. So carry+reach, carry+wave, holdL+write,
+    // holdL+point, tray-holdL+teaPour-reachR all render BOTH arms.
+    const solveArm = (side: -1 | 1): Arm => {
+      const hold = side < 0 ? holdLK : holdRK;
+      const holdExplicit = (side < 0 ? holdL : holdR) !== undefined;
+      const rch = side < 0 ? reachLK : reachK;
+      const wav = side < 0 ? waveL : wave;
+      const hangArm = hang(side, side < 0 ? -sw : sw);
+      if (holdExplicit && hold > 0)
+        return { pts: blendArm(hangArm, carryArm(side, hold), hold), front: hold > 0.05 };
+      if (wav !== undefined && Math.abs(rch) < 0.95)
+        return { pts: waveArm(side, clamp(wav, -1, 1)), front: false };
+      if (rch !== 0)
+        return { pts: blendArm(hangArm, reachArm(side, rch), Math.abs(rch)), front: true };
+      if (side > 0 && rifle) {
+        const G = lerp2(R0, R1, 0.1);
+        return { pts: [sh(1), [tcx + 1.12 * T.a + 5 * u, sh(1)[1] + 0.45 * HH], G], front: false };
+      }
+      if (side > 0 && prop === "icecream") {
+        const S = sh(1);
+        return { pts: [S, [tcx + 1.05 * T.a + 4 * u, S[1] + 0.45 * HH], [tcx + 0.5 * T.a, S[1] + 0.4 * HH]], front: true };
+      }
+      if (side > 0 && Array.isArray(prop)) {
+        const S = sh(1), k = clamp(prop[1], 0, 1);
+        const E = lerp2([tcx + 1.1 * T.a + 10 * u, S[1] - 0.15 * HH], [tcx + 1.2 * T.a + 10 * u, S[1] + 0.3 * HH], k);
+        const Hd = lerp2([tcx + 1.15 * T.a + 14 * u, S[1] - 0.55 * HH], [tcx + 1.45 * T.a + 22 * u, S[1] + 0.35 * HH], k);
+        return { pts: [S, E, Hd], front: true };
+      }
+      if (hold > 0) // carry-derived hold (no explicit action on this side)
+        return { pts: blendArm(hangArm, carryArm(side, hold), hold), front: hold > 0.05 };
+      if (side < 0 && prop === "shako") return { pts: hang(-1, 0), front: false };
+      return { pts: hangArm, front: false };
+    };
+    arms.push(solveArm(-1), solveArm(1));
   }
   const drawArm = (a: Arm) => { p.stroke(a.pts, armW, armCol); p.dot(a.pts[1][0], a.pts[1][1], armW / 2, armCol); p.dot(a.pts[2][0], a.pts[2][1], handR); };
   // behind the body: rifle, sword, arms
@@ -656,19 +715,19 @@ export const bodyFront = (p: Pen, o: Outfit, opts: FrontOpts) => {
   for (const a of arms) if (a.front) {
     drawArm(a);
     const [hx, hy] = a.pts[2];
-    if (prop === "icecream" && carryK === 0 && reachK === 0) {
+    if (a === arms[1] && prop === "icecream" && holdRK === 0 && reachK === 0 && wave === undefined) {
       p.poly([[hx - 8 * u, hy - 12 * u], [hx + 8 * u, hy - 12 * u], [hx, hy + 7 * u]], "#e0a35a", 1.8 * u);
       p.ell(hx, hy - 19 * u, 11 * u, 10 * u, "#f7c6d9", 2.2 * u);
       p.dot(hx, hy, handR);
-    } else if (Array.isArray(prop) && carryK === 0 && reachK === 0) {
-      const ang = rad(-70 + 105 * clamp(prop[1], 0, 1));
+    } else if (a === arms[1] && Array.isArray(prop) && holdRK === 0 && reachK === 0 && wave === undefined) {
+      const ang = rad(-70 + 105 * clamp(prop[1], 0, 1) + clamp(propTiltR, -75, 75));
       const Rh = (pts: P2[]) => rotPts(pts, ang, hx, hy);
       p.band(Rh([[hx, hy + 12 * u], [hx, hy - 44 * u]]), "#8a5a34", 5 * u, 1.5 * u, "round");
       p.poly(Rh([[hx - 12 * u, hy - 58 * u], [hx + 20 * u, hy - 58 * u], [hx + 20 * u, hy - 42 * u], [hx - 12 * u, hy - 42 * u]]), "#7d848c", 2.2 * u);
       p.dot(hx, hy, handR);
     }
   }
-  if (prop === "shako" && carryK === 0) { // carried by the left hand
+  if (prop === "shako" && holdLK === 0 && reachLK === 0 && waveL === undefined) { // carried by the left hand
     const [hx, hy] = arms[0].pts[2];
     p.poly([[hx - 14 * u, hy + 3 * u], [hx + 14 * u, hy + 3 * u], [hx + 16 * u, hy + 30 * u], [hx - 16 * u, hy + 30 * u]], "#3a3d47", 2.2 * u);
     p.ell(hx, hy + 31 * u, 3.5 * u, 3.5 * u, "#2b7a4b", 1.5 * u);

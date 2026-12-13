@@ -20,7 +20,12 @@ const BU = {
 /** accessory bone: which animated body part a drawing group is parented to (see make) */
 export type Bone = "head" | "torso" | "handR" | "handL" | "hands";
 export type Ctx = { p: Pen; cx: number; u: number; W: number; HH: number; hc: number; chin: number; crown: number; torsoBot: number; Ta: number; light: number; ow: number;
-  H: ReturnType<typeof headBlob>; hp: P2[]; tp: P2[]; hR: P2; hL: P2; handR: number; bone: (b: Bone, fn: () => void) => void };
+  H: ReturnType<typeof headBlob>; hp: P2[]; tp: P2[]; hR: P2; hL: P2; handR: number; bone: (b: Bone, fn: () => void) => void;
+  /** two-hand prop anchor: centre only when both hands hold; otherwise follows the holding hand (weighted, smooth) */
+  handsPt: P2;
+  /** resolved opts (prop states: founderTool/apprenticeProp/teaStream/hoeRest) */
+  opts: FrontOpts };
+const rotPt2 = (q: P2, a: number, c: P2): P2 => [c[0] + (q[0] - c[0]) * Math.cos(a) - (q[1] - c[1]) * Math.sin(a), c[1] + (q[0] - c[0]) * Math.sin(a) + (q[1] - c[1]) * Math.cos(a)];
 const box = (p: Pen, x0: number, y0: number, x1: number, y1: number, f: string, ol: number) => p.poly([[x0, y0], [x1, y0], [x1, y1], [x0, y1]], f, ol);
 const topCap = (c: Ctx, cut: number, s: number) => c.hp.filter(([, y]) => y < cut).map(([x, y]) => [300 + (x - 300) * s, c.hc + (y - c.hc) * s] as P2);
 const capDraw = (c: Ctx, pts: P2[], col: string, ol = c.ow * 0.85) => { c.p.shadedFill(pts, col, mul(col, [0.62, 0.62, 0.7]), c.light, c.H.a, 0.35); c.p.poly(pts, null, ol); };
@@ -105,7 +110,9 @@ const make = (o: Outfit, seed: number, pre?: (c: Ctx) => void, post?: (c: Ctx) =
   const lerp2 = (a: P2, b: P2, t: number): P2 => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
   const rotPt = (q: P2, a: number, c: P2): P2 => [c[0] + (q[0] - c[0]) * Math.cos(a) - (q[1] - c[1]) * Math.sin(a), c[1] + (q[0] - c[0]) * Math.sin(a) + (q[1] - c[1]) * Math.cos(a)];
   // rig amounts, clamped exactly as bodyFront clamps them
-  const fatK = clamp(O.fat ?? 0, 0, 1), carryK = clamp(O.carry ?? 0, 0, 1), reachK = clamp(O.reach ?? 0, -1, 1);
+  const fatK = clamp(O.fat ?? 0, 0, 1), carryK = clamp(O.carry ?? 0, 0, 1), reachK = clamp(O.reach ?? 0, -1, 1), reachLK = clamp(O.reachL ?? 0, -1, 1);
+  const stanceK = clamp(O.stance ?? 0, 0, 1);
+  const holdLK = clamp(O.holdL ?? carryK, 0, 1), holdRK = clamp(O.holdR ?? carryK, 0, 1);
   const yaw = clamp(O.neckYaw ?? 0, -1, 1), pitch = clamp(O.neckPitch ?? 0, -45, 45), bendK = clamp(O.bend ?? 0, -60, 60);
   const swingK = clamp(O.armSwing ?? 1, 0, 2.5);
   const bendSin = Math.sin(rad(bendK)), viewerK = 1 + 0.07 * bendSin;
@@ -114,13 +121,15 @@ const make = (o: Outfit, seed: number, pre?: (c: Ctx) => void, post?: (c: Ctx) =
   const Hbody = { ...H0, b: baseB * (1 + 0.04 * fatK) * viewerK };
   const W = 2 * Hbody.a, HH = 2 * baseB, u = (2 * B.a) / 100;
   const tall = (1 + B.torso + B.legs) * HH, sole = 975;
-  const bob = mode === "march" ? 0.025 * tall * Math.cos(2 * two * phase) : mode === "stroll" ? 0.015 * tall * Math.cos(2 * two * phase) : 0;
+  const bob = mode === "march" ? 0.025 * tall * Math.cos(2 * two * phase) : mode === "stroll" ? 0.015 * tall * Math.cos(2 * two * phase)
+    : mode === "stand" ? stanceK * 0.008 * tall * Math.cos(2 * two * phase) : 0;
   const torsoBot = mode === "sit" ? sole - 0.2 * HH : sole - B.legs * HH + bob;
   const hipY = torsoBot - 0.12 * HH;
   const squash = Math.cos(rad(bendK)), cx0 = 300 - bendSin * 20 * u;
   const chin = hipY + (torsoBot - B.torso * HH - hipY) * squash;
   const hcBody = chin - Hbody.b * (0.35 + 0.65 * squash), crownBody = hcBody - Hbody.b;
-  const sway = mode === "march" ? 1.6 * Math.sin(two * phase) : mode === "stroll" ? 1.0 * Math.sin(two * phase) : 0;
+  const sway = mode === "march" ? 1.6 * Math.sin(two * phase) : mode === "stroll" ? 1.0 * Math.sin(two * phase)
+    : mode === "stand" ? stanceK * 1.1 * Math.sin(two * phase) : 0;
   const A = (O.tilt ?? 0) + sway + bendK * 0.16;
   const T = { a: (((B.tw / 2) * W) / 1.06) * (1 + 0.38 * fatK) * viewerK, b: 0.5 * (torsoBot - (chin - 0.25 * HH)), nTop: 2.2, nBot: 2.6,
     egg: (o.build === "stout" ? 0.17 : 0.12) + 0.12 * fatK, asym: 0.04 * facing, rot: 0, noise: 0.006, seed: seed + 7 };
@@ -133,13 +142,48 @@ const make = (o: Outfit, seed: number, pre?: (c: Ctx) => void, post?: (c: Ctx) =
     const hx = exx + side * 3 * u - side * 15 * u * fp + side * 6 * u * fm;
     return [S, [exx, S[1] + 0.48 * HH - 8 * u * fp + 2 * u * fm], [hx, chin + 1.04 * HH - Math.abs(f) * 10 * u - 7 * u * fp]];
   };
-  const carryArm = (side: number): [P2, P2, P2] => [sh(side), [tcx + side * (1.08 * T.a + 9 * u), chin + 0.68 * HH],
-    [tcx + side * (15 - 7 * carryK) * u, chin + (0.9 - 0.2 * carryK) * HH]];
-  const reachArm = (): [P2, P2, P2] => reachK >= 0
-    ? [sh(1), [tcx + 1.18 * T.a + 16 * u, chin + 0.3 * HH], [tcx + 1.4 * T.a + 42 * u, chin + 0.02 * HH]]
-    : [sh(1), [tcx + 0.92 * T.a + 6 * u, chin + 0.64 * HH], [tcx - 0.25 * T.a, chin + 0.78 * HH]];
+  const carryArm = (side: number, amt: number): [P2, P2, P2] => [sh(side),
+    [tcx + side * (1.08 * T.a + 9 * u), chin + 0.68 * HH],
+    [tcx + side * (15 - 7 * amt) * u, chin + (0.9 - 0.2 * amt) * HH]];
+  const reachArm = (side: number, val: number): [P2, P2, P2] => val >= 0
+    ? [sh(side), [tcx + side * (1.18 * T.a + 16 * u), chin + 0.3 * HH], [tcx + side * (1.4 * T.a + 42 * u), chin + 0.02 * HH]]
+    : [sh(side), [tcx + side * (0.92 * T.a + 6 * u), chin + 0.64 * HH], [tcx - side * 0.25 * T.a, chin + 0.78 * HH]];
+  const waveArm = (side: number, val: number): [P2, P2, P2] => {
+    const S = sh(side);
+    return [S, [tcx + side * (1.1 * T.a + 10 * u + 3 * u * val), S[1] - 0.22 * HH],
+      [tcx + side * (1.18 * T.a + 16 * u + 12 * u * val), S[1] - 0.6 * HH]];
+  };
   const blendArm = (a: [P2, P2, P2], b: [P2, P2, P2], t: number): [P2, P2, P2] => [a[0], lerp2(a[1], b[1], t), lerp2(a[2], b[2], t)];
-  const sw = (mode === "march" || mode === "stroll" ? Math.sin(two * phase) : 0) * swingK;
+  const sw = O.swing !== undefined ? clamp(O.swing, -1.6, 1.6)
+    : (mode === "march" || mode === "stroll" ? Math.sin(two * phase) : mode === "stand" ? stanceK * 0.35 * Math.sin(two * phase) : 0) * swingK;
+  // PER-ARM SOLVE — exact mirror of toon.ts bodyFront (arm priority bug fix):
+  // explicit hold{side} > wave{side} (unless full point) > reach{side} > carry-hold > hang.
+  const solveArm = (side: -1 | 1): [P2, P2, P2] => {
+    const hold = side < 0 ? holdLK : holdRK;
+    const holdExplicit = (side < 0 ? O.holdL : O.holdR) !== undefined;
+    const rch = side < 0 ? reachLK : reachK;
+    const wav = side < 0 ? O.waveL : O.wave;
+    const hangArm = hang(side, side < 0 ? -sw : sw);
+    if (holdExplicit && hold > 0) return blendArm(hangArm, carryArm(side, hold), hold);
+    if (wav !== undefined && Math.abs(rch) < 0.95) return waveArm(side, clamp(wav, -1, 1));
+    if (rch !== 0) return blendArm(hangArm, reachArm(side, rch), Math.abs(rch));
+    if (side > 0 && o.rifle && (mode === "march" || mode === "stand" || mode === "stroll")) {
+      const G = lerp2([cx0 + 47 * u, torsoBot + 0.12 * HH], [cx0 + 64 * u, crownBody - 0.32 * HH], 0.1);
+      return [sh(1), [tcx + 1.12 * T.a + 5 * u, sh(1)[1] + 0.45 * HH], G];
+    }
+    if (side > 0 && O.prop === "icecream") {
+      const S = sh(1);
+      return [S, [tcx + 1.05 * T.a + 4 * u, S[1] + 0.45 * HH], [tcx + 0.5 * T.a, S[1] + 0.4 * HH]];
+    }
+    if (side > 0 && Array.isArray(O.prop)) {
+      const S = sh(1), k = clamp(O.prop[1], 0, 1);
+      return [S, lerp2([tcx + 1.1 * T.a + 10 * u, S[1] - 0.15 * HH], [tcx + 1.2 * T.a + 10 * u, S[1] + 0.3 * HH], k),
+        lerp2([tcx + 1.15 * T.a + 14 * u, S[1] - 0.55 * HH], [tcx + 1.45 * T.a + 22 * u, S[1] + 0.35 * HH], k)];
+    }
+    if (hold > 0) return blendArm(hangArm, carryArm(side, hold), hold);
+    if (side < 0 && O.prop === "shako") return hang(-1, 0);
+    return hangArm;
+  };
   let armL: [P2, P2, P2], armR: [P2, P2, P2];
   if (mode === "sit") {
     armL = [sh(-1), [tcx - (1.1 * T.a + 6 * u), sh(-1)[1] + 0.4 * HH], [tcx - (1.2 * T.a + 10 * u), torsoBot + 0.04 * HH]];
@@ -147,26 +191,9 @@ const make = (o: Outfit, seed: number, pre?: (c: Ctx) => void, post?: (c: Ctx) =
   } else if (mode === "fall") {
     armL = [sh(-1), [tcx - (1.15 * T.a + 12 * u), sh(-1)[1] - 0.25 * HH], [tcx - (1.3 * T.a + 24 * u), sh(-1)[1] - 0.68 * HH]];
     armR = [sh(1), [tcx + (1.15 * T.a + 12 * u), sh(1)[1] - 0.25 * HH], [tcx + (1.3 * T.a + 24 * u), sh(1)[1] - 0.68 * HH]];
-  } else if (carryK > 0) {
-    armL = blendArm(hang(-1, -sw), carryArm(-1), carryK);
-    armR = blendArm(hang(1, sw), carryArm(1), carryK);
   } else {
-    armL = O.prop === "shako" ? hang(-1, 0) : hang(-1, -sw);
-    if (reachK !== 0) armR = blendArm(hang(1, sw), reachArm(), Math.abs(reachK));
-    else if (o.rifle && (mode === "march" || mode === "stand" || mode === "stroll")) {
-      const G = lerp2([cx0 + 47 * u, torsoBot + 0.12 * HH], [cx0 + 64 * u, crownBody - 0.32 * HH], 0.1);
-      armR = [sh(1), [tcx + 1.12 * T.a + 5 * u, sh(1)[1] + 0.45 * HH], G];
-    } else if (O.wave !== undefined) {
-      const S = sh(1);
-      armR = [S, [tcx + 1.1 * T.a + 10 * u + 3 * u * O.wave, S[1] - 0.22 * HH], [tcx + 1.18 * T.a + 16 * u + 12 * u * O.wave, S[1] - 0.6 * HH]];
-    } else if (O.prop === "icecream") {
-      const S = sh(1);
-      armR = [S, [tcx + 1.05 * T.a + 4 * u, S[1] + 0.45 * HH], [tcx + 0.5 * T.a, S[1] + 0.4 * HH]];
-    } else if (Array.isArray(O.prop)) {
-      const S = sh(1), k = clamp(O.prop[1], 0, 1);
-      armR = [S, lerp2([tcx + 1.1 * T.a + 10 * u, S[1] - 0.15 * HH], [tcx + 1.2 * T.a + 10 * u, S[1] + 0.3 * HH], k),
-        lerp2([tcx + 1.15 * T.a + 14 * u, S[1] - 0.55 * HH], [tcx + 1.45 * T.a + 22 * u, S[1] + 0.35 * HH], k)];
-    } else armR = hang(1, sw);
+    armL = solveArm(-1);
+    armR = solveArm(1);
   }
   // head local frame: callbacks draw around x=300, so the head bone also carries the (headCx-300) centre shift
   const pitchSin = Math.sin(rad(pitch));
@@ -183,19 +210,29 @@ const make = (o: Outfit, seed: number, pre?: (c: Ctx) => void, post?: (c: Ctx) =
   // held-prop tilt: forearm direction change vs the rest hang, damped + clamped, level while carrying
   const foreDelta = (side: number, arm: [P2, P2, P2]) => {
     const rest = hang(side, 0), v0: P2 = [rest[2][0] - rest[1][0], rest[2][1] - rest[1][1]], v1: P2 = [arm[2][0] - arm[1][0], arm[2][1] - arm[1][1]];
-    return clamp(0.6 * Math.atan2(v0[0] * v1[1] - v0[1] * v1[0], v0[0] * v1[0] + v0[1] * v1[1]), -0.55, 0.55) * (1 - carryK);
+    const holdSide = side < 0 ? holdLK : holdRK;
+    const propTilt = clamp((side < 0 ? O.propTiltL : O.propTiltR) ?? 0, -75, 75) * Math.PI / 180;
+    // forearm follow, damped while that hand holds level (tray/tablet), + explicit wrist roll
+    return clamp(0.6 * Math.atan2(v0[0] * v1[1] - v0[1] * v1[0], v0[0] * v1[0] + v0[1] * v1[1]), -0.55, 0.55) * (1 - holdSide) + propTilt;
   };
   const handRot = (pivot: P2, delta: number): number[] => {
     const up = A ? rotPt(pivot, rad(A), [cx0, hipY]) : pivot;
     return [rad(A) + delta, pivot[0], pivot[1], up[0] - pivot[0], up[1] - pivot[1]];
   };
   const dR = foreDelta(1, armR), dL = foreDelta(-1, armL);
+  // two-hand prop anchor: centre only when both hold (>0.4 both => near-centre);
+  // one hand holding => prop travels with that hand (bolt on holdL, jar on holdL, tube on holdR)
+  const wL = holdLK * holdLK, wR = holdRK * holdRK, wSum = wL + wR;
+  const handsPt: P2 = wSum > 0.001
+    ? [(armL[2][0] * wL + armR[2][0] * wR) / wSum, (armL[2][1] * wL + armR[2][1] * wR) / wSum]
+    : [(armR[2][0] + armL[2][0]) / 2, (armR[2][1] + armL[2][1]) / 2];
+  const handsDelta = wSum > 0.001 ? (dL * wL + dR * wR) / wSum : (dR + dL) / 2;
   const rots: Record<Bone, number[] | null> = { head: headRot, torso: torsoRot,
     handR: handRot(armR[2], dR), handL: handRot(armL[2], dL),
-    hands: handRot([(armR[2][0] + armL[2][0]) / 2, (armR[2][1] + armL[2][1]) / 2], (dR + dL) / 2) };
+    hands: handRot(handsPt, handsDelta) };
   const bone = (b: Bone, fn: () => void) => { const prev = p.rot; p.rot = rots[b]; fn(); p.rot = prev; };
   const c: Ctx = { p, cx: tcx, u, W, HH, hc, chin, crown, torsoBot, Ta: T.a, light, ow: 5 * u, H,
-    hp: blobPts(300, hc, H), tp: blobPts(tcx, tcy, T), hR: armR[2], hL: armL[2], handR: 5.5 * u * (1 + 0.25 * fatK), bone };
+    hp: blobPts(300, hc, H), tp: blobPts(tcx, tcy, T), hR: armR[2], hL: armL[2], handR: 5.5 * u * (1 + 0.25 * fatK), bone, handsPt, opts: O };
   p.rot = null; p.ell(300, 972, 112, 13, "rgba(36,23,38,0.2)", 0);
   p.rot = headRot; pre?.(c); p.rot = null;
   bodyFront(p, o, { ...O, seed, light });
@@ -227,7 +264,7 @@ export const CAST = {
         p.ell(300, c.crown - 8 * u, 11 * u, 9 * u, "#17141c", c.ow * 0.8); // topknot
         p.arc(300, c.crown - 2 * u, 11 * u, 5 * u, 20, 160, 2.4 * u, "#d9a441"); });
       // bronze earthquake jar cradled between hands (hands bone): dragons + balls + toads round rim
-      const jx = (c.hR[0] + c.hL[0]) / 2, jy = (c.hR[1] + c.hL[1]) / 2;
+      const jx = c.handsPt[0], jy = c.handsPt[1];
       c.bone("hands", () => {
         p.ell(jx, jy - 6 * u, 34 * u, 38 * u, "#8a6a35", 2.8 * u);
         p.ell(jx - 12 * u, jy - 22 * u, 10 * u, 14 * u, "rgba(201,164,92,0.5)", 0);
@@ -271,7 +308,7 @@ export const CAST = {
           p.dot(300 + k * 0.2 * c.H.a, ty + (16 + j * 6.5) * u, 3.4 * u, (k + j) % 4 === 0 ? "#2f5fb0" : ["#35a07c", "#c0353a", "#f6f1df"][Math.abs(k + j) % 3]);
       });
       // jade tablet (hu) in both hands
-      const tx = (c.hR[0] + c.hL[0]) / 2, tyy = (c.hR[1] + c.hL[1]) / 2;
+      const tx = c.handsPt[0], tyy = c.handsPt[1];
       c.bone("hands", () => {
         p.poly([[tx - 15 * u, tyy + 34 * u], [tx + 15 * u, tyy + 34 * u], [tx + 12 * u, tyy - 52 * u], [tx, tyy - 64 * u], [tx - 12 * u, tyy - 52 * u]], "#9fd8c0", 2.6 * u);
         p.stroke([[tx + 12 * u, tyy - 52 * u], [tx + 15 * u, tyy + 34 * u]], 3.4 * u, "#35a07c");
@@ -337,6 +374,25 @@ export const CAST = {
         p.band([[300 - 0.8 * c.H.a, c.crown + 0.3 * c.HH], [300 + 0.8 * c.H.a, c.crown + 0.3 * c.HH]], "#7c2c21", 5 * u, 0);
         p.ell(300 - 0.82 * c.H.a, c.crown + 0.3 * c.HH, 9 * u, 9 * u, "#8a3327", 2 * u); // knot, screen-left
         for (const dx of [-6, 5]) p.poly([[300 - 0.82 * c.H.a + dx * u, c.crown + 0.36 * c.HH], [300 - 0.82 * c.H.a + (dx + 9) * u, c.crown + 0.36 * c.HH], [300 - 0.82 * c.H.a + (dx + 4) * u, c.hc + 0.42 * c.HH]], "#8a3327", 1.8 * u); });
+      if (c.opts.founderTool === "crucible") {
+        // two-hand crucible pour (hands bone; propTiltL/R roll it, stream follows tilt)
+        const [gx, gy] = c.handsPt;
+        const tiltK = Math.min(1, Math.abs(c.opts.propTiltR ?? 0) / 45);
+        c.bone("hands", () => {
+          p.poly([[gx - 34 * u, gy - 34 * u], [gx + 34 * u, gy - 34 * u], [gx + 24 * u, gy + 30 * u], [gx - 24 * u, gy + 30 * u]], "#3c3430", 2.8 * u);
+          p.ell(gx, gy - 34 * u, 34 * u, 9 * u, "#241c18", 2.2 * u);
+          p.ell(gx, gy - 35 * u, 27 * u, 6 * u, "#ff8a2a", 0); // molten surface
+          p.ell(gx - 8 * u, gy - 36 * u, 12 * u, 3.4 * u, "#ffd23a", 0);
+          for (const sd of [-1, 1]) p.band([[gx + sd * 30 * u, gy - 6 * u], [gx + sd * 52 * u, gy + 10 * u]], "#5a4a3a", 6 * u, 1.6 * u, "round"); // handles to fists
+          if (tiltK > 0.25) { // molten stream from the lip, length by tilt
+            const sx2 = gx + 36 * u, sy2 = gy - 30 * u, len = (30 + 70 * tiltK) * u;
+            p.stroke([[sx2, sy2], [sx2 + 14 * u, sy2 + len]], 5 * u, "#ff8a2a");
+            p.stroke([[sx2, sy2], [sx2 + 14 * u, sy2 + len]], 2 * u, "#ffd23a");
+            for (const [dx, dy] of [[18, 0.55], [8, 0.8], [22, 0.95]] as const) p.dot(sx2 + dx * u, sy2 + len * dy, 2.6 * u, "#ffb02a"); // sparks
+          }
+        });
+        hands(c); return;
+      }
       // hammer, right fist (handR bone)
       const [hx, hy] = c.hR;
       c.bone("handR", () => {
@@ -377,9 +433,10 @@ export const CAST = {
           p.arc(300 + s * 0.72 * c.H.a, c.crown + 0.2 * c.HH, 13 * u, 9 * u, 0, 180, 3.6 * u, "#c0353a");
           p.stroke([[300 + s * 0.86 * c.H.a, c.crown + 0.24 * c.HH], [300 + s * 0.98 * c.H.a, c.crown + 0.44 * c.HH]], 3 * u, "#a02a30");
         } });
-      // charcoal basket between hands (hands bone): weave, rim, handle, lumps
-      const bx2 = (c.hR[0] + c.hL[0]) / 2, by2 = (c.hR[1] + c.hL[1]) / 2;
-      c.bone("hands", () => {
+      // charcoal basket between hands (hands bone): weave, rim, handle, lumps.
+      // apprenticeProp "none" = basket set on the ground, hands free for bellows.
+      const bx2 = c.handsPt[0], by2 = c.handsPt[1];
+      if (c.opts.apprenticeProp !== "none") c.bone("hands", () => {
         p.arc(bx2, by2 - 6 * u, 34 * u, 30 * u, 180, 360, 4.4 * u, "#7a5230");
         p.poly([[bx2 - 38 * u, by2 - 8 * u], [bx2 + 38 * u, by2 - 8 * u], [bx2 + 30 * u, by2 + 40 * u], [bx2 - 30 * u, by2 + 40 * u]], "#9a6a3a", 2.6 * u);
         for (let k = 0; k < 3; k++) p.stroke([[bx2 - 36 * u + k * 3 * u, by2 + (6 + k * 13) * u], [bx2 + 36 * u - k * 3 * u, by2 + (6 + k * 13) * u]], 2.2 * u, "#7a5230");
@@ -508,7 +565,7 @@ export const CAST = {
         for (const dx of [-0.72, 0.72, 0]) p.dot(300 + dx * c.H.a, c.crown + (dx === 0 ? -0.06 : 0.02) * c.HH, 3 * u, "#f0c040");
       });
       // silk bolt between hands (hands bone): capsule, sheen, folds, end spirals, tie cord
-      const bx = (c.hR[0] + c.hL[0]) / 2, by = (c.hR[1] + c.hL[1]) / 2 - 12 * u;
+      const bx = c.handsPt[0], by = c.handsPt[1] - 12 * u;
       c.bone("hands", () => {
         p.ell(bx, by, 62 * u, 17 * u, "#7fc8bc", 2.8 * u);
         p.ell(bx - 8 * u, by - 8 * u, 44 * u, 6 * u, "rgba(184,232,220,0.8)", 0);
@@ -563,8 +620,11 @@ export const CAST = {
         p.ell(px - 18 * u, py - 47 * u, 12 * u, 5 * u, "#5e7f6a", 2 * u); p.dot(px - 18 * u, py - 53 * u, 4 * u, "#4a6552");
         p.poly([[px - 40 * u, py - 34 * u], [px - 66 * u, py - 16 * u], [px - 58 * u, py - 8 * u], [px - 36 * u, py - 20 * u]], "#7fa08a", 2.2 * u); // spout
         p.arc(px + 8 * u, py - 28 * u, 14 * u, 16 * u, -80, 90, 5 * u, "#c9a86a"); // bamboo handle
-        p.stroke([[px - 62 * u, py - 12 * u], [px - 84 * u, py + 22 * u]], 3.4 * u, "#c98a3a"); // tea stream
-        p.stroke([[px - 62 * u, py - 12 * u], [px - 82 * u, py + 20 * u]], 1.4 * u, "#e8b96a");
+        const stream = Math.max(0, Math.min(1, c.opts.teaStream ?? 1));
+        if (stream > 0.03) { // tea stream, length/presence follows pour cycle
+          p.stroke([[px - 62 * u, py - 12 * u], [px - 62 * u - 22 * u * stream, py - 12 * u + 34 * u * stream]], 3.4 * u, "#c98a3a");
+          p.stroke([[px - 62 * u, py - 12 * u], [px - 62 * u - 20 * u * stream, py - 12 * u + 32 * u * stream]], 1.4 * u, "#e8b96a");
+        }
       });
       hands(c); }, { expr: "smile_closed", fat: 0.22, bend: 16, neckPitch: 14 }),
 
@@ -593,7 +653,7 @@ export const CAST = {
         p.ell(300 + 0.84 * c.H.a, c.crown + 0.3 * c.HH, 10 * u, 10 * u, "#35445a", 2 * u); // knot, right temple
         for (const dx of [-4, 8]) p.poly([[300 + 0.84 * c.H.a + dx * u, c.crown + 0.38 * c.HH], [300 + 0.84 * c.H.a + (dx + 11) * u, c.crown + 0.38 * c.HH], [300 + 0.84 * c.H.a + (dx + 14) * u, c.hc + 0.55 * c.HH]], "#4a5a72", 1.8 * u); });
       // sealed report tube diagonal between hands (hands bone)
-      const tx = (c.hR[0] + c.hL[0]) / 2, ty = (c.hR[1] + c.hL[1]) / 2;
+      const tx = c.handsPt[0], ty = c.handsPt[1];
       c.bone("hands", () => {
         p.band([[tx - 52 * u, ty + 30 * u], [tx + 52 * u, ty - 30 * u]], "#b03a2e", 17 * u, 2.2 * u, "round");
         p.stroke([[tx - 48 * u, ty + 22 * u], [tx + 48 * u, ty - 38 * u]], 3 * u, "#d95436");
@@ -627,15 +687,19 @@ export const CAST = {
         for (const dx of [-0.8, -0.4, 0.4, 0.8]) p.stroke([[300, c.crown - 50 * u], [300 + dx * 1.4 * c.H.a, by - 2 * u]], 1.8 * u, "#a8842f");
         for (const s of [-1, 1]) p.stroke([[300 + s * 1.3 * c.H.a, by + 6 * u], [300 + s * 12 * u, c.chin + 0.12 * c.HH]], 2.6 * u, "#7a4a2e");
         p.dot(300, c.chin + 0.14 * c.HH, 4.4 * u, "#a33b2e"); });
-      // hoe over right shoulder, grip in right fist (handR bone)
+      // hoe: hoeRest 1 = over right shoulder (legacy), 0 = blade working the ground
+      // in front (whole drawing rotates about the grip; propTiltR adds the chop swing)
       const [hx, hy] = c.hR;
+      const hoeRest = Math.max(0, Math.min(1, c.opts.hoeRest ?? 1));
+      const hoeAng = (1 - hoeRest) * 1.32; // ~76deg down toward the earth
+      const HP = (dx: number, dy: number): P2 => rotPt2([hx + dx * u, hy + dy * u], hoeAng, [hx, hy]);
       c.bone("handR", () => {
-        p.band([[hx - 6 * u, hy + 26 * u], [hx + 44 * u, hy - 196 * u]], "#8a6238", 6.5 * u, 1.6 * u, "round");
-        p.stroke([[hx - 3 * u, hy + 20 * u], [hx + 45 * u, hy - 190 * u]], 1.8 * u, "#5e3f22");
-        for (let k = 0; k < 3; k++) p.dot(hx + (k * 3 - 2) * u, hy + (14 - k * 9) * u, 4.4 * u, "#5a3d24"); // grip wrap
-        p.poly([[hx + 40 * u, hy - 200 * u], [hx + 92 * u, hy - 188 * u], [hx + 96 * u, hy - 158 * u], [hx + 48 * u, hy - 166 * u]], "#6a6e72", 2.4 * u); // blade
-        p.stroke([[hx + 92 * u, hy - 188 * u], [hx + 96 * u, hy - 158 * u]], 3.4 * u, "#9aa0a4");
-        p.ell(hx + 74 * u, hy - 164 * u, 10 * u, 7 * u, "#5e4630", 1.6 * u); // earth clump
+        p.band([HP(-6, 26), HP(44, -196)], "#8a6238", 6.5 * u, 1.6 * u, "round");
+        p.stroke([HP(-3, 20), HP(45, -190)], 1.8 * u, "#5e3f22");
+        for (let k = 0; k < 3; k++) { const gp = HP(k * 3 - 2, 14 - k * 9); p.dot(gp[0], gp[1], 4.4 * u, "#5a3d24"); } // grip wrap
+        p.poly([HP(40, -200), HP(92, -188), HP(96, -158), HP(48, -166)], "#6a6e72", 2.4 * u); // blade
+        p.stroke([HP(92, -188), HP(96, -158)], 3.4 * u, "#9aa0a4");
+        const ec = HP(74, -164); p.ell(ec[0], ec[1], 10 * u, 7 * u, "#5e4630", 1.6 * u); // earth clump
       });
       hands(c); }, { expr: "alarmed", fat: 0.52 }),
 
@@ -658,7 +722,7 @@ export const CAST = {
           p.dot(300 + s * 0.62 * c.H.a, c.crown + 0.24 * c.HH, 1.8 * u, "#c0353a");
         } });
       // bronze toad + ball between hands (hands bone)
-      const tx = (c.hR[0] + c.hL[0]) / 2, ty = (c.hR[1] + c.hL[1]) / 2;
+      const tx = c.handsPt[0], ty = c.handsPt[1];
       c.bone("hands", () => {
         for (const s of [-1, 1]) p.ell(tx + s * 34 * u, ty + 22 * u, 16 * u, 11 * u, "#7a4f22", 2.2 * u, 0, 360, s * 24); // hind legs
         p.ell(tx, ty + 2 * u, 42 * u, 30 * u, "#b07a3a", 2.8 * u); // body
