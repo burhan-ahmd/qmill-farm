@@ -1,0 +1,399 @@
+# semmelweis-render — "Semmelweis" (04_semmelweis) cloud render, 20 machines.
+# COMPLETELY SEPARATE from coldframe/piggly-render: own workflow name, own
+# concurrency group, own project folder (semmelweis/), own output + release tag.
+# Lives ONLY on branch `semmelweis-render` as .github/workflows/semmelweis-render.yml.
+# Dispatch:  gh workflow run semmelweis-render.yml --ref semmelweis-render
+# Adapted from piggly-render.yml (Agent 17/24). Do not dispatch from main.
+# VIDEO=04_semmelweis (baked into semmelweis/remotion.config.ts, asserted below;
+# the env var is documentation only and must not select the story at runtime).
+#
+# Pipeline: verify (install+typecheck+gates+board stills+bundle+cues)
+#        -> render x20 (SILENT chunks, dynamic frame ranges, 1080x1920 30fps)
+#        -> stitch (concat copy + voice/bed/SFX single mux + final_check
+#                   + -14 LUFS master + contact sheet + release asset)
+
+name: semmelweis-render
+
+on:
+  push:
+    branches: [semmelweis-render]
+    paths: [".github/workflows/semmelweis-render.yml"]
+  workflow_dispatch:
+    inputs:
+      publish-release:
+        description: "Publish semmelweis.mp4 to release tag semmelweis-v1"
+        type: boolean
+        default: true
+
+# Never cancel a running Semmelweis render; queue behind itself only.
+# (Different group from coldframe/piggly-render => those renders are untouched.)
+concurrency:
+  group: semmelweis-render
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  VIDEO: "04_semmelweis"
+  PROJECT_DIR: "semmelweis"
+  CHUNKS: "20"
+  RELEASE_TAG: "semmelweis-v1"
+  ASSET: "semmelweis.mp4"
+  # TODO(integrator): set to the resolved takes.ts FLASHES times (comma-separated
+  # seconds) if 04_semmelweis uses intentional white flashes; empty = no flicker
+  # exemption in final_check. Do NOT carry over Piggly's flash times.
+  FLASH_TIMES: ""
+  # TOTAL_FRAMES / DURATION_S are NOT hardcoded (Piggly's 1834/61.133 must not
+  # leak in): verify derives them from timeline.ts VOICE_END and passes them to
+  # render (dynamic 20-chunk matrix) and stitch via job outputs.
+
+jobs:
+  # ---------------------------------------------------------------- verify
+  verify:
+    name: "verify: typecheck + gates + board stills"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    outputs:
+      total_frames: ${{ steps.contract.outputs.total_frames }}
+      duration_s: ${{ steps.contract.outputs.duration_s }}
+      matrix: ${{ steps.contract.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: semmelweis-render   # pin: never render whatever main contains
+      - name: Decode audio (opus+base64 text push -> public/*.wav)
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+          bash semmelweis/decode-audio.sh
+      - name: Assert standalone semmelweis/ project is present + frame contract
+        id: contract
+        run: |
+          set -euo pipefail
+          test -f semmelweis/package.json
+          test -f semmelweis/remotion.config.ts
+          test -f semmelweis/src/videos/04_semmelweis/timeline.ts
+          test -f semmelweis/public/semmelweis/voice.wav
+          test -f semmelweis/public/semmelweis/bed.wav
+          # Story must be baked in, not env-selected (no silent 01_example render):
+          grep -q "04_semmelweis" semmelweis/remotion.config.ts
+          ! grep -q "process.env.VIDEO" semmelweis/remotion.config.ts
+          # Frame-count contract: TOTAL = ceil(VOICE_END*30), derived live so the
+          # 20-chunk matrix can never go stale against the final voice/timeline.
+          python3 - <<'PY'
+          import json, math, os, re
+          t = open('semmelweis/src/videos/04_semmelweis/timeline.ts').read()
+          v = float(re.search(r'VOICE_END = ([\d.]+)', t).group(1))
+          total = math.ceil(v * 30)
+          chunks = int(os.environ['CHUNKS'])
+          assert chunks == 20, chunks
+          assert total >= chunks, f'TOTAL {total} < {chunks} chunks'
+          base, rem = divmod(total, chunks)
+          include, start = [], 0
+          for i in range(chunks):
+              n = base + (1 if i < rem else 0)
+              include.append({'chunk': i, 'start': start, 'end': start + n - 1, 'frames': n})
+              start += n
+          assert start == total and len(include) == 20
+          print(f'VOICE_END={v} TOTAL={total} DURATION={total/30:.3f} chunks={include}')
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as f:
+              f.write(f'total_frames={total}\n')
+              f.write(f'duration_s={total/30:.3f}\n')
+              f.write('matrix=' + json.dumps({'include': include}) + '\n')
+          PY
+          # Preflight the stitch/final-check scripts themselves (dispatch skill:
+          # a syntax error here must fail in verify, not after a 20-machine render).
+          python3 -m py_compile semmelweis/src/engine/tools/final_check.py \
+            semmelweis/src/engine/tools/mix_sfx.py \
+            semmelweis/src/engine/tools/sheet.py
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+      - name: Cache npm + node_modules
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.npm
+            semmelweis/node_modules
+          key: semmelweis-node22-${{ hashFiles('semmelweis/package.json') }}
+          restore-keys: semmelweis-node22-
+      - name: Install (kit ships no lockfile; resolved lock is passed to chunks)
+        working-directory: semmelweis
+        run: npm install --no-audit --no-fund
+      - name: Type-check 04_semmelweis (engine + story + Root)
+        working-directory: semmelweis
+        run: npx tsc --noEmit -p src/videos/04_semmelweis/tsconfig.json 2>&1 | tee ../typecheck.log
+      - name: Dump SFX cues + verify every audio file exists
+        working-directory: semmelweis
+        run: |
+          set -euo pipefail
+          mkdir -p out
+          npx tsx --tsconfig src/videos/04_semmelweis/tsconfig.json \
+            src/engine/tools/sfx_dump.ts out/cues.json
+          # check-assets-style scan would miss AUDIO/SfxTrack paths; check explicitly.
+          python3 - <<'PY'
+          import json, os, sys
+          cues = json.load(open('out/cues.json'))
+          missing = [c['s'] for c in cues
+                     if not os.path.isfile(f"public/sfx/{c['s']}.wav")]
+          for p in ('public/semmelweis/voice.wav', 'public/semmelweis/bed.wav'):
+              if not os.path.isfile(p): missing.append(p)
+          print(f"{len(cues)} cues; missing: {missing}")
+          sys.exit(1 if missing else 0)
+          PY
+      - name: ALL gates for 04_semmelweis (hard fail = no render)
+        working-directory: semmelweis
+        run: |
+          set -o pipefail
+          npx tsx --tsconfig src/videos/04_semmelweis/tsconfig.json \
+            src/engine/check/gates.ts 2>&1 | tee ../gates.log || true
+          grep -E "^GATES:" ../gates.log
+          if grep -q "^GATES: FAIL" ../gates.log; then
+            echo "::error title=SEMMELWEIS GATES FAIL::$(grep -E '^FAIL' ../gates.log | head -n 40 | tr '\n' ';')"
+            exit 1
+          fi
+      - name: Chromium system deps (Remotion headless shell, software GL)
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg libnss3 libatk1.0-0 libatk-bridge2.0-0 \
+            libcups2 libdrm2 libxkbcommon0 libxcomposite1 libxdamage1 libxfixes3 \
+            libxrandr2 libgbm1 libasound2t64 libpango-1.0-0 libcairo2 fonts-liberation
+      - name: Bundle once (chunks render this exact bundle)
+        working-directory: semmelweis
+        run: |
+          set -euo pipefail
+          npx remotion browser ensure
+          npx remotion bundle src/index.ts --out-dir out/bundle
+      - name: Board stills — 15 evenly spaced frames, Preview comp
+        working-directory: semmelweis
+        env:
+          TOTAL_FRAMES: ${{ steps.contract.outputs.total_frames }}
+        run: |
+          set -euo pipefail
+          mkdir -p out/board
+          # TODO(integrator): replace with named shot mid-frames from
+          # 04_semmelweis SHOT_START once takes are locked (Piggly's shot list
+          # must not leak in); evenly spaced stills cover the whole timeline.
+          for i in $(seq 0 14); do
+            frame=$(( (2*i + 1) * TOTAL_FRAMES / 30 ))
+            npx remotion still out/bundle Preview \
+              "out/board/$(printf '%02d' $((i+1)))_f${frame}.png" \
+              --frame="$frame" --gl=swangle --timeout=300000 --log=error
+          done
+          ls -lh out/board
+      - name: Upload board + logs + cues + lockfile (QA artifact)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: semmelweis-verify
+          path: |
+            semmelweis/out/board/*.png
+            semmelweis/out/cues.json
+            semmelweis/package-lock.json
+            gates.log
+            typecheck.log
+          retention-days: 14
+          if-no-files-found: warn
+      - name: Upload bundle for chunk renders
+        uses: actions/upload-artifact@v4
+        with:
+          name: semmelweis-bundle
+          path: semmelweis/out/bundle
+          retention-days: 7
+          if-no-files-found: error
+
+  # ---------------------------------------------------------------- render
+  render:
+    name: "chunk ${{ matrix.chunk }} (frames ${{ matrix.start }}-${{ matrix.end }})"
+    needs: verify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false        # one bad chunk must not kill the other 19
+      max-parallel: 20
+      # Dynamic 20-chunk matrix from verify (inclusive Remotion --frames ranges,
+      # derived from timeline.ts VOICE_END; exactly 20 chunks, max-parallel 20).
+      matrix: ${{ fromJSON(needs.verify.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: semmelweis-render
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+      - name: Cache npm + node_modules
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.npm
+            semmelweis/node_modules
+          key: semmelweis-node22-${{ hashFiles('semmelweis/package.json') }}
+          restore-keys: semmelweis-node22-
+      - name: Get verify-resolved lockfile (identical deps on all 20 runners)
+        uses: actions/download-artifact@v4
+        with:
+          name: semmelweis-verify
+          path: verify-artifact
+      - name: Install exact deps
+        working-directory: semmelweis
+        run: |
+          set -euo pipefail
+          cp ../verify-artifact/semmelweis/package-lock.json package-lock.json
+          npm ci --no-audit --no-fund
+      - name: Get bundle from verify
+        uses: actions/download-artifact@v4
+        with:
+          name: semmelweis-bundle
+          path: semmelweis/out/bundle
+      - name: Chromium system deps + ffmpeg
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg libnss3 libatk1.0-0 libatk-bridge2.0-0 \
+            libcups2 libdrm2 libxkbcommon0 libxcomposite1 libxdamage1 libxfixes3 \
+            libxrandr2 libgbm1 libasound2t64 libpango-1.0-0 libcairo2 fonts-liberation
+      # SILENT chunk, triple-locked (see PORT-PLAN §4):
+      #  1. props {"voice":false} + semmelweis-copy Video.tsx patch gates voice+bed+SfxTrack
+      #  2. --muted: Remotion writes no audio track
+      #  3. stitch maps video only (-map 0:v), chunk audio can never leak in
+      # concurrency=1 + gl=swangle per references/10_STABILITY.md (concurrency=2 tears frames).
+      - name: Render silent chunk ${{ matrix.chunk }}
+        working-directory: semmelweis
+        run: |
+          set -euo pipefail
+          npx remotion browser ensure
+          mkdir -p out/chunks
+          time npx remotion render out/bundle Video \
+            "out/chunks/chunk-$(printf '%02d' ${{ matrix.chunk }}).mp4" \
+            --frames=${{ matrix.start }}-${{ matrix.end }} \
+            --codec=h264 --crf=16 --concurrency=1 --gl=swangle \
+            --muted --props='{"voice":false}' \
+            --timeout=300000 --log=info
+      - name: Verify chunk (exact frames, 1080x1920, no audio track)
+        working-directory: semmelweis
+        run: |
+          set -euo pipefail
+          F="out/chunks/chunk-$(printf '%02d' ${{ matrix.chunk }}).mp4"
+          ffprobe -v error -show_entries stream=codec_type,width,height,r_frame_rate \
+            -of csv=p=0 "$F"
+          N=$(ffprobe -v error -count_frames -select_streams v:0 \
+              -show_entries stream=nb_read_frames -of csv=p=0 "$F")
+          echo "chunk ${{ matrix.chunk }} frames=$N expected=${{ matrix.frames }}"
+          test "$N" = "${{ matrix.frames }}"
+          A=$(ffprobe -v error -select_streams a -show_entries stream=index -of csv=p=0 "$F" | wc -l)
+          test "$A" = "0" || { echo "chunk has an audio track - silent-chunk lock failed"; exit 1; }
+          ls -lh "$F"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: semmelweis-chunk-${{ matrix.chunk }}
+          path: semmelweis/out/chunks/chunk-*.mp4
+          retention-days: 7
+          if-no-files-found: error
+
+  # ---------------------------------------------------------------- stitch
+  stitch:
+    name: "stitch + single audio mux + final_check + release"
+    needs: [verify, render]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: write          # only this job may create the release
+    env:
+      TOTAL_FRAMES: ${{ needs.verify.outputs.total_frames }}
+      DURATION_S: ${{ needs.verify.outputs.duration_s }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: semmelweis-render
+      - name: Tools (ffmpeg + python numpy/Pillow for kit tools)
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg
+          python3 -m pip install --quiet numpy pillow
+          bash semmelweis/decode-audio.sh
+      - name: Download 20 chunks + cues
+        uses: actions/download-artifact@v4
+        with:
+          pattern: semmelweis-chunk-*
+          path: chunks
+          merge-multiple: true
+      - uses: actions/download-artifact@v4
+        with:
+          name: semmelweis-verify
+          path: verify-artifact
+      - name: Concat frame-exact (stream copy, video only)
+        run: |
+          set -euo pipefail
+          ls -lh chunks/
+          test "$(ls chunks/chunk-*.mp4 | wc -l)" = "20"
+          for i in $(seq -w 0 19); do echo "file '$PWD/chunks/chunk-$i.mp4'"; done > concat.txt
+          cat concat.txt
+          ffmpeg -v error -y -f concat -safe 0 -i concat.txt \
+            -map 0:v -c:v copy -an silent.mp4
+          N=$(ffprobe -v error -count_frames -select_streams v:0 \
+              -show_entries stream=nb_read_frames -of csv=p=0 silent.mp4)
+          echo "stitched frames=$N expected=$TOTAL_FRAMES"
+          test "$N" = "$TOTAL_FRAMES"
+          ffprobe -v error -show_entries format=duration -of csv=p=0 silent.mp4
+      # Single audio build (never per-chunk): voice + SFX via kit mix_sfx.py
+      # (cues normalised to 0.30 x voice active-RMS, voice samples untouched),
+      # then bed at file level (bed.wav is pre-levelled -28 LUFS, ~12 dB under
+      # voice; Video.tsx plays it at gain 1.0), trimmed to picture length.
+      - name: Mix voice + SFX + bed once
+        run: |
+          set -euo pipefail
+          python3 semmelweis/src/engine/tools/mix_sfx.py \
+            semmelweis/public/semmelweis/voice.wav \
+            verify-artifact/semmelweis/out/cues.json \
+            semmelweis/public/sfx mix_voice_sfx.wav 0.30 "$(awk "BEGIN{printf \"%.3f\", $DURATION_S + 0.05}")"
+          ffmpeg -v error -y -i mix_voice_sfx.wav -i semmelweis/public/semmelweis/bed.wav \
+            -filter_complex "[1:a]atrim=0:${DURATION_S},asetpts=PTS-STARTPTS[bed];[0:a][bed]amix=inputs=2:duration=first:normalize=0[a]" \
+            -map "[a]" -c:a pcm_f32le premix.wav
+          ffmpeg -v error -y -i silent.mp4 -i premix.wav \
+            -map 0:v -map 1:a -c:v copy -c:a aac -b:a 320k \
+            -t "$DURATION_S" -movflags +faststart premaster.mp4
+          ls -lh premaster.mp4
+      - name: final_check + master to -14 LUFS / -1.5 dBTP
+        run: |
+          set -o pipefail
+          FLASH_ARGS=()
+          if [ -n "$FLASH_TIMES" ]; then FLASH_ARGS=(--flash "$FLASH_TIMES"); fi
+          python3 semmelweis/src/engine/tools/final_check.py premaster.mp4 \
+            semmelweis/public/semmelweis/voice.wav "${FLASH_ARGS[@]}" \
+            --master semmelweis.mp4 2>&1 | tee final_check.log
+          echo "--- re-check mastered deliverable ---"
+          python3 semmelweis/src/engine/tools/final_check.py semmelweis.mp4 \
+            semmelweis/public/semmelweis/voice.wav "${FLASH_ARGS[@]}" \
+            2>&1 | tee -a final_check.log
+          ffprobe -v error -show_entries stream=codec_type,codec_name,width,height,r_frame_rate \
+            -show_entries format=duration,size -of default=noprint_wrappers=1 semmelweis.mp4
+      - name: Contact sheet (whole video, every 0.5 s)
+        run: |
+          set -euo pipefail
+          python3 semmelweis/src/engine/tools/sheet.py semmelweis.mp4 contact 0.5
+          ls -lh contact/
+      - name: Upload final + contact sheet + logs (always, even on check FAIL)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: semmelweis-final
+          path: |
+            semmelweis.mp4
+            premaster.mp4
+            contact/
+            final_check.log
+          retention-days: 14
+          if-no-files-found: warn
+      # Only reached if final_check passed (previous steps succeeded).
+      - name: Publish release asset semmelweis.mp4 (tag semmelweis-v1)
+        if: ${{ github.event_name == 'push' || inputs.publish-release }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          TAG="$RELEASE_TAG"
+          # gh release create has no --clobber; upload does (coldframe precedent).
+          gh release create "$TAG" semmelweis.mp4 --repo "$GITHUB_REPOSITORY" \
+            --title "Semmelweis v1" \
+            --notes "04_semmelweis, $TOTAL_FRAMES frames, 1080x1920 30fps, run $GITHUB_RUN_ID (branch semmelweis-render)" \
+            || gh release upload "$TAG" semmelweis.mp4 --repo "$GITHUB_REPOSITORY" --clobber
+          echo "Release: https://github.com/$GITHUB_REPOSITORY/releases/tag/$TAG"
