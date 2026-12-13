@@ -350,6 +350,14 @@ jobs:
           set -euo pipefail
           python3 piggly/src/engine/tools/sheet.py piggly-wiggly.mp4 contact 0.5
           ls -lh contact/
+      - name: Flicker frames for audit (render #8 frames 16/417/700 +-1)
+        if: always()
+        run: |
+          mkdir -p flicker-frames
+          for f in 15 16 17 416 417 418 699 700 701; do
+            ffmpeg -v error -y -i premaster.mp4 -vf "select='eq(n\,$f)'" -vframes 1 "flicker-frames/frame-$f.png" || true
+          done
+          ls -lh flicker-frames/ || true
       - name: Upload final + contact sheet + logs (always, even on check FAIL)
         if: always()
         uses: actions/upload-artifact@v4
@@ -359,6 +367,7 @@ jobs:
             piggly-wiggly.mp4
             premaster.mp4
             contact/
+            flicker-frames/
             final_check.log
           retention-days: 14
           if-no-files-found: warn
@@ -380,3 +389,5 @@ jobs:
 # render #3 trigger: framing fixes round 2 (gates verified locally) 2026-12-12
 
 # render #7 trigger: camera audit fixes 2026-12-13 (push creep/arc/size/fov/sign boxes)
+
+# render #9 trigger: flicker gate calibration (render #8 final_check FAIL, 3 single-frame ABA deltas 7/7/11 at concurrency=1) 2026-12-13
