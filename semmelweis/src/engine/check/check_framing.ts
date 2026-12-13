@@ -14,6 +14,7 @@ import {camAt, applyCam, oldF, setupAt, charPts, findPerson, inWhip, ASPECT, Set
 import {TOTAL, type V3} from '../core/clock';
 import {stage, velocities} from '../core/staging';
 import {SOLIDS} from '@story/solids';
+import * as TL from '@story/timeline';   // caption band follows the story's CAP_Y (fix r3)
 import {CART_K} from '../chars/charparts';
 const camV2 = (_f: number): any => { throw new Error('v2 camera compare removed in the engine'); };
 
@@ -80,7 +81,20 @@ export function check(step = 2, from = 0, to = TOTAL, v2 = false) {
           if (w < tgt * 0.72 && !settling) add('SIZE', `${arg} head ${(w * 100).toFixed(0)}% of width < target ${(tgt * 100).toFixed(0)}%`);
           if (w > tgt * 1.5 && !s.ecu) add('SIZE', `${arg} head ${(w * 100).toFixed(0)}% of width > target ${(tgt * 100).toFixed(0)}%`);
           const cx = (P(q.cheekR).x + P(q.cheekL).x) / 2; if (Math.abs(cx - (s.sx ?? 0)) > 0.3) add('OFFC', `${arg} head centre x=${cx.toFixed(2)}`); }
-        if (s.size === 'CU' || s.size === 'MCU') for (const [n, v] of [['eyes', q.eyes], ['mouth', q.mouth]] as [string, THREE.Vector3][]) { const y = P(v).y; if (y > -0.47 && y < -0.34) add('CAPT', `${arg} ${n} under caption (y=${y.toFixed(2)})`); }
+        // CAPT band from the story's scene-aware caption centre CAP_Y
+        // ([fromSec, fracOfHeight], Video.tsx; default 0.703): NDC centre
+        // y = 1 - 2*frac, text half-height ~0.0325 of frame = 0.065 NDC.
+        // (Stale fixed band was y -0.47..-0.34 = 67-73.5% height; r3
+        // captions sit at 0.72-0.78, i.e. centre NDC -0.44..-0.56.)
+        // No caption at/after CAP_HIDE_FROM word (hero title carries it).
+        const capY = ((TL as any).CAP_Y ?? []) as [number, number][];
+        const hideW = (TL as any).CAP_HIDE_FROM as number | undefined;
+        const capHidden = hideW !== undefined && (TL as any).WORDS?.[hideW] && rt >= (TL as any).WORDS[hideW][1];
+        if (!capHidden && (s.size === 'CU' || s.size === 'MCU')) {
+          let yFrac = 0.703; for (const [from, frac] of capY) if (from <= rt + 0.01) yFrac = frac;
+          const capC = 1 - 2 * yFrac;
+          for (const [n, v] of [['eyes', q.eyes], ['mouth', q.mouth]] as [string, THREE.Vector3][]) { const y = P(v).y; if (y > capC - 0.065 && y < capC + 0.065) add('CAPT', `${arg} ${n} under caption (y=${y.toFixed(2)}, band ${yFrac.toFixed(2)})`); }
+        }
         // occlusion of the face
         for (const v of [q.eyes, q.head, q.cheekL.clone().lerp(q.head, 0.35), q.cheekR.clone().lerp(q.head, 0.35)]) {   // centre + both sides of the face
           for (const b of [...SET, ...CARS, ...MET]) if (!inside(V3v(st.people[i].p), b, 0.02) && segHits(c.p, v, b)) { add('OCCL', `${arg} face behind ${b[6]}`); break; }

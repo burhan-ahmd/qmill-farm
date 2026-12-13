@@ -1,59 +1,191 @@
-// Semmelweis staging v2 (audit fix): ONE stage at the origin for every beat.
-// v1 placed each beat in its own zone (x = beat*30) and set.tsx re-derived the
-// beat from people[0].p[0]/30 with floor() — the first character's negative x
-// offset made that beat-1, so the set rendered 30 m behind the camera and
-// ~50 s played on a flat gradient. Now cast marks are local to the set that
-// set.tsx swaps in per beat (hard cuts between beats), compact (spacing
-// >= 0.45 m for the logic gate, spread <= ~1.4 m) so subjects frame large in
-// 9:16, and every named character is a camera subject in takes.ts (no
-// edge-cut third character parked outside the subject list).
+// Semmelweis staging v3 (audit-v2 fix round 3: STAGE/ACTIVITY only).
+// v2 kept the right marks but froze them: one act swap at lf75, same expr all
+// beat, gaze:'cam' for everyone, and two dead men back on stage (Kolletschka
+// at the basin beat8, Semmelweis with Pasteur/Lister beat14). v3 acts every
+// verb the narration says, with the rig's existing act vocabulary:
+//   dissect  = write/count, head down over the basin ends, sweat (b4, b5)
+//   scalpel nick = write -> inspect own hand 'shock' -> stagger + sink (b5)
+//   scrub/wash   = count (alternating open-hand taps, head down) at the
+//                  basin/sink ends, gaze on the water (b3, b8, b15)
+//   guard door   = Semmelweis point/cross at the basin lane, Klein walks in,
+//                  is stopped, then scrubs or stays out (b8)
+//   letters      = seated at the Budapest desk (sit, hands at desk-top over
+//                  the writing page), write -> present book -> write 'rage'
+//   asylum fall  = tiredWalk in, slump, collapse (y sink) toward the bed,
+//                  nurse walks in and reaches to catch him (b13)
+//   fever/death  = sweat + tired/slump + staggered sit/y-sink collapse, one
+//                  (mother_baby first, pregnant second, b2)
+// Nobody stands behind the basin/sink: autopsy beats play in a front row
+// flanking the basin ends (basin x -0.56..0.80, z 0.32..1.20 after set.tsx
+// scale 0.8), pregnant (purple) is front-right in b2, never behind mother.
+// Eyelines go to the scene partner / hands / basin / board / page / sink;
+// nobody gazes at camera. Expr changes ride seq() cross-fades (fade 8-12)
+// with a mid-beat reaction, never one mask held 3-6 s. Position paths are
+// linear in x/z (walk view auto-flips to side while crossing, front when
+// stopped); small drifts pin view:'front' so a slow step cannot flip a face
+// to profile or, moving -z, to the back of the head. Spacing >= 0.6 m
+// everywhere (logic gate needs ~0.4). Marks stay compact for 9:16 and inside
+// each beat's set; hero boards stay centre-back, clear of heads.
 import {shotAt, type V3} from '../../engine/core/clock';
 import {PersonP, seq} from '../../engine/chars/rig';
 import type {CarP, MeterP, Things} from '../../engine/kits/downtown/street';
 import type {CartP} from '../../engine/kits/grocery/store';
 export type Stage = {people: PersonP[]; carts: CartP[]; extra: string[]; cars: CarP[]; meters: MeterP[]; things: Things; clock: number; nStoryCars: number};
-// [who, x, z, act, expr, act2] — marks are inside each beat's set, flanking
-// its hero element (tally board / basin / blackboard / sink), never in front
-// of the hero text. Character height ~1.15 m; sets are built ~1.7 m scale.
-const CAST: any = [
-  // beat1 doctors' ward, 18/100 board centre-back
-  [['klein', -0.58, -1.35, 'reach', 'proud', 'point'], ['mother_baby', 0.42, -1.2, 'idle', 'worried', 'idle']],
-  // beat2 doctors' ward, VIENNA 1847 board centre-back
-  [['semmelweis', -0.62, -1.35, 'inspect', 'worried', 'think'], ['mother_baby', 0.18, -1.15, 'slump', 'sad', 'slump'], ['pregnant', 0.85, -1.95, 'idle', 'worried', 'idle']],
-  // beat3 midwives' ward, 2/100 board centre-back (mirror of beat1)
-  [['midwife', -0.58, -1.35, 'present', 'happy', 'present'], ['mother_baby', 0.42, -1.2, 'idle', 'happy', 'idle']],
-  // beat4 autopsy door + basin foreground: students vs midwife
-  [['student', -0.82, 0.6, 'inspect', 'tired', 'idle'], ['young_doctor', 0.02, -0.35, 'inspect', 'neutral', 'idle'], ['midwife', 0.88, 0.6, 'cross', 'neutral', 'cross']],
-  // beat5 autopsy room: Kolletschka (young_doctor) + Semmelweis, basin foreground
-  [['young_doctor', -0.78, 0.55, 'inspect', 'surprised', 'slump'], ['semmelweis', 0.88, 0.45, 'think', 'worried', 'think']],
-  // beat6 lecture hall, blackboard 18.3% -> 2.2% behind
-  [['semmelweis', -0.4, 0.25, 'think', 'worried', 'slump']],
-  // beat7 autopsy room: unwashed hands (klein) + mother + Semmelweis pointing
-  [['klein', -0.85, 0.55, 'reach', 'proud', 'reach'], ['mother_baby', 0.05, -0.35, 'idle', 'worried', 'idle'], ['semmelweis', 0.92, 0.55, 'point', 'angry', 'point']],
-  // beat8 basin hero centre foreground, WASH HANDS board centre-back
-  [['semmelweis', -0.82, 0.55, 'point', 'proud', 'present'], ['young_doctor', 0.92, 0.45, 'inspect', 'surprised', 'cross']],
-  // beat9 lecture hall: proof — Semmelweis + mother, blackboard behind
-  [['semmelweis', -0.62, 0.25, 'present', 'happy', 'present'], ['mother_baby', 0.45, 0.1, 'idle', 'happy', 'idle']],
-  // beat10 professor's office: proud doctors vs Semmelweis, desk behind
-  [['klein', -0.68, 0.35, 'laugh', 'smirk', 'cross'], ['old_doctor', -0.05, 0.05, 'laugh', 'smirk', 'laugh'], ['semmelweis', 0.62, 0.35, 'slump', 'sad', 'slump']],
-  // beat11 hospital exterior, 1849 board on facade: leaving Vienna
-  [['semmelweis', -0.55, 2.7, 'carry', 'sad', 'carry'], ['klein', 0.5, 2.45, 'cross', 'proud', 'cross']],
-  // beat12 Budapest study: writing, 1861 book on desk behind
-  [['semmelweis', -0.48, 0.05, 'write', 'angry', 'write']],
-  // beat13 asylum room: Semmelweis + nurse, bed/calendar behind
-  [['semmelweis', -0.42, 0.25, 'slump', 'sad', 'slump'], ['nurse', 0.48, 0.05, 'idle', 'sad', 'idle']],
-  // beat14 Pasteur lab: Pasteur (old_doctor) + Lister (young_doctor), bench/microscope behind
-  [['old_doctor', -0.68, 0.35, 'inspect', 'surprised', 'eureka'], ['young_doctor', 0.68, 0.35, 'eureka', 'happy', 'present'], ['semmelweis', 0.0, -0.05, 'present', 'happy', 'present']],
-  // beat15 modern hero: doctor + mother+baby flanking sink/tap/hands, title band foreground
-  [['modern_doctor', -0.8, 1.6, 'reach', 'happy', 'present'], ['mother_baby', 0.8, 1.6, 'idle', 'happy', 'idle']],
-];
+type Who = PersonP['who'];
+type Acts = Parameters<typeof seq>[1];
+type Key = [number, number, number, number];   // [local frame, x, y, z]
+const SEED: Partial<Record<Who, number>> = {semmelweis: 3.1, klein: 7.7, young_doctor: 5.3, old_doctor: 9.2,
+  student: 2.4, midwife: 4.6, nurse: 6.1, mother_baby: 8.8, pregnant: 11.3, modern_doctor: 13.7};
+const cl01 = (t: number) => Math.min(1, Math.max(0, t));
+/** position path: x/z linear (constant walk speed), y smooth-stepped (collapse/settle) */
+function pathAt(keys: Key[], lf: number): V3 {
+  if (lf <= keys[0][0]) return [keys[0][1], keys[0][2], keys[0][3]];
+  for (let i = 1; i < keys.length; i++) if (lf <= keys[i][0]) {
+    const [a, x0, y0, z0] = keys[i - 1], [b, x1, y1, z1] = keys[i], u = cl01((lf - a) / Math.max(1, b - a));
+    return [x0 + (x1 - x0) * u, y0 + (y1 - y0) * (u * u * (3 - 2 * u)), z0 + (z1 - z0) * u];
+  }
+  const k = keys[keys.length - 1]; return [k[1], k[2], k[3]];
+}
+const BASIN: V3 = [0.12, 0.85, 0.76];          // hero basin centre (set_c x0.8)
+const BOARD: V3 = [0, 2.2, -1.4];              // lecture blackboard (set_c x0.85)
+
 export function stage(f: number): Stage {
-  const s = shotAt(f);
-  const bi = Math.min(14, Math.max(0, parseInt(s.name.replace('beat', '')) - 1));
-  const people: PersonP[] = CAST[bi].map((c: any, i: number) => ({
-    who: c[0], p: [c[1], 0, c[2]] as V3, seed: 3 + i * 2.7,
-    ...seq(s.lf, [[0, c[3], c[4]], [75, c[5], c[4]]]),
-    gaze: 'cam' as const,
-  }));
-  return {people, carts: [], extra: [], cars: [], meters: [], things: {}, clock: f / 30, nStoryCars: 0};
+  const s = shotAt(f), lf = s.lf, P: PersonP[] = [];
+  const add = (who: Who, keys: Key[], list: Acts, o: Partial<PersonP> = {}, fade = 8) =>
+    P.push({who, p: pathAt(keys, lf), seed: SEED[who], view: 'front', ...seq(lf, list, fade), ...o});
+  const at = (x: number, z: number): Key[] => [[0, x, 0, z]];
+
+  switch (s.name) {
+    case 'beat1':   // hook: Klein delivers/points, mother recoils from his hands
+      add('klein', at(-0.62, -1.3),
+        [[0, 'talk', 'proud'], [28, 'point', 'proud'], [58, 'inspect', 'smug'], [78, 'cross', 'smirk']],
+        {gaze: lf < 58 ? [0.48, 1.0, -1.2] : [-0.45, 0.7, -1.1]});   // mother, then his own hands
+      add('mother_baby', [[0, 0.48, 0, -1.2], [55, 0.58, 0, -1.05], [93, 0.58, 0, -1.05]],
+        [[0, 'idle', 'worried'], [30, 'present', 'worried'], [58, 'slump', 'sad']],
+        {gaze: [-0.62, 1.0, -1.3]});
+      break;
+    case 'beat2':   // Vienna 1847: mothers burn and die, one after another; purple front-right, unhidden
+      add('semmelweis', [[0, -0.72, 0, -1.25], [130, -0.62, 0, -1.1], [174, -0.62, 0, -1.1]],
+        [[0, 'think', 'worried'], [35, 'inspect', 'worried'], [70, 'count', 'sad'], [100, 'think', 'sad'], [130, 'slump', 'sad'], [152, 'think', 'worried']],
+        {gaze: lf < 130 ? [0.02, 0.9, -1.5] : [0.72, 0.9, -0.95]});   // watched: mother, then pregnant
+      add('mother_baby', [[0, 0.02, 0, -1.5], [120, 0.02, 0, -1.5], [150, -0.08, -0.16, -1.42], [174, -0.08, -0.16, -1.42]],
+        [[0, 'idle', 'worried'], [28, 'present', 'worried'], [55, 'slump', 'sad'], [88, 'tired', 'tired'], [128, 'slump', 'closed']],
+        {gaze: [-0.72, 1.0, -1.25], sweat: lf >= 55, sit: lf >= 120}, 12);   // sit+sink = collapsed, FLOOR-gate legal
+      add('pregnant', [[0, 0.78, 0, -0.95], [140, 0.74, 0, -0.95], [168, 0.68, -0.12, -0.9], [174, 0.68, -0.12, -0.9]],
+        [[0, 'idle', 'worried'], [40, 'present', 'worried'], [85, 'slump', 'sad'], [135, 'tired', 'closed']],
+        {gaze: [-0.72, 1.0, -1.25], sweat: lf >= 100, sit: lf >= 135}, 12);
+      break;
+    case 'beat3':   // midwives next door: hands washed/care given, mother alive and glad (eyes open: grin)
+      add('midwife', at(-0.62, -1.3),
+        [[0, 'present', 'grin'], [24, 'count', 'happy'], [55, 'present', 'happy'], [90, 'shrug', 'grin']],
+        {gaze: [0.48, 1.0, -1.2]});
+      add('mother_baby', [[0, 0.48, 0, -1.2], [54, 0.42, 0, -1.12], [108, 0.48, 0, -1.2]],
+        [[0, 'idle', 'grin'], [30, 'present', 'happy'], [62, 'idle', 'grin'], [90, 'present', 'grin']],
+        {gaze: [-0.62, 1.0, -1.3]});
+      break;
+    case 'beat4':   // students straight from dissecting corpses; midwife never touched the dead
+      add('student', [[0, -1.2, 0, 0.7], [30, -0.95, 0, 1.05], [132, -0.95, 0, 1.05]],
+        [[0, 'walk', 'tired'], [30, 'count', 'tired'], [64, 'write', 'tired'], [92, 'count', 'neutral']],
+        {view: lf < 30 ? 'auto' : 'front', pace: 1.2, sweat: lf >= 30, gaze: [-0.3, 0.8, 0.8]});
+      add('young_doctor', at(0.98, 1.0),
+        [[0, 'inspect', 'neutral'], [40, 'write', 'neutral'], [75, 'inspect', 'surprised'], [100, 'cross', 'worried']],
+        {gaze: lf < 75 ? [0.5, 0.8, 0.8] : [-0.95, 0.9, 1.05]});   // dissecting, then at the student
+      add('midwife', [[0, -0.2, 0, 1.38], [85, -0.2, 0, 1.38], [110, 0.05, 0, 1.42], [132, 0.05, 0, 1.42]],   // stills QA: clear of basin sign centre
+        [[0, 'cross', 'neutral'], [30, 'lookSide', 'smirk'], [55, 'cross', 'neutral'], [88, 'cross', 'proud'], [108, 'shrug', 'neutral']],
+        {gaze: [-0.95, 0.9, 1.05]});   // steps away from the dissectors on 'never touched the dead'
+      break;
+    case 'beat5':   // Kolletschka: dissect -> scalpel nick -> shock at his hand -> collapse; Semmelweis reaches
+      add('young_doctor', [[0, -0.92, 0, 1.02], [88, -0.92, 0, 1.02], [104, -1.08, -0.05, 1.06], [128, -1.08, -0.2, 1.06], [130, -1.08, -0.2, 1.06]],
+        [[0, 'write', 'neutral'], [38, 'count', 'tired'], [76, 'write', 'tired'], [88, 'inspect', 'shock'], [104, 'slump', 'sad'], [118, 'tired', 'closed']],
+        {sweat: lf >= 88, sit: lf >= 94, gaze: lf < 88 ? [-0.35, 0.8, 0.8] : [-0.78, 0.85, 1.02]}, 10);
+      add('semmelweis', [[0, 0.92, 0, 1.02], [88, 0.92, 0, 1.02], [112, 0.58, 0, 1.1], [130, 0.58, 0, 1.1]],
+        [[0, 'think', 'worried'], [40, 'inspect', 'worried'], [80, 'think', 'worried'], [92, 'reach', 'shock'], [110, 'slump', 'sad']],
+        {gaze: [-0.92, 0.9, 1.02]});
+      break;
+    case 'beat6':   // same ruin as the mothers: count, compare, horrified at his own hands, ashamed
+      add('semmelweis', [[0, -0.35, 0, 2.05], [90, -0.3, 0, 2.15], [138, -0.3, 0, 2.15]],   // stills QA r2: ahead of bench row z1.33, torso clear
+        [[0, 'count', 'worried'], [40, 'think', 'worried'], [68, 'inspect', 'surprised'], [86, 'inspect', 'shock'], [104, 'slump', 'sad'], [122, 'think', 'sad']],
+        {sweat: lf >= 86, gaze: lf < 68 ? BOARD : [-0.18, 0.7, 2.15]});
+      break;
+    case 'beat7':   // invisible particles on proud unwashed hands: Semmelweis accuses, Klein admires his hands
+      add('semmelweis', at(-0.95, 0.98),
+        [[0, 'point', 'angry'], [35, 'talk', 'angry'], [70, 'point', 'rage'], [100, 'cross', 'angry']],
+        {gaze: [0.95, 0.9, 0.98]});
+      add('mother_baby', [[0, 0.02, 0, 1.32], [70, 0.02, 0, 1.32], [95, 0.12, 0, 1.38], [123, 0.12, 0, 1.38]],
+        [[0, 'idle', 'worried'], [40, 'present', 'worried'], [75, 'slump', 'sad'], [102, 'tired', 'sad']],
+        {gaze: lf < 70 ? [0.95, 0.9, 0.98] : [-0.95, 1.0, 0.98]});
+      add('klein', at(0.95, 0.98),
+        [[0, 'inspect', 'proud'], [45, 'reach', 'smug'], [75, 'inspect', 'smirk'], [100, 'cross', 'proud']],
+        {gaze: lf < 100 ? [0.95, 0.7, 1.0] : [-0.95, 1.0, 0.98]});   // his own unwashed hands, then Semmelweis
+      break;
+    case 'beat8':   // guarded basin: Klein (alive) walks in, is stopped, scrubs or stays out. NO Kolletschka.
+      add('semmelweis', at(-0.78, 1.02),   // stills QA: body inside stack frame
+        [[0, 'point', 'angry'], [30, 'cross', 'angry'], [62, 'point', 'angry'], [92, 'present', 'proud'], [112, 'cross', 'proud']],
+        {gaze: lf < 92 ? [1.02, 0.95, 0.98] : BASIN});
+      add('klein', [[0, 1.45, 0, 0.55], [42, 0.92, 0, 0.98], [128, 0.92, 0, 0.98]],
+        [[0, 'walk', 'proud'], [42, 'cross', 'smirk'], [68, 'cross', 'angry'], [82, 'count', 'angry'], [105, 'count', 'neutral']],
+        {view: lf < 42 ? 'auto' : 'front', pace: 1.15, sweat: lf >= 82,
+         gaze: lf < 82 ? [-0.9, 1.0, 1.02] : [0.45, 0.85, 0.8]});   // stopped at the lane, then scrubbing at the basin end
+      break;
+    case 'beat9':   // deaths crashed 18 -> 2: proof presented at the board, mother celebrates
+      add('semmelweis', at(-0.8, 2.05),   // stills QA r2: ahead of bench row
+        [[0, 'present', 'grin'], [22, 'count', 'happy'], [48, 'present', 'grin'], [72, 'eureka', 'happy']],
+        {gaze: lf < 48 ? BOARD : [0.8, 1.0, 2.0]});
+      add('mother_baby', at(0.8, 2.0),
+        [[0, 'present', 'grin'], [30, 'cheer', 'happy'], [58, 'present', 'grin']],
+        {gaze: [-0.8, 1.05, 2.05]});
+      break;
+    case 'beat10':  // proud doctors hear an insult: mocking laughter vs the proof, Semmelweis sinks
+      add('klein', at(-0.78, 0.35),
+        [[0, 'cross', 'smirk'], [25, 'laugh', 'smirk'], [60, 'talk', 'smug'], [88, 'laugh', 'smirk']],
+        {gaze: [0.72, 0.95, 0.35]});
+      add('old_doctor', [[0, -0.02, 0, 0.08], [60, -0.12, 0, 0.12], [108, -0.12, 0, 0.12]],
+        [[0, 'laugh', 'smirk'], [35, 'cross', 'proud'], [65, 'laugh', 'smirk'], [90, 'cross', 'smug']],
+        {gaze: [0.72, 0.95, 0.35]});
+      add('semmelweis', [[0, 0.72, 0, 0.35], [62, 0.72, 0, 0.35], [90, 0.85, 0, 0.42], [108, 0.85, 0, 0.42]],
+        [[0, 'present', 'worried'], [28, 'talk', 'worried'], [62, 'slump', 'sad'], [90, 'tired', 'sad']],
+        {gaze: [-0.4, 1.0, 0.2]});
+      break;
+    case 'beat11':  // mocked, contract dies: Semmelweis carries his things out past Klein
+      add('semmelweis', [[0, -0.35, 0, 2.55], [95, -1.05, 0, 3.05], [121, -1.05, 0, 3.05]],
+        [[0, 'carry', 'sad'], [45, 'tiredWalk', 'sad'], [95, 'slump', 'sad']],
+        {view: lf < 95 ? 'auto' : 'front', pace: 0.9, basket: true, gaze: [-1.7, 0.8, 3.4]});
+      add('klein', at(0.62, 2.4),
+        [[0, 'laugh', 'smirk'], [30, 'talk', 'smug'], [55, 'laugh', 'smirk'], [85, 'cross', 'proud']],
+        {gaze: [-0.7, 0.95, 2.8]});
+      break;
+    case 'beat12':  // Budapest: seated at the desk writing; presents the 1861 book, then furious letters
+      // desk top y~0.81, front edge z~-0.64, page centre [-0.11,0.86,-0.94] (set_d x0.88);
+      // sit + y0.14 puts write hands at desk-top over the page, torso/head clear above the desk.
+      add('semmelweis', [[0, -0.32, 0.14, -0.72]],
+        [[0, 'write', 'angry'], [34, 'present', 'proud'], [58, 'write', 'angry'], [82, 'write', 'rage'], [108, 'slump', 'tired']],
+        {sit: true, sweat: lf >= 82, gaze: lf >= 34 && lf < 58 ? [0.55, 1.15, -1.35] : [-0.15, 0.85, -0.9]});
+      break;
+    case 'beat13':  // asylum: he staggers, falls toward the bed, dies; nurse rushes in to catch him
+      add('semmelweis', [[0, -0.15, 0, 0.55], [45, -0.55, 0, 0.3], [95, -0.62, 0, 0.22], [130, -0.82, -0.3, 0.12], [158, -0.82, -0.3, 0.12]],
+        [[0, 'tiredWalk', 'sad'], [45, 'slump', 'sad'], [75, 'tired', 'tired'], [105, 'slump', 'closed'], [130, 'slump', 'closed']],
+        {view: lf < 45 ? 'auto' : 'front', pace: 0.8, sweat: true, sit: lf >= 100, gaze: [0.3, 0.9, 0.2]}, 12);
+      add('nurse', [[0, 0.55, 0, 0.1], [62, 0.55, 0, 0.1], [100, 0.02, 0, 0.38], [158, 0.02, 0, 0.38]],
+        [[0, 'idle', 'worried'], [35, 'present', 'worried'], [62, 'walk', 'worried'], [102, 'reach', 'sad'], [128, 'slump', 'sad']],
+        {view: lf >= 62 && lf < 100 ? 'auto' : 'front', pace: 1.3, gaze: [-0.65, 0.8, 0.2]});
+      break;
+    case 'beat14':  // Pasteur + Lister prove him right. NO Semmelweis (dead since beat13).
+      add('old_doctor', at(-0.62, 0.35),
+        [[0, 'inspect', 'surprised'], [30, 'count', 'neutral'], [55, 'inspect', 'grin'], [80, 'eureka', 'grin']],
+        {gaze: [0, 1.05, -0.5]});   // microscope between them
+      add('young_doctor', at(0.62, 0.35),
+        [[0, 'write', 'neutral'], [35, 'inspect', 'surprised'], [62, 'present', 'grin'], [88, 'cheer', 'happy']],
+        {gaze: lf < 62 ? [0, 1.05, -0.5] : [-0.62, 1.05, 0.35]});
+      break;
+    case 'beat15':  // modern hero: both actually wash at the sink, then present the lesson and hold
+      add('modern_doctor', [[0, -0.8, 0, 1.55], [25, -0.68, 0, 1.5], [101, -0.68, 0, 1.5]],
+        [[0, 'count', 'happy'], [28, 'count', 'grin'], [55, 'present', 'grin'], [78, 'present', 'happy']],
+        {gaze: lf < 55 ? [0, 0.9, 0.9] : [0.68, 1.05, 1.5]});
+      add('mother_baby', [[0, 0.8, 0, 1.55], [25, 0.68, 0, 1.5], [101, 0.68, 0, 1.5]],
+        [[0, 'count', 'happy'], [32, 'count', 'grin'], [58, 'present', 'grin'], [80, 'idle', 'happy']],
+        {gaze: lf < 58 ? [0, 0.9, 0.9] : [-0.68, 1.05, 1.5]});
+      break;
+    default: break;
+  }
+  return {people: P, carts: [], extra: [], cars: [], meters: [], things: {}, clock: f / 30, nStoryCars: 0};
 }

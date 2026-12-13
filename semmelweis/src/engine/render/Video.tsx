@@ -16,6 +16,7 @@ import {camAt, applyCam, flashAt, Cam} from '../camera/camera';
 import {Character, setCharTint} from '../chars/rig';
 import {setFaceLight, sunOffset} from '../chars/faceLight';   // engine v2: face light (no-op in the lite tier)
 import {WORDS, CAPS} from '@story/timeline';
+import * as TL from '@story/timeline';   // caption fix r3: optional CAP_Y / CAP_PROPER / CAP_HIDE_FROM (stories without them keep old behaviour)
 import {INTERIOR} from '@story/look';
 import * as STORY_LOOK from '@story/look';
 /** engine v3: stories outside the grocery store set STORE_FX = false in their look.ts (no store lamp glows / light shafts / store lamp) */
@@ -153,18 +154,36 @@ const Post: React.FC<{k: number; focus: number; cInf: number; tod: ReturnType<ty
     </EffectComposer>), [fx]);
 };
 
-// ---------- captions (matched to Ricks Clips: 1-3 words, lowercase, white heavy + black outline, ~74px@1080 ascender 54px, centre 70 % height, hard swap) ----------
+// ---------- captions (matched to Ricks Clips: 1-3 words, lowercase, white heavy + black outline, ~74px@1080 ascender 54px, hard swap) ----------
+// Caption fix round 3 (audit-v2): phrase-boundary CAPS come from the story
+// timeline; here: proper nouns keep capitals (CAP_PROPER), scene-aware centre
+// Y (CAP_Y [fromSec, frac], default 0.703), min-hold 0.35 s with stale tail
+// cut to +0.25 s and cleared at the next scene boundary, optional hide from
+// a word index (CAP_HIDE_FROM, e.g. hero title band carries the line), and
+// nowrap + shrink-to-fit so a long chunk can never wrap to two lines.
 const Caption: React.FC<{f: number; width: number; height: number}> = ({f, width, height}) => {
   const t = f / 30; let ci = -1;
   for (let i = 0; i < CAPS.length; i++) if (WORDS[CAPS[i][0]][1] <= t) ci = i;
   if (ci < 0) return null;
-  const [a, b] = CAPS[ci], end = WORDS[b][2] + 0.6, next = CAPS[ci + 1] ? WORDS[CAPS[ci + 1][0]][1] : 1e9;
-  if (t > Math.min(end, next)) return null;
-  const txt = WORDS.slice(a, b + 1).map((w) => w[0]).join(' ').replace(/["\u201d\u201c]/g, '').toLowerCase();
+  const [a, b] = CAPS[ci], start = WORDS[a][1];
+  const hideFrom = (TL as any).CAP_HIDE_FROM as number | undefined;
+  if (hideFrom !== undefined && a >= hideFrom) return null;
+  const capY = ((TL as any).CAP_Y ?? []) as [number, number][];
+  let yFrac = 0.703, cut = 1e9;
+  for (const [from, frac] of capY) { if (from <= start + 0.01) yFrac = frac; else if (from < cut) cut = from; }
+  const next = CAPS[ci + 1] ? WORDS[CAPS[ci + 1][0]][1] : 1e9;
+  const end = Math.min(Math.max(WORDS[b][2] + 0.25, start + 0.35), next, cut);
+  if (t > end) return null;
+  const proper = new Set<string>((TL as any).CAP_PROPER ?? []);
+  const txt = WORDS.slice(a, b + 1).map((w) => {
+    const bare = w[0].replace(/["\u201d\u201c]/g, '');
+    return proper.has(bare.replace(/[.,!?;:]+$/, '')) ? bare : bare.toLowerCase();
+  }).join(' ');
   const k = width / 1080;
+  const shrink = Math.min(1, 19 / Math.max(1, txt.length));
   return (
-    <div style={{position: 'absolute', left: 0, right: 0, top: height * 0.703, transform: 'translateY(-50%)', textAlign: 'center',
-      fontFamily: '"Archivo Black", Impact, sans-serif', fontSize: 74 * k, lineHeight: 1.1, color: '#fff', letterSpacing: 0.5 * k,
+    <div style={{position: 'absolute', left: 0, right: 0, top: height * yFrac, transform: 'translateY(-50%)', textAlign: 'center', whiteSpace: 'nowrap',
+      fontFamily: '"Archivo Black", Impact, sans-serif', fontSize: 74 * k * shrink, lineHeight: 1.1, color: '#fff', letterSpacing: 0.5 * k,
       WebkitTextStroke: `${11 * k}px #000`, paintOrder: 'stroke fill', textShadow: `0 ${4 * k}px 0 rgba(0,0,0,.5)`, padding: `0 ${50 * k}px`}}>{txt}</div>
   );
 };
