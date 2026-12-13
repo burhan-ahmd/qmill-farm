@@ -19,7 +19,7 @@ on:
   workflow_dispatch:
     inputs:
       publish-release:
-        description: "Publish piggly-wiggly.mp4 to release tag piggly-wiggly-v1"
+        description: "Publish piggly-wiggly.mp4 to release tag piggly-wiggly-v2"
         type: boolean
         default: true
 
@@ -362,13 +362,13 @@ jobs:
           retention-days: 14
           if-no-files-found: warn
       # Only reached if final_check passed (previous steps succeeded).
-      - name: Publish release asset piggly-wiggly.mp4 (tag piggly-wiggly-v1)
+      - name: Publish release asset piggly-wiggly.mp4 (tag piggly-wiggly-v2)
         if: ${{ github.event_name == 'push' || inputs.publish-release }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          TAG="piggly-wiggly-v1"
+          TAG="piggly-wiggly-v2"
           # gh release create has no --clobber; upload does (coldframe precedent).
           gh release create "$TAG" piggly-wiggly.mp4 --repo "$GITHUB_REPOSITORY" \
             --title "Piggly Wiggly v1" \
@@ -376,4 +376,6 @@ jobs:
             || gh release upload "$TAG" piggly-wiggly.mp4 --repo "$GITHUB_REPOSITORY" --clobber
           echo "Release: https://github.com/$GITHUB_REPOSITORY/releases/tag/$TAG"
 
-# render #6 trigger: SHIMMER gate threshold fix after render #4 stitch final_check fail 2026-12-12
+# render #3 trigger: framing fixes round 2 (gates verified locally) 2026-12-12
+
+# render #7 trigger: camera audit fixes 2026-12-13 (push creep/arc/size/fov/sign boxes)
