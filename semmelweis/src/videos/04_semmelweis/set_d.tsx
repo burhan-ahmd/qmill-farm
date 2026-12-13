@@ -474,8 +474,9 @@ export const ProfessorOffice: React.FC<SetDProps> = ({f = 0, progress}) => {
     </group>
     {/* blinds light stripes raking across desk/rug + dust in shaft (items 46-47) */}
     {Array.from({length: 6}, (_, i) =>
-      <Pl key={i} m={glass('#ffe9b8', 0.16)} p={[1.15 - i * 0.34, 1.75 - i * 0.16, -0.7 + i * 0.3]}
-        s={[0.2, 3.4]} r={[0, 0.35, 0.62]} />)}
+      <Pl key={i} m={glass('#ffe9b8', 0.13)} p={[1.15 - i * 0.34, 0.03, -0.7 + i * 0.3]}
+        s={[0.2, 3.4]} r={[-Math.PI / 2, 0, 0.62]} />)}
+    <Pl m={glass('#ffe9b8', 0.06)} p={[2.35, 1.9, -0.9]} s={[0.7, 3.2]} r={[0, 0.35, 0.5]} />
     {dust(26, 1.7, 2.1, -1.2, [1.7, 2.2, 1.4], f)}
     {/* Klein high-back chair behind desk + cane */}
     <group position={[-0.35, 0, -1.45]}>
@@ -1222,16 +1223,16 @@ const titleBandMat = painted('title-band', 1400, 560, (g) => {
 const HeroHand: React.FC<{p: V3; side: 1 | -1; skin: string; sleeve: string; f: number; phase: number}> =
 ({p, side, skin, sleeve, f, phase}) => {
   const rub = Math.sin(f * 0.32 + phase) * 0.035, lift = Math.cos(f * 0.32 + phase) * 0.02;
-  return <group position={[p[0] + rub * side, p[1] + lift, p[2]]} rotation={[0.5, side * -0.35, side * 0.3]}>
+  return <group position={[p[0] + rub * side, p[1] + lift, p[2]]} rotation={[0.95, side * -0.35, side * 0.3]} scale={0.78}>
     {/* forearm + sleeve entering from the side (body stays at its anchor, off the sink) */}
-    <Tb a={[side * 0.85, 0.34, -0.18]} b={[side * 0.2, 0.05, 0]} r={0.085} m={col(skin)} />
+    <Tb a={[side * 0.85, 0.34, -0.18]} b={[side * 0.2, 0.05, 0]} r={0.062} m={col(skin)} />
     <Tb a={[side * 0.95, 0.4, -0.22]} b={[side * 0.62, 0.22, -0.1]} r={0.115} m={col(sleeve)} />
     <Sp m={col(skin)} p={[0, 0, 0]} s={[0.21, 0.075, 0.26]} />
     <Sp m={col(skin)} p={[side * 0.05, 0.045, 0.05]} s={[0.17, 0.06, 0.2]} sh={false} />
-    {[-0.135, -0.045, 0.045, 0.13].map((x, i) => { // curled fingers, varied length
-      const len = 0.24 - Math.abs(i - 1.5) * 0.035;
+    {[-0.16, -0.055, 0.055, 0.16].map((x, i) => { // curled fingers, varied length
+      const len = 0.3 - Math.abs(i - 1.5) * 0.035;
       return <group key={x}>
-        <Tb a={[x, 0.01, 0.2]} b={[x * 0.92, -0.05, 0.2 + len]} r={0.042} m={col(skin)} />
+        <Tb a={[x, 0.01, 0.2]} b={[x * 0.92, -0.05, 0.2 + len]} r={0.034} m={col(skin)} />
         <Sp m={col(skin)} p={[x * 0.92, -0.055, 0.2 + len]} s={[0.043, 0.04, 0.05]} sh={false} />
         <Sp m={col('#fdf3ee')} p={[x * 0.92, -0.025, 0.2 + len + 0.028]} s={[0.026, 0.014, 0.03]} sh={false} />
       </group>;
@@ -1240,9 +1241,9 @@ const HeroHand: React.FC<{p: V3; side: 1 | -1; skin: string; sleeve: string; f: 
     <Sp m={col(skin)} p={[side * 0.31, -0.045, 0.28]} s={[0.052, 0.045, 0.06]} sh={false} />
     {[-0.07, 0.02].map((x) => // palm lines
       <Tb key={x} a={[x, 0.082, -0.12]} b={[x + 0.05, 0.082, 0.12]} r={0.007} m={col('#c89878')} />)}
-    {Array.from({length: 9}, (_, i) => // soap foam on hand
+    {Array.from({length: 5}, (_, i) => // soap foam on hand
       <Sp key={i} m={glass('#ffffff', 0.92)} sh={false}
-        p={[-0.14 + (i % 3) * 0.13, 0.1 + (i % 2) * 0.035, -0.1 + Math.floor(i / 3) * 0.16]}
+        p={[-0.1 + (i % 3) * 0.09, 0.09 + (i % 2) * 0.03, -0.05 + Math.floor(i / 3) * 0.12]}
         s={[0.045, 0.04, 0.045]} />)}
   </group>;
 };
@@ -1364,8 +1365,8 @@ export const ModernHero: React.FC<SetDProps> = ({f = 0, progress}) => {
       })}
       <Sp m={glass('#fff2cc', 0.16)} p={[0, 1.25, 0.1]} s={[0.95, 0.62, 0.55]} sh={false} />
       {/* BIG hero hands x2 under stream — doctor left (white coat sleeve), midwife right (teal) */}
-      <HeroHand p={[-0.3, 1.08, 0.1]} side={-1} skin="#f2c6a0" sleeve="#ffffff" f={f} phase={0} />
-      <HeroHand p={[0.3, 1.12, 0.06]} side={1} skin="#c98d68" sleeve="#1f7a72" f={f} phase={2.4} />
+      <HeroHand p={[-0.18, 1.08, 0.1]} side={-1} skin="#f2c6a0" sleeve="#ffffff" f={f} phase={0} />
+      <HeroHand p={[0.18, 1.12, 0.06]} side={1} skin="#c98d68" sleeve="#1f7a72" f={f} phase={2.4} />
       {/* foam bubbles in basin */}
       {Array.from({length: 18}, (_, i) =>
         <Sp key={i} m={glass('#ffffff', 0.9)} sh={false}

@@ -44,7 +44,7 @@ import {K, type Take, type Kick, type Whip, type Flash, type Props} from '../../
 export const PROPS: Props = {
   sign18: [[-0.05, 2.0, -2.75], [0.78, 0.48, 0.1]],
   sign2: [[-0.05, 2.0, -2.75], [0.78, 0.48, 0.1]],
-  vienna: [[-0.05, 2.35, -3.1], [1.0, 0.55, 0.1]],
+  vienna: [[0, 2.18, -3.25], [0.8, 0.45, 0.1]],
   // integration r3: centres/half-extents re-measured on set agent's final
   // geometry (wash sign 1.25x0.78@1.18, basin WashStation, hero-numbers
   // board 1.95x1.08, 1849 board 1.32x0.74, title plaque 1.86x0.6, sink /
@@ -52,11 +52,11 @@ export const PROPS: Props = {
   // book at Budapest scale 0.82). Half-extents carry a small frame margin.
   wash: [[0.05, 2.02, -1.3], [0.8, 0.5, 0.1]],
   basin: [[0, 0.7, 0.98], [0.67, 0.45, 0.32]],
-  board: [[0, 2.02, -1.72], [1.0, 0.62, 0.1]],
+  board: [[0, 1.95, -0.35], [0.79, 0.95, 0.1]],
   book: [[0.51, 1.05, -1.27], [0.27, 0.34, 0.1]],
   sign1849: [[0.05, 2.52, -0.55], [0.7, 0.41, 0.1]],
   sink: [[0, 0.85, 0.45], [0.85, 0.58, 0.46]],
-  title: [[0, 0.36, 2.28], [0.97, 0.34, 0.05]],
+  title: [[0, 0.31, 1.95], [0.9, 0.34, 0.05]],
   washModern: [[0, 2.72, -2.15], [1.05, 0.53, 0.05]],
   pasteur: [[0.41, 2.2, -1.6], [1.08, 0.72, 0.08]],
   calendar: [[-0.41, 2.15, -1.55], [0.6, 0.5, 0.1]],
@@ -126,11 +126,11 @@ export const TAKES: Take[] = [
     K(53.05, ['semmelweis'], 'MS', -14, 1, 42, {...SINGLE, arc: 3})]},
   // PASTEUR board stack (board in subject list, push 1.0: title cannot top-crop) -> Lister gesture
   {name: 'beat14', keys: [K(54.586, ['old_doctor', 'young_doctor', 'prop:pasteur'], 'CU', -6, 2, 40, {...STACK, sy: 0.08}),
-    K(56.45, ['arms:young_doctor'], 'MS', 14, 3, 44, {...ARMS, arc: -3})]},
+    K(56.45, ['arms:young_doctor'], 'MS', 8, 3, 44, {...ARMS, arc: -3})]},
   // ending: sink/hands ECU insert -> dolly pull-back to full stack, LOCK-OFF
   // 60.2s -> 61.65s (1.45s clean hold, last frame = held composition)
-  {name: 'beat15', keys: [K(58.298, ['prop:sink'], 'ECU', 8, 14, 44, {...INSERT, sy: 0.05, dof: 6, settle: [0.025, 0.4]}),
-    K(60.1, ['modern_doctor', 'mother_baby', 'prop:title', 'prop:washModern'], 'ECU', 0, 3, 42,
-      {push: 1.0, arc: 0, sy: -0.08, dof: 5, track: 36, smooth: 0, settle: [0, 0.01], move: 'dolly', lead: 0.95, dur: 1.05})]},
+  {name: 'beat15', keys: [K(58.298, ['prop:sink', 'arms:modern_doctor', 'arms:mother_baby'], 'CU', 4, 10, 44, {...INSERT, sy: -0.12, dof: 6, settle: [0.025, 0.4]}),
+    K(60.1, ['modern_doctor', 'mother_baby', 'prop:title', 'prop:washModern'], 'ECU', 0, 1.5, 42,
+      {push: 1.0, arc: 0, sy: -0.25, dof: 5, track: 36, smooth: 0, settle: [0, 0.01], move: 'dolly', lead: 0.95, dur: 1.05})]},
 ];
 export const KICKS: Kick[] = []; export const WHIPS: Whip[] = []; export const FLASHES: Flash[] = [];

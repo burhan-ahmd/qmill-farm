@@ -59,9 +59,9 @@ const BOX = new THREE.BoxGeometry(1, 1, 1), CYL = new THREE.CylinderGeometry(1, 
 const MC = new Map<string, THREE.Material>();
 const M = (c: string, gloss = 0) => { const k = `${c}:${gloss}`;
   if (!MC.has(k)) MC.set(k, lookToon({color: c}, gloss)); return MC.get(k)!; };
-const Bx: React.FC<{m: THREE.Material; p: V3; s: V3; r?: V3; g?: THREE.BufferGeometry; sh?: boolean}> =
-  ({m, p, s, r, g = BOX, sh = true}) =>
-    <mesh geometry={g} material={m} position={p} scale={s} rotation={r} castShadow={sh} receiveShadow />;
+const Bx: React.FC<{m: THREE.Material; p: V3; s: V3; r?: V3; g?: THREE.BufferGeometry; sh?: boolean; rcv?: boolean}> =
+  ({m, p, s, r, g = BOX, sh = true, rcv = true}) =>
+    <mesh geometry={g} material={m} position={p} scale={s} rotation={r} castShadow={sh} receiveShadow={rcv} />;
 const Tb: React.FC<{a: V3; b: V3; r?: number; m: THREE.Material}> = ({a, b, r = 0.016, m}) => {
   const d = new THREE.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]), len = d.length(),
     q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.clone().normalize());
@@ -73,15 +73,15 @@ const INK = '#241726';
 // ---------- full-frame floor apron: kills the blue void on every beat ----------
 const Apron: React.FC<{base: string; line: string; runner?: string; tile?: boolean}> =
   ({base, line, runner, tile}) => <>
-    <Bx m={M(base)} p={[0, -0.014, 6.5]} s={[22, 0.028, 21]} sh={false} />
+    <Bx m={M(base)} p={[0, -0.03, 6.5]} s={[22, 0.028, 21]} sh={false} rcv={false} />
     {Array.from({length: 15}, (_, i) =>
-      <Bx key={i} m={M(line)} p={[0, -0.004, -2.6 + i * 1.05]} s={[22, 0.006, 0.045]} sh={false} />)}
+      <Bx key={i} m={M(line)} p={[0, -0.013, -2.6 + i * 1.05]} s={[22, 0.006, 0.045]} sh={false} rcv={false} />)}
     {tile && Array.from({length: 15}, (_, i) =>
-      <Bx key={`v${i}`} m={M(line)} p={[-7.35 + i * 1.05, -0.004, 6.5]} s={[0.045, 0.006, 21]} sh={false} />)}
+      <Bx key={`v${i}`} m={M(line)} p={[-7.35 + i * 1.05, -0.013, 6.5]} s={[0.045, 0.006, 21]} sh={false} rcv={false} />)}
     {runner && <>
-      <Bx m={M(runner)} p={[0, -0.002, 5.2]} s={[1.55, 0.008, 15.5]} sh={false} />
-      {Array.from({length: 9}, (_, i) =>
-        <Bx key={`d${i}`} m={M('#f2e3c2')} p={[0, 0.003, 0.4 + i * 1.35]} s={[0.34, 0.006, 0.34]}
+      <Bx m={M(runner)} p={[0, 0.003, 5.2]} s={[1.55, 0.008, 15.5]} sh={false} rcv={false} />
+      {Array.from({length: 13}, (_, i) =>
+        <Bx key={`d${i}`} m={M('#f2e3c2')} p={[0, 0.01, 0.4 + i * 0.85]} s={[0.34, 0.006, 0.34]}
           r={[0, Math.PI / 4, 0]} sh={false} />)}
     </>}
   </>;
@@ -172,7 +172,7 @@ const WashStation: React.FC<{f: number; scrub: number}> = ({f, scrub}) => {
     {/* cabinet, waist height, labelled front */}
     <Bx m={M('#5a4632')} p={[0, 0.29, 0]} s={[1.22, 0.58, 0.56]} />
     <Bx m={M('#6e5438')} p={[0, 0.6, 0]} s={[1.3, 0.06, 0.64]} />
-    <SignBoard p={[-0.07, 0.3, 0.3]} w={0.88} h={0.34} bg="#f6efdb" fg={INK} border="#2e6a4a"
+    <SignBoard p={[-0.16, 0.3, 0.31]} w={0.78} h={0.34} bg="#f6efdb" fg={INK} border="#2e6a4a"
       lines={[{t: 'CHLORINATED LIME', font: 'sans', size: 1, color: '#2e6a4a'},
         {t: 'scrub — or stay out', size: 0.72}]} />
     {/* OPEN bowl: enamel shell, rim ring, tilted visible liquid, foam */}
@@ -193,7 +193,7 @@ const WashStation: React.FC<{f: number; scrub: number}> = ({f, scrub}) => {
     </group>
     {/* lime jug + towel on the counter */}
     <LimeJug p={[0.42, 0.63, -0.05]} s={0.92} />
-    <Bx m={M('#f7f1de')} p={[0.53, 0.44, 0.3]} s={[0.24, 0.4, 0.03]} r={[0.06, 0, 0.04]} />
+    <Bx m={M('#f7f1de')} p={[0.56, 0.44, 0.3]} s={[0.2, 0.4, 0.03]} r={[0.06, 0, 0.04]} />
     <Bx m={M('#3a6a9a')} p={[0.53, 0.3, 0.32]} s={[0.24, 0.05, 0.02]} sh={false} />
   </group>;
 };
@@ -220,7 +220,7 @@ export const SetBefore: React.FC<any> = ({f}) => {
     <SetAExterior key="10" f={lf} position={[0.45, 0, -1.1]} />,               // 11 gate behind cast
     <group key="11" scale={0.82}><BudapestStudy f={lf} /></group>,             // 12 Budapest 1861
     <group key="12" scale={0.74}><AsylumRoom f={lf} /></group>,                // 13 asylum 1865
-    <group key="13" scale={0.74}><PasteurLab f={lf} /></group>,                // 14 Pasteur/Lister
+    <group key="13" scale={0.68}><PasteurLab f={lf} /></group>,                // 14 Pasteur/Lister
     <group key="14" position={[0, 0, -0.35]} scale={0.82}><ModernHero f={lf} progress={0} /></group>, // 15 hero
   ];
   const aprons: {base: string; line: string; runner?: string; tile?: boolean}[] = [
@@ -258,9 +258,6 @@ export const SetBefore: React.FC<any> = ({f}) => {
       <Bx m={M('#a99e86')} p={[1.72, 2.6, -1.42]} s={[1.75, 0.95, 0.06]} sh={false} />
       <AnatomyChart p={[1.68, 2.58, -1.36]} s={1.35} title="ANATOMY" />
       <DirectionSign p={[0, 2.52, -1.34]} s={0.92} />
-      {bi !== 7 && <SignBoard p={[0.8, 1.9, -1.3]} w={0.94} h={0.5} bg="#f6efdb" fg={INK} border="#2e6a4a"
-        lines={[{t: 'WASH HANDS', font: 'sans', size: 1.15, color: '#2e6a4a'},
-          {t: 'Chlorinated lime', size: 0.72}]} />}
       <Corner x={-1.4} kind="crate" /><Corner x={1.4} kind="bucket" />
     </>}
     {/* ---- lecture beats: spoiler cover / hero numbers / desk-paper cover ---- */}
@@ -278,13 +275,17 @@ export const SetBefore: React.FC<any> = ({f}) => {
       <SignBoard p={[0.05, 2.28, -1.98]} w={2.3} h={1.12} bg="#22332b" fg="#f4f1e6" border="#8a5a30"
         frame="#5a3c22" lines={[{t: 'WHY?', font: 'sans', size: 1.5, color: '#e9b64a'},
           {t: 'same hospital — two wards', size: 0.68}]} />}
-    {bi === 8 && heroIn > 0.01 && /* the proof numbers, hero size, only on their beat */
-      <group position={[0, 2.02, -1.72]} scale={0.7 + heroIn * 0.3}>
-        <SignBoard w={1.95} h={1.18} bg="#22332b" fg="#f4f1e6" border="#e9b64a" frame="#5a3c22"
-          lines={[{t: 'CHILD-BED FEVER DEATHS', size: 0.52},
-            {t: '18.3% → 2.2%', font: 'sans', size: 1.3, color: '#7ee08a'},
-            {t: 'washing begins — May 1847', size: 0.56, color: '#e9b64a'}]} />
-      </group>}
+    {bi === 8 && heroIn > 0.01 && <>
+      <Bx m={M('#22332b')} p={[0, 1.95, -0.62]} s={[2.4, 2.6, 0.05]} sh={false} />
+      <group position={[0, 1.95, -0.35]} scale={0.64 + heroIn * 0.28}>
+        {[-0.62, 0.62].map((dx) => <Bx key={dx} m={M('#5a3c22')} p={[dx, -1.25, -0.06]} s={[0.07, 0.7, 0.07]} r={[0.18, 0, dx < 0 ? 0.12 : -0.12]} />)}
+        <SignBoard w={1.5} h={1.82} bg="#22332b" fg="#f4f1e6" border="#e9b64a" frame="#5a3c22"
+          lines={[{t: 'CHILD-BED FEVER DEATHS', size: 0.5, gap: 1.02},
+            {t: '18.3%', font: 'sans', size: 0.78, color: '#ff8a66', gap: 1.02},
+            {t: '↓', font: 'sans', size: 0.6, color: '#e9b64a', gap: 1.02},
+            {t: '2.2%', font: 'sans', size: 0.92, color: '#8dff9a', gap: 1.02},
+            {t: 'washing begins — May 1847', size: 0.52, color: '#e9b64a', gap: 1.02}]} />
+      </group></>}
     {/* ---- office / Budapest / asylum / Pasteur dressing + headers ---- */}
     {bi === 9 && <><Corner x={-1.4} kind="books" /><Corner x={1.4} kind="crate" /></>}
     {bi === 11 && <>
@@ -295,33 +296,164 @@ export const SetBefore: React.FC<any> = ({f}) => {
       {/* complete AUGUST 1865 header, mounted below the crop line */}
       <SignBoard p={[-0.41, 2.3, -1.5]} w={1.18} h={0.3} bg="#eef0ea" fg="#3e4642" border="#5a625c"
         lines={[{t: 'AUGUST 1865', font: 'sans', size: 1}]} />
-      <Corner x={-1.4} kind="bucket" /><Corner x={1.4} kind="books" />
+      {/* wainscot field + picture rail + stiles: breaks the flat back wall */}
+      <Bx m={M('#8f978e')} p={[0, 0.52, -1.655]} s={[3.2, 0.96, 0.03]} sh={false} />
+      <Bx m={M('#7a827a')} p={[0, 1.04, -1.645]} s={[3.2, 0.07, 0.05]} sh={false} />
+      {[-1.15, -0.4, 0.4, 1.15].map((dx) =>
+        <Bx key={dx} m={M('#7a827a')} p={[dx, 0.52, -1.64]} s={[0.06, 0.96, 0.04]} sh={false} />)}
+      {/* framed landscape print, left wall (no text, crop-safe) */}
+      <group position={[-0.98, 2.0, -1.64]}>
+        <Bx m={M('#5e6660')} p={[0, 0, 0]} s={[0.5, 0.64, 0.05]} />
+        <Bx m={M('#c4ccd2')} p={[0, 0, 0.02]} s={[0.42, 0.56, 0.02]} sh={false} />
+        <Bx m={M('#f2e3c2')} g={CIRC} p={[0.1, 0.14, 0.035]} s={[0.07, 0.07, 1]} sh={false} />
+        <Bx m={M('#8f9a94')} g={SPH} p={[-0.05, -0.3, 0.03]} s={[0.26, 0.13, 0.02]} sh={false} />
+        <Bx m={M('#6e7c70')} g={SPH} p={[0.14, -0.34, 0.035]} s={[0.2, 0.1, 0.02]} sh={false} />
+      </group>
+      {/* coat hooks + hanging coat/hat under the window, right wall */}
+      <group position={[0.95, 1.62, -1.64]}>
+        <Bx m={M('#6a6058')} p={[0, 0, 0]} s={[0.56, 0.09, 0.05]} />
+        {[-0.18, 0, 0.18].map((dx) =>
+          <Tb key={dx} a={[dx, 0, 0.02]} b={[dx, 0.07, 0.16]} r={0.014} m={M('#8a8a92')} />)}
+        <Bx m={M('#5e6660')} p={[-0.13, -0.46, 0.07]} s={[0.3, 0.76, 0.09]} r={[0.04, 0, 0.03]} />
+        <Bx m={M('#4a5250')} p={[-0.13, -0.16, 0.12]} s={[0.32, 0.07, 0.03]} sh={false} />
+        <Bx m={M('#3e4642')} g={CYL} p={[0.16, -0.1, 0.1]} s={[0.14, 0.035, 0.14]} sh={false} />
+        <Bx m={M('#3e4642')} g={CYL} p={[0.16, -0.03, 0.1]} s={[0.09, 0.11, 0.09]} sh={false} />
+      </group>
+      {/* bedside table re-hung in frame (original sits at scaled x=-2.11):
+          his closed book + white flower + water glass */}
+      <group position={[-1.08, 0, -0.5]} rotation={[0, 0.18, 0]}>
+        <Bx m={M('#6a6058')} p={[0, 0.56, 0]} s={[0.58, 0.05, 0.42]} />
+        {[-0.24, 0.24].map((dx) => [-0.16, 0.16].map((dz) =>
+          <Bx key={`${dx}_${dz}`} m={M('#6a6058')} p={[dx, 0.27, dz]} s={[0.045, 0.54, 0.045]} />))}
+        <Bx m={M('#5e554c')} p={[0, 0.42, 0.2]} s={[0.46, 0.2, 0.03]} sh={false} />
+        <Bx m={M('#8a8a92')} g={SPH} p={[0, 0.42, 0.23]} s={[0.025, 0.025, 0.025]} sh={false} />
+        <Bx m={M('#2e4a3a')} p={[-0.11, 0.61, -0.02]} s={[0.3, 0.05, 0.4]} r={[0, 0.3, 0]} />
+        <Bx m={M('#c9a24a')} p={[-0.11, 0.64, -0.02]} s={[0.26, 0.012, 0.36]} r={[0, 0.3, 0]} sh={false} />
+        <Bx m={M('#7d8a7e')} g={CYLT} p={[0.17, 0.66, 0.08]} s={[0.055, 0.16, 0.055]} r={[Math.PI, 0, 0]} />
+        <Tb a={[0.17, 0.72, 0.08]} b={[0.21, 0.94, 0.08]} r={0.008} m={M('#4a6a4e')} />
+        {[0, 1, 2, 3, 4].map((i) => { const a = (i / 5) * Math.PI * 2;
+          return <Bx key={i} m={M('#ffffff')} g={SPH} sh={false}
+            p={[0.21 + Math.cos(a) * 0.045, 0.97, 0.08 + Math.sin(a) * 0.045]}
+            s={[0.035, 0.018, 0.035]} />; })}
+        <Bx m={M('#f2c46a')} g={SPH} p={[0.21, 0.98, 0.08]} s={[0.025, 0.02, 0.025]} sh={false} />
+        <Bx m={M('#d4e2dc', 0.8)} g={CYL} p={[0.05, 0.65, -0.13]} s={[0.045, 0.13, 0.045]} sh={false} />
+      </group>
+      {/* wash basin stand re-hung in frame right (original at scaled x=1.32) —
+          the washing rhyme, present at the end too */}
+      <group position={[1.04, 0, -0.72]} rotation={[0, 0.25, 0]}>
+        {[-0.2, 0, 0.2].map((dx, i) =>
+          <Tb key={dx} a={[dx, 0, i === 1 ? -0.16 : 0.13]} b={[dx * 0.55, 0.58, 0]} r={0.017} m={M('#2b2b2e')} />)}
+        <Bx m={M('#f2efe6')} g={CYLT} p={[0, 0.62, 0]} s={[0.3, 0.15, 0.3]} r={[Math.PI, 0, 0]} />
+        <Bx m={M('#f2efe6')} g={TOR} p={[0, 0.695, 0]} s={[0.3, 0.3, 0.35]} r={[Math.PI / 2, 0, 0]} sh={false} />
+        <Bx m={M('#d4e2dc', 0.9)} g={CIRC} p={[0, 0.688, 0]} s={[0.26, 0.26, 1]} r={[-Math.PI / 2, 0, 0]} sh={false} />
+        <Bx m={M('#ede6d6')} p={[0.3, 0.47, 0.08]} s={[0.05, 0.3, 0.2]} />
+        <Bx m={M('#8aa0b4')} p={[0.3, 0.36, 0.08]} s={[0.055, 0.045, 0.2]} sh={false} />
+      </group>
+      {/* worn rug + fallen calendar pages: fills the empty foreground floor.
+          Low contrast so the caption (CAP_Y 0.76) stays readable over it. */}
+      <Bx m={M('#6e7c70')} p={[0, 0.006, 1.05]} s={[1.6, 0.012, 2.3]} sh={false} />
+      {[-0.72, 0.72].map((dx) =>
+        <Bx key={dx} m={M('#a8b2a8')} p={[dx, 0.013, 1.05]} s={[0.06, 0.006, 2.14]} sh={false} />)}
+      <Bx m={M('#a8b2a8')} p={[0, 0.013, 2.08]} s={[1.5, 0.006, 0.06]} sh={false} />
+      <group position={[-0.62, 0.016, 1.5]} rotation={[0, 0.45, 0]}>
+        <Bx m={M('#eef0ea')} p={[0, 0, 0]} s={[0.34, 0.008, 0.46]} sh={false} />
+        <Bx m={M('#9aa39c')} p={[0, 0.006, -0.1]} s={[0.22, 0.004, 0.05]} sh={false} />
+        <Bx m={M('#9aa39c')} p={[0, 0.006, 0.05]} s={[0.18, 0.004, 0.04]} sh={false} />
+      </group>
+      <Bx m={M('#e4e8e2')} p={[0.66, 0.016, 1.32]} s={[0.32, 0.008, 0.44]} r={[0, -0.35, 0]} sh={false} />
+      <Bx m={M('#9aa39c')} p={[0.66, 0.022, 1.26]} s={[0.2, 0.004, 0.05]} r={[0, -0.35, 0]} sh={false} />
     </>}
     {bi === 13 && <>
-      {/* complete PASTEUR header on the chalkboard rail, below the crop line */}
-      <SignBoard p={[0.41, 2.02, -1.5]} w={1.75} h={0.52} bg="#24352e" fg="#f2f5ee" border="#6e4a2a"
-        frame="#5a3c22" lines={[{t: 'PASTEUR — GERMS', font: 'sans', size: 1.15},
-          {t: '1879 · Lister · antisepsis', size: 0.72, color: '#cfe0d4'}]} />
-      <Corner x={-1.4} kind="crate" /><Corner x={1.4} kind="books" />
+      {/* NO overlay board: the set_d chalkboard (title + chalk germs) is the only
+          board. Beam/frieze closes the blue strip above the scaled wall top. */}
+      <Bx m={M('#5c4630')} p={[0, 3.12, -1.64]} s={[3.6, 0.32, 0.08]} sh={false} />
+      <Bx m={M('#8a7a5c')} p={[0, 2.94, -1.63]} s={[3.6, 0.06, 0.1]} sh={false} />
+      {/* two-tier bottle rack on the bare wall left of the board
+          (original shelves sit on the left wall at scaled x=-2.60) */}
+      {[1.3, 1.78].map((sy) => <group key={sy} position={[-0.84, sy, -1.56]}>
+        <Bx m={M('#5c4630')} p={[0, 0, 0]} s={[0.38, 0.045, 0.22]} />
+        {[-0.14, 0.14].map((dx) =>
+          <Bx key={dx} m={M('#4a3a28')} p={[dx, -0.07, -0.04]} s={[0.04, 0.1, 0.14]} sh={false} />)}
+        {[{dx: -0.12, h: 0.3, c: '#2e6a5c'}, {dx: 0, h: 0.24, c: '#b45a2a'}, {dx: 0.12, h: 0.34, c: '#2a5a8a'}]
+          .map(({dx, h, c}) => <group key={dx} position={[dx, 0.02, 0]}>
+            <Bx m={M(c, 0.7)} g={CYL} p={[0, h / 2, 0]} s={[0.045, h, 0.045]} sh={false} />
+            <Bx m={M(c, 0.7)} g={CYL} p={[0, h + 0.035, 0]} s={[0.017, 0.07, 0.017]} sh={false} />
+            <Bx m={M('#c8a878')} g={CYL} p={[0, h + 0.08, 0]} s={[0.02, 0.03, 0.02]} sh={false} />
+            <Bx m={M('#f4ecd6')} p={[0, h * 0.48, 0.046]} s={[0.06, 0.09, 0.01]} sh={false} />
+          </group>)}
+      </group>)}
+      {/* pendant lamp, top-left foreground corner */}
+      <Tb a={[-0.94, 3.3, 0.4]} b={[-0.94, 2.58, 0.4]} r={0.01} m={M('#2b2b2e')} />
+      <Bx m={M('#2e6a5c')} g={CYLT} p={[-0.94, 2.5, 0.4]} s={[0.2, 0.18, 0.2]} />
+      <Bx m={M('#ffd98a', 1.2)} g={SPH} p={[-0.94, 2.4, 0.4]} s={[0.05, 0.06, 0.05]} sh={false} />
+      {/* drawer strip + knobs on the plain bench front */}
+      <Bx m={M('#6e5438')} p={[0.11, 0.65, -0.185]} s={[2.5, 0.13, 0.04]} sh={false} />
+      {[-0.74, -0.19, 0.36, 0.91].map((dx) => <group key={dx}>
+        <Bx m={M('#5c4630')} p={[dx + 0.27, 0.65, -0.16]} s={[0.025, 0.13, 0.02]} sh={false} />
+        <Bx m={M('#b08d3e', 0.9)} g={SPH} p={[dx, 0.65, -0.155]} s={[0.026, 0.026, 0.026]} sh={false} />
+      </group>)}
+      {/* Lister tray table re-hung in frame right (original corner at scaled
+          x=2.11): carbolic spray + clean instrument tray, no text to crop */}
+      <group position={[1.02, 0, 0.28]} rotation={[0, -0.3, 0]}>
+        <Bx m={M('#e8ecec')} p={[0, 0.66, 0]} s={[0.62, 0.05, 0.44]} />
+        {[-0.26, 0.26].map((dx) => [-0.17, 0.17].map((dz) =>
+          <Bx key={`${dx}_${dz}`} m={M('#2b2b2e')} g={CYL} p={[dx, 0.32, dz]} s={[0.022, 0.64, 0.022]} />))}
+        <group position={[-0.17, 0.69, -0.08]}>
+          <Bx m={M('#b08d3e', 0.9)} g={CYL} p={[0, 0.15, 0]} s={[0.095, 0.3, 0.095]} />
+          <Bx m={M('#b08d3e', 0.9)} g={CYL} p={[0, 0.34, 0]} s={[0.035, 0.09, 0.035]} sh={false} />
+          <Tb a={[0, 0.38, 0]} b={[0.26, 0.48, 0.05]} r={0.016} m={M('#b08d3e', 0.9)} />
+          <Bx m={M('#f4ecd6')} p={[0, 0.15, 0.096]} s={[0.13, 0.09, 0.01]} sh={false} />
+          {[0, 1, 2, 3, 4].map((i) =>
+            <Bx key={i} m={M('#dff2ee')} g={SPH} sh={false}
+              p={[0.3 + (i % 3) * 0.07, 0.48 - Math.floor(i / 3) * 0.1 - (i % 3) * 0.02, 0.05]}
+              s={[0.02, 0.02, 0.02]} />)}
+        </group>
+        <group position={[0.14, 0.7, 0.1]} rotation={[0, 0.15, 0]}>
+          <Bx m={M('#c8ccd4')} p={[0, 0, 0]} s={[0.34, 0.03, 0.26]} />
+          <Bx m={M('#eef2f2')} p={[0, 0.02, 0]} s={[0.3, 0.012, 0.22]} sh={false} />
+          {[-0.07, 0, 0.07].map((dz, i) =>
+            <Bx key={dz} m={M('#d8dde4', 0.9)} p={[0.02, 0.035, dz]} s={[0.2, 0.01, 0.028]}
+              r={[0, i * 0.12 - 0.1, 0]} sh={false} />)}
+        </group>
+      </group>
+      {/* flask crate, low foreground left (original at scaled x=-1.89) */}
+      <group position={[-0.98, 0, 1.18]} rotation={[0, 0.4, 0]}>
+        <Bx m={M('#9a7a52')} p={[0, 0.19, 0]} s={[0.62, 0.38, 0.46]} />
+        {[0.1, 0.24, 0.36].map((y) =>
+          <Bx key={y} m={M('#7a5e3c')} p={[0, y, 0.24]} s={[0.64, 0.06, 0.03]} sh={false} />)}
+        <Bx m={M('#d8ecec', 0.9)} g={SPH} p={[-0.14, 0.48, 0]} s={[0.13, 0.14, 0.13]} sh={false} />
+        <Bx m={M('#e8b45a', 0.8)} g={SPH} p={[-0.14, 0.44, 0]} s={[0.11, 0.09, 0.11]} sh={false} />
+        <Bx m={M('#d8ecec', 0.9)} g={CYL} p={[-0.14, 0.66, 0]} s={[0.035, 0.16, 0.035]} sh={false} />
+        <Bx m={M('#c8a878')} g={CYL} p={[-0.14, 0.76, 0]} s={[0.04, 0.04, 0.04]} sh={false} />
+        <Bx m={M('#d8ecec', 0.9)} g={SPH} p={[0.16, 0.45, 0.06]} s={[0.1, 0.11, 0.1]} sh={false} />
+        <Bx m={M('#a8d8b8', 0.8)} g={SPH} p={[0.16, 0.42, 0.06]} s={[0.085, 0.07, 0.085]} sh={false} />
+        <Tb a={[0.16, 0.54, 0.06]} b={[0.3, 0.68, 0.06]} r={0.024} m={M('#d8ecec', 0.9)} />
+        <Tb a={[0.3, 0.68, 0.06]} b={[0.38, 0.58, 0.06]} r={0.02} m={M('#d8ecec', 0.9)} />
+      </group>
+      {/* lab rug: kills the peach apron foreground, caption-safe contrast */}
+      <Bx m={M('#3f5a4c')} p={[0.1, 0.006, 1.0]} s={[1.7, 0.012, 2.2]} sh={false} />
+      {[-0.65, 0.85].map((dx) =>
+        <Bx key={dx} m={M('#c9b48a')} p={[dx, 0.013, 1.0]} s={[0.05, 0.006, 2.04]} sh={false} />)}
+      <Bx m={M('#c9b48a')} p={[0.1, 0.013, 1.98]} s={[1.56, 0.006, 0.05]} sh={false} />
     </>}
     {/* ---- gate beat: stone-cover cut plaque, complete plaque centre-frame ---- */}
     {bi === 10 && <>
       <Bx m={M('#b9ab8e')} p={[1.73, 1.06, 2.26]} s={[1.78, 0.5, 0.08]} sh={false} />
       <Bx m={M('#a99e86')} p={[1.73, 1.34, 2.26]} s={[1.86, 0.07, 0.1]} sh={false} />
-      <SignBoard posts p={[0.05, 1.74, 0.55]} w={1.52} h={0.4} bg="#c9a85a" fg="#3a2e1c" border="#6e5426"
+      <SignBoard posts p={[0.18, 1.68, 0.35]} w={1.34} h={0.4} bg="#c9a85a" fg="#3a2e1c" border="#6e5426"
         frame="#6e5426" lines={[{t: 'MATERNITY CLINIC', font: 'sans', size: 1.05}]} />
       <Corner x={-1.45} kind="crate" /><Corner x={1.45} kind="bucket" />
     </>}
     {/* ---- modern hero: mother+baby in frame, floor-standing title plaque ---- */}
     {bi === 14 && <>
-      <SignBoard p={[1.02, 1.98, -1.72]} w={1.08} h={0.56} bg="#10242e" fg="#ffffff" border="#2ac5d8"
+      {lf >= 42 && <SignBoard p={[0.78, 1.9, -1.78]} w={0.92} h={0.56} bg="#10242e" fg="#ffffff" border="#2ac5d8"
         frame="#3a444c" lines={[{t: 'MOTHER + BABY ♥', font: 'sans', size: 0.95},
-          {t: '72 bpm · healthy', size: 0.8, color: '#7ee08a'}]} />
-      <Cradle x={1.12} z={-0.35} />
-      <Corner x={-1.4} kind="plant" /><Corner x={1.4} kind="flowers" />
-      {titleIn > 0.01 && <group position={[0, -0.72 + titleIn * 0.72, 2.28]}>
+          {t: '72 bpm · healthy', size: 0.8, color: '#7ee08a'}]} />}
+      <Cradle x={-1.15} z={2.2} />
+      <Corner x={-0.85} kind="plant" /><Corner x={0.85} kind="flowers" />
+      {titleIn > 0.01 && <group position={[0, -0.72 + titleIn * 0.72, 1.95]}>
         {[-0.78, 0.78].map((dx) => <Bx key={dx} m={M('#0b3a44')} p={[dx, 0.17, -0.04]} s={[0.07, 0.36, 0.07]} />)}
-        <SignBoard p={[0, 0.36, 0]} w={1.86} h={0.6} bg="#0b3a44" fg="#ffffff" border="#e86a5a"
+        <SignBoard p={[0, 0.31, 0]} w={1.74} h={0.6} bg="#0b3a44" fg="#ffffff" border="#e86a5a"
           frame="#082830" lines={[{t: 'TRUTH CAN WAIT.', font: 'sans', size: 1.12},
             {t: 'MOTHERS CANNOT.', font: 'sans', size: 1.12, color: '#ffe9b8'}]} />
       </group>}
@@ -329,7 +461,7 @@ export const SetBefore: React.FC<any> = ({f}) => {
     {/* ---- hero boards kept from v2 (they passed) ---- */}
     {bi === 0 && <SignBoard posts p={[-0.05, 2.0, -2.75]} w={1.55} h={0.95} bg="#f4e8c8" fg={INK} border="#b2391f"
       lines={[{t: 'CHILD-BED FEVER', size: 0.6}, {t: '18 / 100', font: 'sans', size: 1.55, color: '#b2391f'}]} />}
-    {bi === 1 && <ViennaSign p={[-0.05, 2.35, -3.1]} s={1.2} />}
+    {bi === 1 && <ViennaSign p={[0, 2.18, -3.25]} s={0.92} />}
     {bi === 2 && <SignBoard posts p={[-0.05, 2.0, -2.75]} w={1.55} h={0.95} bg="#fbf3e0" fg={INK} border="#2e5a4a"
       lines={[{t: 'CHILD-BED FEVER', size: 0.6}, {t: '2 / 100', font: 'sans', size: 1.55, color: '#2e5a4a'}]} />}
     {bi === 7 && <WashHandsSign p={[0.05, 2.02, -1.3]} s={1.18} />}

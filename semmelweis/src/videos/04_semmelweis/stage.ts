@@ -178,12 +178,12 @@ export function stage(f: number): Stage {
         {gaze: lf < 62 ? [0, 1.05, -0.5] : [-0.62, 1.05, 0.35]});
       break;
     case 'beat15':  // modern hero: both actually wash at the sink, then present the lesson and hold
-      add('modern_doctor', [[0, -0.8, 0, 1.55], [25, -0.68, 0, 1.5], [101, -0.68, 0, 1.5]],
-        [[0, 'count', 'happy'], [28, 'count', 'grin'], [55, 'present', 'grin'], [78, 'present', 'happy']],
-        {gaze: lf < 55 ? [0, 0.9, 0.9] : [0.68, 1.05, 1.5]});
-      add('mother_baby', [[0, 0.8, 0, 1.55], [25, 0.68, 0, 1.5], [101, 0.68, 0, 1.5]],
-        [[0, 'count', 'happy'], [32, 'count', 'grin'], [58, 'present', 'grin'], [80, 'idle', 'happy']],
-        {gaze: lf < 58 ? [0, 0.9, 0.9] : [-0.68, 1.05, 1.5]});
+      add('modern_doctor', [[0, -0.5, 0, 1.2], [14, -0.34, 0, 1.02], [48, -0.34, 0, 1.02], [62, -0.62, 0, 1.7], [101, -0.62, 0, 1.7]],
+        [[0, 'wash', 'neutral'], [48, 'inspect', 'grin'], [62, 'present', 'grin'], [78, 'present', 'proud']],
+        {gaze: lf < 48 ? [0, 0.9, 0.46] : [0, 1.1, 4]});
+      add('mother_baby', [[0, 0.5, 0, 1.2], [14, 0.34, 0, 1.02], [52, 0.34, 0, 1.02], [66, 0.62, 0, 1.7], [101, 0.62, 0, 1.7]],
+        [[0, 'wash', 'neutral'], [52, 'inspect', 'grin'], [66, 'present', 'grin'], [80, 'present', 'proud']],
+        {gaze: lf < 52 ? [0, 0.9, 0.46] : [0, 1.1, 4]});
       break;
     default: break;
   }

@@ -40,7 +40,7 @@ const DAY_V4 = {
   amb: '#c9cfe6', ambI: 0.12,
   rim: '#d8e8ff', rimI: 0.9,                                    // back/rim from the far side of the street
   bounce: '#ffc890', bounceI: 0.28,                             // warm ground bounce
-  shadowRadius: XV('shr', 12),
+  shadowRadius: XV('shr', 3),
 };
 /** PREMIUM day rig (review_premium/PREMIUM_REPORT.md): ~38 deg sun whose shadows cover the whole visible street (LOOK_PREM.shadow),
  *  exposure +0.5 stop to pay for the new shadow area / AO, plum (not sky-blue) fill so cast shadows land on RC's plum (a+, b-) */
@@ -50,7 +50,7 @@ const DAY_PREM = {
   amb: '#c9c2cf', ambI: 0.235,
   rim: '#e4e2ee', rimI: 0.9,   // rim has no shadow map and the toon ramp floor is 0.3, so it also fills every shadow: kept neutral and weaker
   bounce: '#ffc890', bounceI: 0.39,
-  shadowRadius: XV('shr', 12),
+  shadowRadius: XV('shr', 3),
 };
 /** COLOUR v2 day rig (review_look/LOOK_GUIDE.md "Colour v2"): sun a touch less yellow (lit neutrals were b* +19 vs RC +7.5), fill bluer-violet
  *  so shadows land cool (RC day shadows b* -4..-13, a* +17), ground fill / bounce less orange (they tinted every shadow and the whole frame sepia) */
@@ -60,7 +60,7 @@ const DAY_C2 = {
   amb: '#c0c2dc', ambI: 0.235,
   rim: '#e4e6f4', rimI: 0.9,
   bounce: '#ffd8b0', bounceI: 0.3,
-  shadowRadius: XV('shr', 12),
+  shadowRadius: XV('shr', 3),
 };
 const GOLDEN_V4 = {
   sun: '#ffc27a', sunI: 3.6, sunOff: [12, 4.5, -6] as [number, number, number],    // low, from behind-side: long shadows + rim
@@ -68,7 +68,7 @@ const GOLDEN_V4 = {
   amb: '#b8a8d8', ambI: 0.14,
   rim: '#ffd0a0', rimI: 1.3,
   bounce: '#ffb070', bounceI: 0.35,
-  shadowRadius: XV('shr', 12),
+  shadowRadius: XV('shr', 3),
 };
 /** COLOUR v2 golden hour (story beats from "But then something strange happened", 39.72 s): low (~20 deg) orange sun raking down the street
  *  from the camera side, lavender sky fill so shadows go violet-blue (RC golden: warm 70 %, shadow a* +19 / b* -6), premium exposure */
@@ -78,7 +78,7 @@ const GOLDEN_C2 = {
   amb: '#b8a6cc', ambI: 0.18,
   rim: '#ffd6b0', rimI: 0.8,
   bounce: '#ffb880', bounceI: 0.34,
-  shadowRadius: XV('shr', 12),
+  shadowRadius: XV('shr', 3),
 };
 export const LOOK_LIGHT = {
   day: V4 ? DAY_V4 : V5 ? DAY_PREM : DAY_C2,
@@ -189,9 +189,9 @@ export const LOOK_COLOUR: Record<Tod, ColourOpts> | null = V5 ? null : {
 export const LOOK_BLACK: [number, number, number] = [10 / 255, 9 / 255, 20 / 255];   // lifted, blue-violet black
 /** premium: bloom only on real highlights (threshold .82 -> .92, intensity .55 -> .33). The old bloom was the largest single source of the milky veil. */
 export const LOOK_BLOOM = V4 ? {intensity: 0.55, threshold: 0.82, smoothing: 0.25, radius: 0.75} : {intensity: 0.33, threshold: 0.92, smoothing: 0.25, radius: 0.75};
-export const LOOK_NOISE = 0.035;            // overlay grain opacity
+export const LOOK_NOISE = 0; // fix4: per-frame random grain off            // overlay grain opacity
 /** background blur relative to the camera solver's cInf. Colour v2: 0.6 -> 0.47 (the judge measured the background blur ~22 % above RC) */
-export const LOOK_DOF = {cInfScale: V5 ? 0.6 : XV('dof', 0.47)};
+export const LOOK_DOF = {cInfScale: V5 ? 0.34 : XV('dof', 0.34)};
 export const LOOK_BG: Record<Tod, string> = <any>{day: '#c3d6ec', golden: '#f2c6a8', workshop: '#c3d6ec'};
 
 
@@ -225,7 +225,7 @@ export const LOOK_PREM = V4 ? {
   ink: {farOpacity: 0.85, fadeNear: 18, fadeFar: 30}, interior: null as null | {sun: number; sky: number; amb: number; rim: number; lamp: number; cool: number}, asphalt: '#5c5e6c', sidewalk: '#b9b3a8', macroGround: 1,
 } : {
   shadow: {extent: 26, mapSize: 4096, dist: 60, far: 110}, cookie: {strength: 0.3, tile: 34}, macro: 0.1, ground: 0.2,
-  ao: {strength: 1.0, radius: 0.9, gain: 6, color: '#2a2440', scale: 0.5}, pool: {gain: 0.08, edge: 0.0, radius: 0.45},
+  ao: {strength: 0.6, radius: 0.6, gain: 3.8, color: '#2a2440', scale: 0.5}, pool: {gain: 0.04, edge: 0.6, radius: 0.45},
   ink: {farOpacity: 0.5, fadeNear: 9, fadeFar: 26}, interior: (V5 ? {sun: 0.45, sky: 0.45, amb: 0.6, rim: 0.4, lamp: 60, cool: 0} : {sun: 0.28, sky: 0.24, amb: 0.34, rim: 0.3, lamp: 70, cool: 24}) as null | {sun: number; sky: number; amb: number; rim: number; lamp: number; cool: number},
   // Colour v2: ground less yellow-grey (part of the sepia veil): asphalt a touch cooler, sidewalk neutral grey-beige
   asphalt: V5 ? '#67616a' : '#5d5862', sidewalk: V5 ? '#b4ada0' : '#a59c92',   /* v18: warmer asphalt, darker warm sidewalk (was #625f6c / #a8a4a2) */ macroGround: 1.6,

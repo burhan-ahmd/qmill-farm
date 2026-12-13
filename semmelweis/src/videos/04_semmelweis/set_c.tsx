@@ -367,7 +367,7 @@ const waterMat = painted('c:limewater', 640, 640, (g) => {
   g.beginPath(); g.ellipse(235, 215, 150, 62, -0.6, 0, 7); g.fill();
 }, {basic: true});
 const shaftMat = new THREE.MeshBasicMaterial({color: '#dfeaf2', transparent: true,
-  opacity: 0.1, depthWrite: false, side: THREE.DoubleSide});
+  opacity: 0.07, depthWrite: false, side: THREE.DoubleSide});
 const NailBrush: React.FC<{p: V3; ry?: number; label?: boolean}> = ({p, ry = 0, label}) => (
   <group position={p} rotation={[0, ry, 0]}>
     <Bx m={col('#8a5a34')} p={[0, 0.035, 0]} s={[0.34, 0.07, 0.11]} />
@@ -815,7 +815,7 @@ const BenchRow: React.FC<{z: number; topY: number; w: number; seats: number[]; s
 );
 
 const stripeMat = new THREE.MeshBasicMaterial({color: '#fff2cf', transparent: true,
-  opacity: 0.1, depthWrite: false, side: THREE.DoubleSide});
+  opacity: 0.07, depthWrite: false, side: THREE.DoubleSide});
 export const LectureHallSet: React.FC<SetCProps> = ({f = 0, chart = 1, position, rotation, scale}) => {
   const brass = col('#c9a24a'), iron = col('#2e2a33');
   const flame = 0.9 + 0.14 * Math.sin(f * 0.9) * Math.sin(f * 0.31 + 0.7);

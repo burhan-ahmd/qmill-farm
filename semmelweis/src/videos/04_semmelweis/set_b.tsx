@@ -790,9 +790,9 @@ const Ward: React.FC<{v: WardVariant} & WardProps> = ({v, f = 0, position = [0, 
       <WindowUnit v={v} p={p} f={f + i * 17} open={!doc && i === 1} plant={i < 3} /></group>)}
     {doc && SET_B_LAYOUT.windows.z.map((z) => <Pl key={z} m={basic('#6a7a6e', 0.4)}
       p={[-3.51, 1.05, z]} s={[1.5, 0.85]} r={[0, Math.PI / 2, 0]} />)}
-    {!doc && [1.55, -1.75].map((z) => <group key={z}>{/* raking sun shafts + floor pools */}
-      <Pl m={basic('#ffdf9e', 0.16)} p={[-1.95, 1.72, z + 0.25]} s={[4.1, 1.3]} r={[0, 0.1, -0.68]} />
-      <Pl m={basic('#ffe9b8', 0.11)} p={[-1.8, 1.5, z + 0.62]} s={[3.8, 0.85]} r={[0, -0.08, -0.68]} />
+    {!doc && [-0.85, -2.05].map((z) => <group key={z}>{/* raking sun shafts + floor pools */}
+      <Pl m={basic('#ffdf9e', 0.08)} p={[-1.95, 1.72, z + 0.25]} s={[4.1, 1.3]} r={[0, 0.1, -0.68]} />
+      <Pl m={basic('#ffe9b8', 0.05)} p={[-1.8, 1.5, z + 0.62]} s={[3.8, 0.85]} r={[0, -0.08, -0.68]} />
       <mesh geometry={CIRC} material={basic('#ffdf9e', 0.34)} position={[-0.75, 0.02, z + 0.75]}
         scale={[1.25, 0.62, 1]} rotation={[-Math.PI / 2, 0, 0.35]} /></group>)}
     {doc && <Pl m={basic('#cfe0da', 0.08)} p={[-1.95, 1.72, -1.5]} s={[4.1, 1.3]} r={[0, 0.1, -0.68]} />}

@@ -9,7 +9,7 @@ import {CART_K, SK, LOOKS, FACE, Who, View, Expr, Vis, HandK, EXPR, PartTex, Ink
 type V3 = [number, number, number];
 export type ActName = 'idle' | 'walk' | 'talk' | 'push' | 'point' | 'cross' | 'flex' | 'shrug' | 'slump' | 'bounce' | 'cheer' | 'tired' | 'tiredWalk'
   | 'wink' | 'lookSide' | 'think' | 'present' | 'proud' | 'eureka' | 'pull' | 'wave'
-  | 'carry' | 'reach' | 'count' | 'write' | 'laugh' | 'inspect' | 'hawk';   // 03_piggly signature activities
+  | 'carry' | 'reach' | 'wash' | 'count' | 'write' | 'laugh' | 'inspect' | 'hawk';   // 03_piggly signature activities
 export type PersonP = {
   who: Who; p: V3; act?: ActName; expr?: Expr;
   from?: {act: ActName; expr?: Expr}; k?: number;     // cross-fade from a previous action (k: 0 = from, 1 = act)
@@ -249,6 +249,9 @@ const ACTS: Record<ActName, (c: Ctx) => Pose> = {
   count: (c) => { const p = idle(c), tap = Math.sin(c.f * 0.85 + c.s);   // cashier at the register: alternating hand taps, head down at the keys
     p.aR = armIK(0.09, 0.17 + 0.018 * pos(tap), 1); p.aL = armIK(0.09, 0.17 + 0.018 * pos(-tap), 1); p.hL = p.hR = 'open';
     p.hd = 0.1; p.lookY = -0.02; p.tilt = 0.03; return p; },
+  wash: (c) => { const p = idle(c), rub = Math.sin(c.f * 0.55 + c.s);
+    p.aR = armIK(0.1, 0.42 + 0.03 * rub, 1); p.aL = armIK(0.1, 0.37 - 0.03 * rub, 1); p.hL = p.hR = 'open';
+    p.hd = 0.14; p.lookY = -0.03; p.tilt = 0.02 * rub; return p; },
   write: (c) => { const p = idle(c), sc = Math.sin(c.f * 0.6 + c.s);   // clerk in the ledger: right hand scribbles, left holds the book, body bent over it
     p.aR = armIK(0.07 + 0.02 * sc, 0.18 + 0.012 * Math.cos(c.f * 0.6 + c.s), 1); p.aL = armIK(0.15, 0.2, 1); p.hR = 'point'; p.hL = 'open';
     p.hd = 0.12; p.lookY = -0.022; p.tilt = 0.05; if (c.view === 'side') p.lean = 0.16; return p; },
