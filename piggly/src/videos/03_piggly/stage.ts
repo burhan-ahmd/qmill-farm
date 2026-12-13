@@ -294,7 +294,7 @@ export function stage(f: number): Stage {
         {basket: true, pace: 1.75, gaze: f < w('punchline', 'idea') ? [1.25, 1.45, -2.6] : [-2.45, 1.3, 0.9]});
       add('cashier', [-2.4, 0, 0.72], [[F(55.679), 'count', 'neutral'], [w('punchline', 'idea') - 3, 'count', 'happy'],
         [w('punchline', 'Piggly'), 'wave', 'grin']], {gaze: [-2.15, 1.35, 2.55]});
-      add('saunders', [1.75, 0, 1.9], [[F(55.679), 'present', 'proud'], [w('punchline', 'Piggly'), 'present', 'grin'],
+      add('saunders', [0.2, 0, 8.4], [[F(55.679), 'present', 'proud'], [w('punchline', 'Piggly'), 'present', 'grin'],
         [w('punchline', 'question') - 6, 'proud', 'grin']], {gaze: f < w('punchline', 'Piggly') ? [0.2, 1.35, -0.6] : 'cam'});
       add('granny1916', [-0.5, 0, -6.4], [[F(55.679), 'inspect', 'happy'], [w('punchline', 'idea'), 'reach', 'grin']],
         {basket: true, gaze: [-1.25, 1.45, -6.4]});
