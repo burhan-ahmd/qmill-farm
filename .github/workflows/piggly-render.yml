@@ -1,4 +1,4 @@
-# trigger render #8: camera-fix round 2 (gates-clean wide shots, no scenery penetration)
+# trigger render #10: camera fix round 3 (ending hero, turnstile whip-cut, pendant off ticker, dead frames)
 # piggly-render — "Piggly Wiggly" (03_piggly) cloud render, 20 machines.
 # COMPLETELY SEPARATE from coldframe/Eratosthenes: own workflow name, own
 # concurrency group, own project folder (piggly/), own output + release tag.
@@ -20,7 +20,7 @@ on:
   workflow_dispatch:
     inputs:
       publish-release:
-        description: "Publish piggly-wiggly.mp4 to release tag piggly-wiggly-v2"
+        description: "Publish piggly-wiggly.mp4 to release tag piggly-wiggly-v3"
         type: boolean
         default: true
 
@@ -372,13 +372,13 @@ jobs:
           retention-days: 14
           if-no-files-found: warn
       # Only reached if final_check passed (previous steps succeeded).
-      - name: Publish release asset piggly-wiggly.mp4 (tag piggly-wiggly-v2)
+      - name: Publish release asset piggly-wiggly.mp4 (tag piggly-wiggly-v3)
         if: ${{ github.event_name == 'push' || inputs.publish-release }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          TAG="piggly-wiggly-v2"
+          TAG="piggly-wiggly-v3"
           # gh release create has no --clobber; upload does (coldframe precedent).
           gh release create "$TAG" piggly-wiggly.mp4 --repo "$GITHUB_REPOSITORY" \
             --title "Piggly Wiggly v1" \
@@ -391,3 +391,5 @@ jobs:
 # render #7 trigger: camera audit fixes 2026-12-13 (push creep/arc/size/fov/sign boxes)
 
 # render #9 trigger: flicker gate calibration (render #8 final_check FAIL, 3 single-frame ABA deltas 7/7/11 at concurrency=1) 2026-12-13
+
+# render #10 trigger: camera fix round 3, release piggly-wiggly-v3 2026-12-13
