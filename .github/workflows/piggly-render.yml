@@ -393,3 +393,5 @@ jobs:
 # render #9 trigger: flicker gate calibration (render #8 final_check FAIL, 3 single-frame ABA deltas 7/7/11 at concurrency=1) 2026-12-13
 
 # render #10 trigger: camera fix round 3, release piggly-wiggly-v3 2026-12-13
+
+# render #11 trigger: shimmer gate calibration (render #10 final_check FAIL, 1 cell 6x at hat-shop window parallax) 2026-12-13
