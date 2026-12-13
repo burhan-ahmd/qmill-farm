@@ -21,7 +21,7 @@ on:
   workflow_dispatch:
     inputs:
       publish-release:
-        description: "Publish semmelweis.mp4 to release tag semmelweis-v2"
+        description: "Publish semmelweis.mp4 to release tag semmelweis-v3"
         type: boolean
         default: true
 
@@ -38,7 +38,7 @@ env:
   VIDEO: "04_semmelweis"
   PROJECT_DIR: "semmelweis"
   CHUNKS: "20"
-  RELEASE_TAG: "semmelweis-v2"
+  RELEASE_TAG: "semmelweis-v3"
   ASSET: "semmelweis.mp4"
   # TODO(integrator): set to the resolved takes.ts FLASHES times (comma-separated
   # seconds) if 04_semmelweis uses intentional white flashes; empty = no flicker
@@ -384,7 +384,7 @@ jobs:
           retention-days: 14
           if-no-files-found: warn
       # Only reached if final_check passed (previous steps succeeded).
-      - name: Publish release asset semmelweis.mp4 (tag semmelweis-v2)
+      - name: Publish release asset semmelweis.mp4 (tag semmelweis-v3)
         if: ${{ github.event_name == 'push' || inputs.publish-release }}
         env:
           GH_TOKEN: ${{ github.token }}
@@ -393,7 +393,7 @@ jobs:
           TAG="$RELEASE_TAG"
           # gh release create has no --clobber; upload does (coldframe precedent).
           gh release create "$TAG" semmelweis.mp4 --repo "$GITHUB_REPOSITORY" \
-            --title "Semmelweis v2" \
+            --title "Semmelweis v3" \
             --notes "04_semmelweis, $TOTAL_FRAMES frames, 1080x1920 30fps, run $GITHUB_RUN_ID (branch semmelweis-render)" \
             || gh release upload "$TAG" semmelweis.mp4 --repo "$GITHUB_REPOSITORY" --clobber
           echo "Release: https://github.com/$GITHUB_REPOSITORY/releases/tag/$TAG"
