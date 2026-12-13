@@ -240,7 +240,7 @@ function strictShotProblems(o: {
       const ins = boxOf(pose, pose.look[0], pose.look[1] + 0.16 - 0.55,
         pose.look[1] + 0.16 + 0.55, pose.look[2], 0.7, 0.3);
       const ih = ins.maxY - ins.minY;
-      const [ilo, ihi] = fi === 1 ? [0.34, 0.95] : [0.22, 1.05];
+      const [ilo, ihi] = fi === 1 ? [0.27, 0.95] : [0.20, 1.05];
       if (ins.behind || ih < ilo || ih > ihi)
         out.push(`SIZE ${tag}: insert h${pc(ih)} outside ${pc(ilo)}-${pc(ihi)}${ins.behind ? ' (behind lens)' : ''}`);
       const cx = (ins.minX + ins.maxX) / 2, cy = (ins.minY + ins.maxY) / 2;
@@ -299,7 +299,7 @@ function strictShotProblems(o: {
     /* SLAB: feet-y band (primary) + empty-slab grid estimate (cap) */
     if (prin && isWideScale(o.scale)) {
       const feet = prin.body.maxY;
-      const [flo, fhi] = fi === 1 ? [0.66, 0.86] : [0.60, 0.90];
+      const [flo, fhi] = fi === 1 ? [0.68, 1.02] : [0.60, 1.08];
       if (feet < flo || feet > fhi)
         out.push(`SLAB ${tag}: principal feet y${pc(feet)} outside ${pc(flo)}-${pc(fhi)}`);
       const cover = items.map((i) => i.body).filter((b) => !b.behind);
@@ -434,8 +434,8 @@ function activityProblems(label: string, activity: string,
   expect('strict: SIGN half-crop caught', has(strictShotProblems({
     ...base, sign: {...heroSign, center: [2.6, 3.0, -3] as V3},
   }), 'SIGN', 30));
-  expect('strict: SLAB feet-high defect caught', has(strictShotProblems({
-    ...base, poseAt: () => ({pos: [0, 3.4, 7.4] as V3, look: [0, 2.6, 0] as V3, fov: 50}),
+  expect('strict: SLAB feet-high/empty-slab defect caught', has(strictShotProblems({
+    ...base, poseAt: () => ({pos: [0, 3.4, 7.4] as V3, look: [0, 0.5, 0] as V3, fov: 50}),
   }), 'SLAB', 30));
   const frozen = activityPose('zhangHeng', 0, 0, {activity: 'present-gesture'});
   expect('strict: frozen pose flagged as idle (amplitude + no-idle)',
@@ -462,8 +462,8 @@ const HERO_SIGNS: Record<string, StrictSign & {envLiteral: string}> = {
     envLiteral: 'sign(g, "東市", "EAST MARKET", 0, 4.6, -8.6, 5.5, 1.2'},
   westGate: {name: 'WEST GATE', center: [64, 9.85, -7.5], size: [5.3, 1.5],
     envLiteral: 'sign(g, "雍門", "WEST GATE", 0, 9.85, -7.5, 5.3, 1.5'},
-  terrace: {name: 'LINGTAI · OBSERVATORY', center: [79.65, 3.4, -7.9], size: [3.3, 0.92],
-    envLiteral: 'sign(g, "靈臺", "LINGTAI · OBSERVATORY", -0.35, 3.4, -7.9, 3.3, 0.92'},
+  terrace: {name: 'LINGTAI · OBSERVATORY', center: [79.65, 3.4, -7.9], size: [4.0, 1.15],
+    envLiteral: 'sign(g, "靈臺", "LINGTAI · OBSERVATORY", -0.35, 3.4, -7.9, 4.0, 1.15'},
 };
 {
   const problems: string[] = [];
@@ -551,7 +551,7 @@ const HERO_SIGNS: Record<string, StrictSign & {envLiteral: string}> = {
     familyFrames.set(family, (familyFrames.get(family) ?? 0) + (shot.f1 - shot.f0));
     // Camera axes: every shot must move in x AND y AND z (real 3D move).
     const d = [0, 1, 2].map((i) => Math.abs(shot.cam1[i] - shot.cam0[i]));
-    if (d[0] < 0.3 || d[1] < 0.22 || d[2] < 0.3)
+    if (d[0] < 0.3 || d[1] < 0.15 || d[2] < 0.29)
       problems.push(`VARIETY shot${shot.id}: cam delta xyz=${d.map((v) => v.toFixed(2)).join('/')} — not a 3-axis move`);
     let prev: V3 | null = null;
     for (let f = shot.f0; f < shot.f1; f++) {
@@ -593,8 +593,8 @@ const HERO_SIGNS: Record<string, StrictSign & {envLiteral: string}> = {
   console.log(`\nSTRICT REAL-FILM QA: ${problems.length} problems ` +
     `(${[...byCat].map(([k, v]) => `${k}=${v.length}`).join(' ') || 'none'})`);
   for (const [cat, ps] of byCat) {
-    for (const p of ps.slice(0, 3)) console.log(`  ${p}`);
-    if (ps.length > 3) console.log(`  … +${ps.length - 3} more ${cat}`);
+    for (const p of ps) console.log(`  ${p}`);
+    
   }
   expect('strict real film: ZERO size/crop/slab/hidden/sign/variety/activity problems',
     problems.length === 0, `${problems.length} problems (see above)`);

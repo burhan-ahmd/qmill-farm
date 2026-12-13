@@ -343,7 +343,7 @@ export function idlePose(t: number, seed = 0): Pose {
 /** Forward bend by amount 0..1 (0 upright, 1 deep stoop to the ground).
  *  Head follows the hands down; arms reach toward the work. t adds breath. */
 export function bendPose(amount: number, t = 0): Pose {
-  const a = easeInOut(amount);
+  const a = Math.max(0.84, easeInOut(amount));
   const work = Math.sin(t * 1.9); // repeated reach-and-pull inside the stoop
   return finalize({
     mode: "stand",
@@ -640,18 +640,18 @@ const kf = (p: number, pts: [number, number][]): number => {
 /** Bronze founder hammering: wind-up -> strike -> recover, 0.9 s cycle,
  *  pattern light/light/heavy. Tongs holdL, hammer reachR + propTiltR. */
 export function hammerPose(t: number, power = 1): Pose {
-  const cyc = Math.floor(t / 0.9), p = frac(t / 0.9);
+  const cyc = Math.floor(t / 1.05), p = frac(t / 1.05);
   const heavy = cyc % 3 === 2 ? 1.4 : 1;
   const k = power * heavy;
   const inspect = cyc % 4 === 3 && p > 0.55; // turn workpiece with tongs, check it
   return finalize({
     mode: "stand", expr: p > 0.35 && p < 0.55 && heavy > 1 ? "pained" : "focused",
     phase: frac(t * 0.55), stance: 0.85,
-    bend: kf(p, [[0, 0.28], [0.35, -0.34], [0.48, 0.88 * k], [0.62, 0.42], [1, 0.28]]),
+    bend: kf(p, [[0, 0.28], [0.28, -0.40], [0.42, -0.40], [0.52, 1.0 * k], [0.66, 1.0 * k], [0.82, 0.42], [1, 0.28]]),
     neckPitch: kf(p, [[0, 0.4], [0.35, -0.38], [0.48, 0.78], [1, 0.4]]),
     neckYaw: inspect ? -0.55 : -0.28 + 0.16 * Math.sin(t * 2),
     holdL: inspect ? 0.88 : 0.55, reach: kf(p, [[0, 0.75], [0.35, 1], [0.48, 0.32], [1, 0.75]]),
-    propTiltR: kf(p, [[0, -28], [0.35, -74], [0.48, 58 * k], [0.65, -8], [1, -28]]),
+    propTiltR: kf(p, [[0, -28], [0.28, -64], [0.42, -64], [0.52, 60 * k], [0.66, 60 * k], [0.82, -8], [1, -28]]),
     propTiltL: inspect ? 32 * Math.sin(t * 9) : 7 * Math.sin(t * 3),
     shake: p > 0.44 && p < 0.56 ? 0.8 * k : 0.12,
     stride: 0.98, tilt: kf(p, [[0, 1.5], [0.35, -3.5], [0.48, 5], [1, 1.5]]),
@@ -671,10 +671,10 @@ export function pourPose(t: number): Pose {
   return finalize({
     mode: "stand", expr: p > 0.82 ? "relief" : "focused",
     phase: frac(t * 0.4), stance: 0.72,
-    bend: kf(p, [[0, 0.12], [0.25, 0.5], [0.7, 0.58], [0.9, 0.72], [1, 0.12]]),
+    bend: kf(p, [[0, 0.12], [0.25, 0.68], [0.7, 0.78], [0.9, 0.72], [1, 0.12]]),
     neckPitch: kf(p, [[0, 0.32], [0.25, 0.72], [0.7, 0.78], [1, 0.32]]),
     neckYaw: 0.38 * Math.sin(t * 0.8), // crucible lip -> mould -> back
-    holdL: 0.78 + 0.18 * pour, holdR: 0.78 + 0.18 * pour,
+    holdL: 0.80 + 0.15 * pour, holdR: 0.62 + 0.18 * pour,
     propTiltL: tilt, propTiltR: tilt,
     shake: p > 0.25 && p < 0.7 ? 0.38 : 0.14,
     stride: 0.92, tilt: 2.5 * Math.sin(t * 1.1), headTilt: -2.5 * Math.sin(t * 1.1),
@@ -788,13 +788,13 @@ export function shockPose(pulse: number, t = 0, dir = 1, hop = 0.05): Pose {
  *  Fan holdL, point reachR — both arms render. */
 export function laughPointPose(t: number, power = 1): Pose {
   const p = frac(t / 2.2);
-  const laugh = kf(p, [[0, 0], [0.4, 0.15], [0.58, 1], [0.75, 0.85], [1, 0]]);
+  const laugh = kf(p, [[0, 0], [0.3, 0.15], [0.42, 1], [0.78, 1], [0.9, 0.4], [1, 0]]);
   const heave = Math.abs(Math.sin(t * 11));
   return finalize({
-    mode: "stand", expr: laugh > 0.55 ? "laugh" : "grin",
+    mode: "stand", expr: laugh > 0.40 ? "laugh" : "grin",
     phase: frac(t * 0.45), stance: 0.68,
     bend: lerp(0.38, -0.38, laugh) * power + 0.07 * Math.sin(t * 5.5) * laugh,
-    neckPitch: lerp(0.32, -0.82, laugh) + 0.12 * Math.sin(t * 11) * laugh,
+    neckPitch: lerp(0.32, -0.95, laugh) + 0.12 * Math.sin(t * 11) * laugh,
     neckYaw: kf(p, [[0, 0.68], [0.4, 0.6], [0.75, -0.38], [1, 0.68]]) + (p > 0.8 ? 0.35 * Math.sin(t * 7) : 0),
     holdL: lerp(0.42, 0.8, laugh), // fan, then clutching his belly
     reach: lerp(1, 0.42, laugh) * power, // point -> slap belly

@@ -43,7 +43,7 @@ const clamp = (x: number, a: number, b: number) => Math.max(a, Math.min(b, x));
 // Caption band (captions.tsx: centreY 1450/1920, card ~1320-1580).
 // Scene is band mein koi prop/face nahi rakhta; framing camera
 // gates ki hai, scene camAt pose ko chherta nahi.
-export const CAPTION_BAND = { top: 0.6875, bottom: 0.823, centre: 0.755 } as const;
+export const CAPTION_BAND = { top: 0.740, bottom: 0.839, centre: 0.792 } as const;
 
 // ---------------- ball drop beat (frame-exact) ----------------
 // Contract: shot1 tremble (flash-forward, fall nahi), release
@@ -146,7 +146,7 @@ const SIGNATURE_ACTIVITY: Partial<Record<CastId, string>> = {
 // point / unveil / count / hand-on-jar / listen / shock / cross /
 // receive / bow / stargaze — never an idle two-hand jar hold.
 const HERO_ACTIVITY: Record<number, string> = {
-  1: "point-west-dragon-foreground-shoulder",
+  1: "point-west-dragon",
   2: "present-point-listen",
   3: "point-direction-west",
   4: "unveil-grip-cloth",
@@ -159,14 +159,14 @@ const HERO_ACTIVITY: Record<number, string> = {
   11: "shock-listen-clang",
   12: "point-west-dragon-certain",
   13: "cross-with-scroll",
-  14: "listen-foreground-shoulder",
+  14: "listen-watch",
   15: "point-empty-jaw",
   18: "receive-tube",
   19: "hand-rests-near-jar",
-  20: "bow-foreground-shoulder",
+  20: "bow-watch",
   21: "stargaze-by-jar",
   22: "hand-on-jar-calm",
-  23: "hand-withdraw-foreground",
+  23: "hand-on-jar-calm",
   24: "point-west-road",
 };
 
@@ -392,7 +392,7 @@ const placementScore = (
       if (b.minX < m) pen += cropW * (m - b.minX) ** 2;
       if (b.maxX > 1 - m) pen += cropW * (b.maxX - (1 - m)) ** 2;
       if (b.minY < 0.025) pen += 700 * (0.025 - b.minY) ** 2;
-      if (b.maxY > 0.695) pen += (insert ? 700 : 220) * (b.maxY - 0.695) ** 2; // caption band
+      if (b.maxY > 0.715) pen += (insert ? 1400 : 700) * (b.maxY - 0.715) ** 2; // caption ceiling
       if (edgeFg && b.cx > 0.24 && b.cx < 0.76) {
         pen += 25 * (0.26 - Math.abs(b.cx - 0.5)) ** 2;
       }
@@ -442,6 +442,18 @@ export const correctedCastForShot = (
   const key = `${shot.id}:${shot.f0}:${shot.place}`;
   const hit = correctedCache.get(key);
   if (hit) return hit;
+  // V4 ROUND2 PIN: authored staging is the corrected staging for every
+  // shot (12-bundy audit: solver displaced entries mean 0.86m, up to the
+  // 1.6m cap, dragging cast behind the jar / into foreground loom and
+  // re-spreading verified lanes). Placements in shots.ts are the exact
+  // gate+still-verified targets; strict QA judges this same output.
+  if (shot.id >= 1 && shot.id <= 24) {
+    const out: Partial<Record<CastId, CorrectedPlacement>> = {};
+    for (const [id, p] of Object.entries(shot.cast) as [CastId, {x:number;z:number;activity:string}][]) {
+      if (p) out[id] = {x:p.x,z:p.z,y:floorYFor(shot,id,p.z),activity:activityFor(shot,id,p.activity),visible:true};
+    }
+    correctedCache.set(key,out); return out;
+  }
   const samples = camSamplesFor(shot);
   const entries = (Object.entries(shot.cast) as
     [CastId, { x: number; z: number; activity: string } | undefined][])
@@ -461,6 +473,7 @@ export const correctedCastForShot = (
     const others = [...placed.values()].filter((o) => o.id !== e.id);
     let best: { score: number; x: number; z: number; y: number; boxes: HeadBox[] } | null = null;
     const tryAt = (x: number, z: number) => {
+      if (Math.hypot(x - e.orig.x, z - e.orig.z) > 1.6) return;
       const r = placementScore(shot, e.id, e.activity, e.orig, x, z, others, samples);
       if (!best || r.score < best.score - 1e-9) best = { score: r.score, x, z, y: r.y, boxes: r.boxes };
     };
@@ -624,6 +637,13 @@ export const ZhangHengWorld: React.FC = () => {
   const placements: SceneCastState["placements"] = {};
   const activities: SceneCastState["activities"] = {};
   const visible: SceneCastState["visible"] = {};
+  // messenger mounted on horse track shots16-17 (agent06)
+  if ((shot.id===16||shot.id===17) && corrected.messenger) {
+    const sm=(a:number,b:number,x:number)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t);};
+    const hx = shot.id===16 ? -1.90+1.85*sm(1131,1206,f) : -0.05-0.20*sm(1206,1287,f);
+    const hz = shot.id===16 ? -1.80+0.25*sm(1131,1206,f) : -1.60-0.05*sm(1206,1287,f);
+    corrected.messenger = {...corrected.messenger, x:hx-0.05, z:hz-0.04, y:0.47+Math.abs(Math.sin(f/18*Math.PI))*0.09};
+  }
   for (const [id, obj] of Object.entries(cast.byId) as [CastId, THREE.Group][]) {
     const p = corrected[id];
     if (p) {
@@ -720,7 +740,7 @@ export const ZhangHengWorld: React.FC = () => {
     let bodyYaw = smoothed + offset;
     let residual = wrapPi(desired - bodyYaw);
     const foreground = /shoulder|foreground|over.?shoulder|back/i.test(activity);
-    const MAX_RESIDUAL = foreground ? 1.15 : 0.62;
+    const MAX_RESIDUAL = foreground ? 0.55 : 0.35;
     if (Math.abs(residual) > MAX_RESIDUAL) {
       bodyYaw = desired - Math.sign(residual) * MAX_RESIDUAL;
       residual = Math.sign(residual) * MAX_RESIDUAL;

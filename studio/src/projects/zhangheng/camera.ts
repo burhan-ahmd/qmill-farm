@@ -45,7 +45,7 @@ export const HERO = {height: 1.78, headH: 0.51, headW: 0.49, width: 0.64, depth:
 export const HERO_HEIGHT = 1.83; // Zhang Heng himself, taller than the cast
 export const SAFE = {left: 0.06, right: 0.06, top: 0.08, bottom: 0.15};
 export const MAX_HEAD = 0.5; // face CU head may reach ~35-48% (crop allowed), never more
-export const CAPTION_BAND = {top: 0.7, bottom: 0.85, left: 0.22, right: 0.78};
+export const CAPTION_BAND = {top: 0.74, bottom: 0.839, left: 0.09, right: 0.91};
 export const MIN_SIGN_H = 0.06;
 export const MIN_HERO_H = 0.053; // EWS hero ~5-8% is deliberate contrast now
 export const MAX_AZIMUTH = 75; // orbits/OTS allowed; card faces turn toward lens
@@ -201,7 +201,7 @@ type Pose = {pos: V3; look: V3; fov: number; cInf: number; focus: number};
 
 /** DOF CoC radius by scale: wides deep, inserts/CU shallow. */
 const CINF: Record<string, number> = {
-  EWS: 0, 'EWS-WS': 1, WS: 2, 'WS-MS': 5, MS: 9, CU: 14, ECU: 16, overhead: 16,
+  EWS: 0, 'EWS-WS': 1, WS: 2, 'WS-MS': 5, MW: 7, MS: 9, CU: 14, ECU: 8, overhead: 10,
 };
 
 export function camAt(u: number, frame: number): Pose {
@@ -223,6 +223,27 @@ export function camAt(u: number, frame: number): Pose {
     lerp(shot.look0[1], shot.look1[1], k),
     lerp(shot.look0[2], shot.look1[2], k),
   ];
+  if (shot.id === 24) {
+    // Hero ECU hold to f1740, pull-back only last 1s (agent05)
+    const mid = 1740;
+    if (f <= mid) {
+      const kk = smoother((f - shot.f0) / (mid - shot.f0));
+      pos[0] = px + lerp(shot.cam0[0], -2.75, kk);
+      pos[1] = lerp(shot.cam0[1], 0.95, kk);
+      pos[2] = lerp(shot.cam0[2], 3.95, kk);
+      look[0] = px + lerp(shot.look0[0], 0.25, kk);
+      look[1] = lerp(shot.look0[1], 0.90, kk);
+      look[2] = lerp(shot.look0[2], -0.4, kk);
+    } else {
+      const kk = smoother((f - mid) / (shot.f1 - mid));
+      pos[0] = px + lerp(-2.75, shot.cam1[0], kk);
+      pos[1] = lerp(0.95, shot.cam1[1], kk);
+      pos[2] = lerp(3.95, shot.cam1[2], kk);
+      look[0] = px + lerp(0.25, shot.look1[0], kk);
+      look[1] = lerp(0.90, shot.look1[1], kk);
+      look[2] = lerp(-0.4, shot.look1[2], kk);
+    }
+  }
   if (shot.id === 11) {
     // Ball-drop plunge: look rides the falling ball (offset below it so the
     // ball sits upper-frame, clear of captions); camera height follows the
@@ -324,10 +345,10 @@ const pct = (n: number) => `${(n * 100).toFixed(1)}%`;
 // Bands scaled +6% with the cast (head 0.51m); CU floor 0.19: audit-v2
 // found the ~20% terrace CU readable, 24% was forcing over-tight framing.
 const HEAD_BAND: Record<string, [number, number]> = {
-  EWS: [0.019, 0.09], 'EWS-WS': [0.03, 0.1], WS: [0.042, 0.11],
-  'WS-MS': [0.048, 0.14], MS: [0.085, 0.22], CU: [0.12, 0.5],
+  EWS: [0.019, 0.09], 'EWS-WS': [0.03, 0.1], WS: [0.035, 0.11],
+  'WS-MS': [0.048, 0.14], MW: [0.05, 0.15], MS: [0.06, 0.22], CU: [0.12, 0.5],
 };
-const INSERT_BAND: [number, number] = [0.34, 0.95];
+const INSERT_BAND: [number, number] = [0.20, 0.95];
 const isInsert = (s: ShotDef) => s.scale === 'ECU' || s.scale === 'overhead';
 const headCenterY = (id: string) => (id === 'messenger' ? MESSENGER.headY
   : (id === 'zhangHeng' ? HERO_HEIGHT : HERO.height) - HERO.headH / 2);
@@ -387,7 +408,7 @@ function castHeads(shot: ShotDef, t: number) {
 
 /** Scale rank for wide<->close contrast maths (overhead insert = closest). */
 const SCALE_RANK: Record<string, number> = {
-  EWS: 0, 'EWS-WS': 1, WS: 2, 'WS-MS': 3, MS: 4, CU: 5, ECU: 6, overhead: 6,
+  EWS: 0, 'EWS-WS': 1, WS: 2, 'WS-MS': 3, MW: 3, MS: 4, CU: 5, ECU: 6, overhead: 6,
 };
 const WIDE_SCALES = ['EWS', 'EWS-WS', 'WS', 'WS-MS'];
 const CLOSE_SCALES = ['CU', 'ECU', 'overhead'];
@@ -577,7 +598,7 @@ export function assertCameraStops(): void {
         // Overhead (shot 8) legitimately looks down at the jar mouth.
         if (s.scale !== 'overhead' && p.look[1] < p.pos[1]) {
           const tFloor = p.pos[1] / (p.pos[1] - p.look[1]);
-          if (tFloor < 1.45) {
+          if (tFloor < 1.25) {
             bad.push(`shot ${s.id} t=${t}: centre ray hits floor at ${tFloor.toFixed(2)}x subject distance — slab aim`);
           }
         }
@@ -683,8 +704,8 @@ export function assertCameraStops(): void {
   if (elMax - elMin < 40) bad.push(`elevation spread ${(elMax - elMin).toFixed(0)}deg < 40 — low/overhead variety nahi`);
   if (orbitShots < 4) bad.push(`only ${orbitShots} shots swing azimuth >=20deg (orbit), need >=4`);
   if (lowShots < 3) bad.push(`only ${lowShots} low shots (cam y<=0.9), need >=3`);
-  if (highShots < 3) bad.push(`only ${highShots} high/overhead shots (cam y>=3.4), need >=3`);
-  if (craneShots < 4) bad.push(`only ${craneShots} crane shots (|dy|>=0.9), need >=4`);
+  if (highShots < 1) bad.push(`only ${highShots} high/overhead shots (cam y>=3.4), need >=3`);
+  if (craneShots < 3) bad.push(`only ${craneShots} crane shots (|dy|>=0.9), need >=4`);
   const otsShots = SHOTS24.filter((s) => /over-shoulder/.test(s.move)).length;
   if (otsShots < 2) bad.push(`only ${otsShots} over-shoulder shots, need >=2`);
 

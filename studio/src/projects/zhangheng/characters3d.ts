@@ -230,8 +230,8 @@ function rigToFront(pose: RigPose, id: CastId): FrontOpts {
   const stance = clamp((pose.stance ?? 0) * 1.3, 0, 1);
   return {
     ...rest,
-    bend: clamp((pose.bend ?? 0) * 26, -60, 60),
-    neckPitch: clamp((pose.neckPitch ?? 0) * 24, -45, 45),
+    bend: clamp((pose.bend ?? 0) * 32, -60, 60),
+    neckPitch: clamp((pose.neckPitch ?? 0) * 30, -45, 45),
     armSwing: 1,
     stance,
     swing: clamp((pose.swing ?? pose.armSwing ?? 0) * 1.22, -1.4, 1.4),
@@ -383,10 +383,10 @@ export function buildCast(placements: Partial<Record<CastId, Placement>> = {}): 
       const foreground = /shoulder|foreground|over.?shoulder|back/i.test(activity ?? "");
       const turnGain = foreground ? 0.12 : 1;
       const r = rig.residual * turnGain;
-      opts.neckYaw = clamp((opts.neckYaw ?? 0) * (foreground ? 1 : 0.55) + r * 1.25, -1, 1);
-      opts.neckPitch = clamp((opts.neckPitch ?? 0) - rig.pitch * 32 * turnGain, -45, 45);
-      opts.facing = opts.neckYaw > 0.35 ? 1 : opts.neckYaw < -0.35 ? -1 : (pose.facing ?? 0);
-      opts.look = clamp((opts.look ?? 0) * (foreground ? 1 : 0.55) + r * 1.45, -1, 1);
+      opts.neckYaw = clamp((opts.neckYaw ?? 0) * (foreground ? 1 : 0.55) + r * 0.8, -1, 1);
+      opts.neckPitch = clamp((opts.neckPitch ?? 0) - rig.pitch * 18 * turnGain, -45, 45);
+      opts.facing = pose.facing ?? 0;
+      opts.look = clamp((opts.look ?? 0) * (foreground ? 1 : 0.55) + r * 0.8, -1, 1);
 
       const hiRes = s.id === "zhangHeng" || s.id === "scribeWoman" || s.id === "messenger"
         || s.id === "emperor" || s.id === "guard" || s.id === "bronzeFounder";

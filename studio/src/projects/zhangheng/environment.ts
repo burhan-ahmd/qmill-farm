@@ -858,33 +858,31 @@ function buildUnveilCloth(parent: THREE.Object3D): THREE.Group {
     tube(drape, [sn * 1.2, 0.18, cs * 1.2], [sn * 1.13, 1.9, cs * 1.13], 0.018, "#6e2129");
   }
   ball(drape, 0.09, mat("#c9a44c"), 0, 2.52, 0);
-  const tab = box(drape, 0.34, 0.5, 0.06, "#7a1f24", 1.16, 0.42, 0, 0, true);
+  const tab = box(drape, 0.34, 0.5, 0.06, "#7a1f24", -0.85, 1.05, 0.25, 0, true);
   tab.rotation.z = -0.18;
-  torus(drape, 0.09, 0.02, mat("#c9a44c"), 1.26, 0.66, 0);
+  torus(drape, 0.09, 0.02, mat("#c9a44c"), -0.95, 1.3, 0.25);
   return g;
 }
 export function unveilClothAt(frame: number) {
   const K: number[][] = [
-    [51, 0, 1.25, -0.60, 0, 0, 0, 1, 1, 1],
-    [248, 0, 1.25, -0.60, 0, 0, 0, 1, 1, 1],
-    [249, 0.02, 1.27, -0.59, 0, 0.02, -0.02, 1, 1.01, 1],
-    [256, 0.14, 1.38, -0.52, -0.06, 0.10, -0.10, 1.02, 0.99, 0.98],
-    [264, 0.42, 1.72, -0.40, -0.18, 0.24, -0.38, 1.08, 0.88, 0.90],
-    [272, 0.78, 2.05, -0.28, -0.30, 0.40, -0.72, 1.12, 0.74, 0.84],
-    [280, 1.18, 2.18, -0.16, -0.34, 0.52, -1.08, 1.10, 0.62, 0.82],
-    [284, 1.42, 2.02, -0.08, -0.28, 0.58, -1.28, 1.04, 0.54, 0.84],
-    [288, 1.68, 1.78, 0, -0.20, 0.62, -1.45, 0.98, 0.45, 0.86],
+    [51, 1.78, 0.98, -1.25, 0.06, 0.35, -0.28, 0.18, 0.57, 0.18],
+    [248, 1.78, 0.98, -1.25, 0.06, 0.35, -0.28, 0.18, 0.57, 0.18],
+    [249, 1.80, 1.00, -1.26, 0.06, 0.36, -0.30, 0.18, 0.57, 0.18],
+    [258, 2.12, 1.30, -1.38, 0.02, 0.45, -0.58, 0.16, 0.51, 0.16],
+    [266, 2.58, 1.62, -1.52, -0.04, 0.55, -0.88, 0.14, 0.44, 0.14],
+    [274, 3.18, 1.90, -1.66, -0.08, 0.65, -1.15, 0.11, 0.36, 0.11],
+    [280, 3.75, 2.04, -1.76, -0.10, 0.70, -1.30, 0.09, 0.30, 0.09],
   ];
-  const f = Math.max(51, Math.min(288, frame));
+  const f = Math.max(51, Math.min(280, frame));
   let i = 0;
   while (i < K.length - 2 && f > K[i + 1][0]) i++;
   const a = K[i], b = K[i + 1];
   const t = smooth(a[0], b[0], f);
   const L = (j: number) => a[j] + (b[j] - a[j]) * t;
   let x = L(1), rz = L(6);
-  if (frame >= 192 && frame < 249) { const tug = Math.sin((frame / 30) * 2.3); x += 0.02 * tug; rz += 0.012 * tug; }
+  if (frame >= 192 && frame < 249) { const tug = Math.sin((frame / 30) * 2.3); x += 0.015 * tug; rz += 0.01 * tug; }
   else if (frame < 192) rz += 0.004 * Math.sin((frame / 30) * 1.7);
-  return { visible: frame >= 51 && frame < 288,
+  return { visible: frame >= 51 && frame < 280,
     pos: [x, L(2), L(3)] as [number, number, number],
     rot: [L(4), L(5), rz] as [number, number, number],
     scale: [L(7), L(8), L(9)] as [number, number, number] };
@@ -920,15 +918,20 @@ function buildHorse(A: Anim, parent: THREE.Object3D) {
   ball(g, 0.21, coat, 1.32, 1.86, 0, 0.85, 1.45, 0.7); // head
   ball(g, 0.12, "#8a6544", 1.58, 1.76, 0, 0.8, 1.2, 0.7); // muzzle
   for (const sz of [-0.09, 0.09]) cone(g, 0.05, 0.18, dark, 1.18, 2.02, sz, 7); // ears
-  tube(g, [0.72, 1.62, 0], [1.14, 2.02, 0], 0.07, dark); // mane
-  tube(g, [-0.82, 1.32, 0], [-1.18, 0.72, 0], 0.07, dark); // tail
+  for (let i=0;i<6;i++){const t=i/5; ball(g,0.09,dark,0.72+0.42*t,1.62+0.40*t,0,1.4,0.7,0.5);} // mane tufts
+  tube(g, [-0.82, 1.32, 0], [-1.05, 1.02, 0], 0.075, dark);
+  tube(g, [-1.05, 1.02, 0], [-1.22, 0.62, 0], 0.055, dark); // segmented tail
+  ball(g, 0.035, "#14100c", 1.38, 1.92, 0.13); // eye
+  ball(g, 0.03, "#2a1c12", 1.66, 1.72, 0.07); // nostril
+  torus(g, 0.16, 0.02, dark, 1.48, 1.78, 0, 0, Math.PI/2); // bridle
+  box(g, 0.09, 0.78, 0.66, dark, -0.02, 0.78, 0, 0, true); // girth
   box(g, 0.62, 0.1, 0.62, "#9e2b25", -0.02, 1.52, 0, 0, true); // saddle cloth
   box(g, 0.44, 0.12, 0.4, "#4a3428", -0.02, 1.6, 0, 0, true); // saddle
   tube(g, [1.5, 1.8, 0.1], [0.25, 1.68, 0.22], 0.018, dark); // rein
   for (const [lx, lz] of [[0.62, 0.22], [0.62, -0.22], [-0.62, 0.22], [-0.62, -0.22]] as const) {
     const leg = grp(g, lx, 1.02, lz);
-    cyl(leg, 0.075, 0.055, 0.58, coat, 0, -0.58, 0, 9);
-    cyl(leg, 0.05, 0.04, 0.48, coat, 0.03, -1.02, 0, 8);
+    cyl(leg, 0.075, 0.055, 0.58, lz < 0 ? "#543824" : coat, 0, -0.58, 0, 9);
+    cyl(leg, 0.05, 0.04, 0.48, lz > 0 ? "#e8dfce" : "#543824", 0.03, -1.02, 0, 8);
     box(leg, 0.16, 0.07, 0.1, dark, 0.05, -1.02, 0);
     A.horseLegs.push(leg);
   }
@@ -937,13 +940,11 @@ function buildHorse(A: Anim, parent: THREE.Object3D) {
   return g;
 }
 export function messengerHorseAt(frame: number) {
-  // gallop in shot16, track beside camera shot17, halted at gate shot18
-  if (frame < 1131 || frame >= 1428) return { visible: false, x: -2.6, z: -1.0, y: 0, ry: 0 };
+  if (frame < 1131 || frame >= 1287) return { visible: false, x: -1.9, z: -1.8, y: 0, ry: 0 };
   if (frame < 1206) { const t = smooth(1131, 1206, frame);
-    return { visible: true, x: -2.6 + 2.8 * t, z: -1.0 + 0.15 * t, y: Math.abs(Math.sin(frame / 18 * Math.PI)) * 0.09, ry: 0 }; }
-  if (frame < 1287) { const t = smooth(1206, 1287, frame);
-    return { visible: true, x: 0.2 + 0.8 * t, z: -0.85 + 0.1 * t, y: Math.abs(Math.sin(frame / 18 * Math.PI)) * 0.09, ry: 0 }; }
-  return { visible: true, x: 1.35, z: -1.9, y: 0, ry: 0.5 }; // waits by gate square
+    return { visible: true, x: -1.90 + 1.85 * t, z: -1.80 + 0.25 * t, y: Math.abs(Math.sin(frame / 18 * Math.PI)) * 0.09, ry: 0 }; }
+  const t = smooth(1206, 1287, frame);
+  return { visible: true, x: -0.05 - 0.20 * t, z: -1.60 - 0.05 * t, y: Math.abs(Math.sin(frame / 18 * Math.PI)) * 0.09, ry: 0 };
 }
 
 // ---------- HERO: the bronze jar (Houfeng Didong Yi reconstruction) ----------
@@ -3110,9 +3111,9 @@ export function buildEnvironment(
     A.unveilCloth = buildUnveilCloth(g);
     addCollider("palace", 0, 1.07, -0.6, 2.0, 2.15, 2.0);
 // v3 removed cropped secondary board: sign(g, "張衡", "ZHANG HENG · 132 CE", 3.15, 0.9, -1.55, 2.35, 0.74, { posts: true, ry: -0.18 });
-    sign(g, "宮廷", "PALACE COURT", -4.7, 2.5, -4.4, 2.6, 0.9, { posts: true, ry: 0.14 });
 // v3 removed cropped secondary board: sign(g, "朝會", "IMPERIAL AUDIENCE", 4.7, 2.5, -4.5, 3.2, 0.92, { posts: true, ry: -0.14 });
     place(A, g, "presentationTable", -2.15, -2.5, { ry: 0.14, y: 0.14 });
+    place(A, g, "presentationTable", 1.82, -1.3, { ry: 0.1, y: 0.14 });
     place(A, g, "floorMats", 3.7, -0.7, { seed: 5, y: 0.2 }); // off the jar anchor
     place(A, g, "courtBanner", -5.9, -3.1, { seed: 37, y: 0.14 });
     place(A, g, "courtBanner", 6.1, -3.2, { seed: 38, y: 0.14 });
@@ -3155,7 +3156,7 @@ export function buildEnvironment(
     ceiling(g, "workshop", 14.5, -1, -10.5, 4.55,
       { hole: [-5.7, -2.6, -6.1, -9.3],
         panel: texMat("bamboo", TEX.bamboo(), 7, 4) }); // pale reed ceiling, not dark timber
-    southLintel(g, "workshop", 14.5, 4.4, 3.3, 0.5, "#3e2f22");
+    southLintel(g, "workshop", 14.5, 4.8, 3.3, 0.45, "#3e2f22");
     // soot-darkened upper back wall + furnace glow pool + fire practical
     const soot = box(g, 13.4, 1.15, 0.06, basic("#241a12", 0.16), 0, 3.75, -9.46); // light soot only
     soot.castShadow = false;
@@ -3183,7 +3184,7 @@ export function buildEnvironment(
     }
     // whitewashed drawing patch (one clean surface)
     box(g, 2.6, 2.0, 0.1, texMat("whitewash", TEX.whitewash()), 3.9, 1.5, -9.44);
-    for (const px of [-6.1, -3.05, 3.05, 6.1]) {
+    for (const px of [-6.1, -3.85, 3.85, 6.1]) {
       cyl(g, 0.42, 0.48, 0.34, "#8a8578", px, 0, -5.6, 12, true);
       cyl(g, 0.24, 0.27, 4.15, "#4a3828", px, 0.34, -5.6, 13);
       box(g, 0.62, 0.3, 0.62, "#3e2f22", px, 4.49, -5.6, 0, true);
@@ -3192,9 +3193,8 @@ export function buildEnvironment(
     tiledRoof(g, 15.2, 7.4, 1.95, 5.25, -7.9);
     sign(g, "青銅作坊", "BRONZE WORKSHOP", 0.25, 3.85, -9.35, 5.3, 1.1, { bg: "#5a2e24", fg: "#f6e7c2" }); // on lintel, full-size board
     // furnace inside-left + bellows + casting zone
-    place(A, g, "furnace", -2.2, -4.55, { s: 1.0, seed: 51 });
-    place(A, g, "bellows", -0.45, -4.4, { ry: -1.05 });
-    sign(g, "鑄銅", "BRONZE CASTING", -5.75, 2.15, -5.9, 2.35, 0.82, { posts: true, ry: 0.2 });
+    place(A, g, "furnace", -2.0, -4.65, { s: 1.0, seed: 51 });
+    place(A, g, "bellows", -0.75, -4.0, { ry: -0.75 });
     place(A, g, "castingPit", 1.62, -2.9, { ry: 0.12, seed: 52 });
     place(A, g, "crucibles", -5.6, -5.15, { ry: 0.3 });
     // hero jar at CONTRACT anchor (0,0,-0.6) scale 1 on a flush assembly
@@ -3210,28 +3210,23 @@ export function buildEnvironment(
     const jar = addJar(turntable, "workshop", 0, 0, 0, { scale: 1 });
     jar.turntable = turntable;
     addCollider("workshop", 0, 1.07, -0.6, 2.0, 2.15, 2.0);
-    place(A, g, "hoistFrame", 0, -0.6, { ry: 0.12 });
-    place(A, g, "designBoard", -1.85, -4.15, { ry: 0.22 });
+        place(A, g, "designBoard", 2.75, -8.85, { ry: -0.06 });
     place(A, g, "workbench", 4.9, -4.6, { ry: -0.16, seed: 53 });
     place(A, g, "clayJarModel", 4.15, -4.35, { y: 1.0, ry: 0.5 });
     place(A, g, "dragonHeadsRow", 5.35, -7.15, { ry: -0.1 });
 // v3 removed cropped secondary board: sign(g, "龍首", "DRAGON HEADS", 5.2, 2.4, -7.75, 2.45, 0.8, { ry: -0.1 });
     place(A, g, "toadsRow", 1.15, -8.35, { ry: 0.06 });
-    sign(g, "蟾蜍", "TOADS", 1.15, 1.95, -8.95, 1.55, 0.68, {});
     place(A, g, "ingotStack", -0.7, -8.5, { seed: 54 });
-    sign(g, "銅", "BRONZE", -0.7, 1.55, -9.05, 1.35, 0.66, {});
     place(A, g, "charcoalStore", -6.35, -3.6, { ry: 0.35, seed: 55 });
     place(A, g, "handCart", -4.6, -1.55, { ry: 0.5, seed: 56 });
     place(A, g, "mouldRack", -6.25, -6.9, { ry: Math.PI / 2, seed: 57 });
     place(A, g, "toolRack", 6.45, -5.5, { ry: -Math.PI / 2 });
     place(A, g, "quenchTrough", 6.15, -2.7, { ry: -0.24, seed: 58 });
-    sign(g, "水", "WATER", 6.7, 1.5, -3.35, 1.25, 0.64, { posts: true, ry: -0.24 });
     place(A, g, "grindingStone", 4.35, -2.35, { ry: -0.3 });
     place(A, g, "waterJars", -1.15, -5.85, { ry: 0.2 });
     place(A, g, "ladder", 6.5, -7.9, { ry: -0.5, s: 0.95 });
     place(A, g, "cat", -3.15, -6.15, { ry: 0.8 });
-    place(A, g, "hangingLantern", 0.4, -5.45, { y: 4.45, s: 0.85, seed: 59 });
-    place(A, g, "hangingLantern", -3.1, -2.2, { y: 4.4, s: 0.95, seed: 160 });
+        place(A, g, "hangingLantern", -3.1, -2.2, { y: 4.4, s: 0.95, seed: 160 });
     place(A, g, "hangingLantern", 3.6, -2.2, { y: 4.4, s: 0.95, seed: 161 });
     // roof-tile repair stack + straw hat on pole + apron peg (human presence)
     for (let i = 0; i < 6; i++)
@@ -3791,7 +3786,7 @@ export function buildEnvironment(
     tiledRoof(shed, 4.1, 3.9, 0.95, 2.9, 0);
     place(A, shed, "scrollShelf", -0.75, -0.85, { seed: 502 }).scale.setScalar(0.8);
     place(A, shed, "oilLamp", 0.85, 0.5, { seed: 503 });
-    sign(g, "靈臺", "LINGTAI · OBSERVATORY", -0.35, 3.4, -7.9, 3.3, 0.92, { bg: "#2e3448" });
+    sign(g, "靈臺", "LINGTAI · OBSERVATORY", -0.35, 3.4, -7.9, 4.0, 1.15, { bg: "#2e3448" });
     addCollider("terrace", -6.0, 1.6, -9.55, 3.4, 3.2, 3.4);
     // star map board against north parapet + desk/charts + water clock
     const mapBoard = grp(g, 5.9, 0, -10.25, -0.12);
@@ -4000,7 +3995,7 @@ export function buildEnvironment(
       A.horse.rotation.y = h.ry;
       const gallop = frame >= 1131 && frame < 1287;
       A.horseLegs.forEach((leg, i) => {
-        leg.rotation.z = gallop ? Math.sin(frame / 18 * Math.PI * 2 + (i % 2) * Math.PI + (i > 1 ? 0.7 : 0)) * 0.55 : 0;
+        leg.rotation.z = gallop ? Math.sin(frame / 18 * Math.PI * 2 + (i > 1 ? Math.PI : 0) + (i % 2) * 0.35) * 0.62 : 0;
       });
     }
     for (const jar of jars) {

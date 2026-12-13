@@ -45,13 +45,13 @@ const smooth = (x: number) => {
 };
 
 const CAP = {
-  size: 152,     // widest card "open-mouthed" is 6.395 em = 972 px at this size; even at the pop's
+  size: 132,     // widest card "open-mouthed" is 6.395 em = 972 px at this size; even at the pop's
                  // ~1.004 overshoot plus outline that is ~1002 px, ~39 px clear of each frame edge
                  // (the house 176 px would overflow here: 1126 px). Verified against the font file.
-  stroke: 13,
+  stroke: 11,
   ink: "#17161d",
   fill: "#fbf7ef",
-  centreY: 1450, // 75.5% down the frame, fixed for every word: clear of faces/props composed above
+  centreY: 1520, // 75.5% down the frame, fixed for every word: clear of faces/props composed above
                  // the caption band, above the 1080x1920 platform UI strips (~1630+)
   pop: 5,        // frames the pop takes to settle (shortened on cards too brief to finish it)
   fadeIn: 5,     // opacity ramp when a word follows a pause, matched to the pop so it cannot jump in
@@ -91,7 +91,7 @@ export const WordCaptions: React.FC = () => {
   const k = clamp01(age / pop);
   // settle out of a small, slightly overshooting pop rather than sliding in: the word is readable from frame 1
   const scale = 0.9 + 0.1 * smooth(k) + 0.04 * Math.sin(Math.PI * k);
-  const rise = (1 - smooth(k)) * 16;
+  const rise = (1 - smooth(k)) * 12;
   // Fades only at pause boundaries — mid-line word swaps stay instant and
   // full-opacity (house style). Position/scale are untouched by the fades,
   // so a line ends and the next begins with no positional jump.
@@ -104,7 +104,7 @@ export const WordCaptions: React.FC = () => {
     <AbsoluteFill style={{ pointerEvents: "none" }}>
       <div
         style={{
-          position: "absolute", top: CAP.centreY - 130, left: 40, right: 40, height: 260,
+          position: "absolute", top: CAP.centreY - 110, left: 48, right: 48, height: 220,
           display: "flex", alignItems: "center", justifyContent: "center",
         }}
       >
@@ -112,7 +112,7 @@ export const WordCaptions: React.FC = () => {
           style={{
             fontFamily: FONT, fontSize: CAP.size, fontWeight: 400, lineHeight: 1, letterSpacing: "-0.01em",
             color: CAP.fill, WebkitTextStroke: `${CAP.stroke}px ${CAP.ink}`, paintOrder: "stroke fill",
-            textShadow: "0 10px 0 rgba(23,22,29,0.28)", whiteSpace: "nowrap", opacity,
+            textShadow: "0 8px 0 rgba(23,22,29,0.28)", whiteSpace: "nowrap", opacity,
             transform: `translateY(${rise}px) scale(${scale})`, transformOrigin: "50% 50%",
           }}
         >
