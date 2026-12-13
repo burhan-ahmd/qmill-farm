@@ -1,0 +1,15 @@
+import type {Sfx} from '../../engine/audio/sfx_api';
+export const SFX:Sfx[]=[{t:0.41,s:'pop_soft',v:0.25,why:'beat1'},
+{t:3.52,s:'thud',v:0.25,why:'beat2'},
+{t:9.30,s:'slide',v:0.25,why:'beat3'},
+{t:12.93,s:'whoosh',v:0.25,why:'beat4'},
+{t:17.33,s:'stamp',v:0.25,why:'beat5'},
+{t:21.64,s:'paper',v:0.25,why:'beat6'},
+{t:30.35,s:'slide',v:0.25,why:'beat8'},
+{t:34.60,s:'pop',v:0.25,why:'beat9'},
+{t:37.68,s:'pop_soft',v:0.25,why:'beat10'},
+{t:41.27,s:'thud',v:0.25,why:'beat11'},
+{t:45.31,s:'paper',v:0.25,why:'beat12'},
+{t:49.60,s:'paper',v:0.25,why:'beat13'},
+{t:54.89,s:'riser',v:0.25,why:'beat14'},
+{t:58.60,s:'slide',v:0.25,why:'beat15'}];

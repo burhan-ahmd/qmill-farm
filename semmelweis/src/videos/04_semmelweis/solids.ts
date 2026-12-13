@@ -1,0 +1,4 @@
+type Box=[number,number,number,number,number,number,string];
+export const SOLIDS:Box[]=[[-6, 6, 0, 6, -4.2, -4.0, "back wall 1"], [24, 36, 0, 6, -4.2, -4.0, "back wall 2"], [54, 66, 0, 6, -4.2, -4.0, "back wall 3"], [84, 96, 0, 6, -4.2, -4.0, "back wall 4"], [114, 126, 0, 6, -4.2, -4.0, "back wall 5"], [144, 156, 0, 6, -4.2, -4.0, "back wall 6"], [174, 186, 0, 6, -4.2, -4.0, "back wall 7"], [204, 216, 0, 6, -4.2, -4.0, "back wall 8"], [234, 246, 0, 6, -4.2, -4.0, "back wall 9"], [264, 276, 0, 6, -4.2, -4.0, "back wall 10"], [294, 306, 0, 6, -4.2, -4.0, "back wall 11"], [324, 336, 0, 6, -4.2, -4.0, "back wall 12"], [354, 366, 0, 6, -4.2, -4.0, "back wall 13"], [384, 396, 0, 6, -4.2, -4.0, "back wall 14"], [414, 426, 0, 6, -4.2, -4.0, "back wall 15"]];
+export const LOGIC_SOLIDS:Box[]=SOLIDS.filter(b=>b[2]<1.0);
+export const GATE_WAIVERS:{key:string;kind:string;why:string}[]=[];
