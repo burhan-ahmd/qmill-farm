@@ -1,3 +1,4 @@
+# trigger render #4 (fix4 flicker root-cause fix, release semmelweis-v3)
 # semmelweis-render — "Semmelweis" (04_semmelweis) cloud render, 20 machines.
 # COMPLETELY SEPARATE from coldframe/piggly-render: own workflow name, own
 # concurrency group, own project folder (semmelweis/), own output + release tag.
