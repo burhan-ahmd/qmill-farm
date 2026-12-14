@@ -165,7 +165,7 @@ export const LOOKS: Record<Who, Look> = {
   // mother_baby alone). Kept from detail: waist keys, chart, pinned pocket watch.
   nurse: {
     skin: '#f6d3b3', hair: '#1e1612', hairStyle: 'bun', // black centre-parted, low tight bun
-    hat: 'visor', hatCol: '#ffffff', hatBand: '#2f7a72', // starched peaked cap, one teal stripe, no frill
+    hat: 'bonnet', hatCol: '#ffffff', hatBand: '#2f7a72', // starched peaked cap, one teal stripe, no frill
     outfit: 'dress', main: '#4a5a78', second: '#fdfaf2', accent: '#2f7a72',
     pattern: 'pinstripe', // slate-blue pinstripe, white collar (second)
     apron: true, apronCol: '#fdfaf2', apronStyle: 'half', // white half-apron, two pockets; NO red cross (1847)

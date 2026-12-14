@@ -795,21 +795,23 @@ export const BudapestStudy: React.FC<SetDProps> = ({f = 0, progress}) => {
 // calendar flips 14 days to 13 AUG 1865 (progress); high window light fades; basin by the door
 // where an attendant will pause and wash (seed of future). NO horror tropes, no restraints.
 const asylumCal = (day: number) => painted(`asylum-cal:${day}`, 512, 640, (g) => {
+  // fix7: fourteen days exactly — 30 July 1865 + 14 days = 13 August 1865
+  const d = Math.min(14, Math.max(0, day)), aug = d >= 2, date = aug ? d - 1 : 30 + d;
   g.fillStyle = '#eef0ea'; g.fillRect(0, 0, 512, 640);
   g.lineWidth = 8; g.strokeStyle = '#5a625c'; g.strokeRect(12, 12, 488, 616);
   g.textAlign = 'center'; g.fillStyle = '#3e4642';
-  g.font = fitFont(g, day >= 14 ? '13 AUG 1865' : 'AUGUST 1865', 440, 72, SERIF);
-  g.fillText(day >= 14 ? '13 AUG 1865' : 'AUGUST 1865', 256, 108);
+  g.font = fitFont(g, d >= 14 ? '13 AUG 1865' : aug ? 'AUGUST 1865' : 'JULY 1865', 440, 72, SERIF);
+  g.fillText(d >= 14 ? '13 AUG 1865' : aug ? 'AUGUST 1865' : 'JULY 1865', 256, 108);
   g.fillRect(70, 148, 372, 5);
-  g.font = `900 ${day >= 14 ? 150 : 190}px ${SERIF}`;
-  g.fillText(day >= 14 ? '13' : String(Math.min(13, day)), 256, 380);
-  g.font = fitFont(g, day >= 14 ? 'fourteen days' : `day ${Math.max(1, day)} of fourteen`, 430, 54, SERIF);
-  g.fillStyle = '#7a827c'; g.fillText(day >= 14 ? 'fourteen days' : `day ${Math.max(1, day)} of fourteen`, 256, 500);
+  g.font = `900 ${d >= 14 ? 150 : 190}px ${SERIF}`;
+  g.fillText(String(date), 256, 380);
+  g.font = fitFont(g, d >= 14 ? 'fourteen days' : `day ${d} of fourteen`, 430, 54, SERIF);
+  g.fillStyle = '#7a827c'; g.fillText(d >= 14 ? 'fourteen days' : `day ${d} of fourteen`, 256, 500);
   paperLines(g, 110, 545, 292, 2, 26, '#b8beb8');
 });
 export const AsylumRoom: React.FC<SetDProps> = ({f = 0, progress}) => {
   const p = progress !== undefined ? ease(progress) : seg(f, 8, 128);
-  const day = Math.max(1, Math.round(1 + p * 13));
+  const day = Math.round(p * 14);
   const fade = 1 - p * 0.55; // window light dies as the calendar completes
   const grey = col('#9aa39c'), wood = col('#6a6058'), cream = col('#eef0ea');
   return <group>
@@ -930,8 +932,8 @@ const chalkMat = painted('pasteur-chalk', 1024, 640, (g) => {
   g.lineWidth = 14; g.strokeStyle = '#6e4a2a'; g.strokeRect(10, 10, 1004, 620);
   g.textAlign = 'center'; g.fillStyle = '#f2f5ee';
   g.font = fitFont(g, 'PASTEUR — GERMS', 900, 104); g.fillText('PASTEUR — GERMS', 512, 118);
-  g.font = fitFont(g, '1879 · invisible life, made visible', 900, 52, SERIF);
-  g.fillStyle = '#cfe0d4'; g.fillText('1879 · invisible life, made visible', 512, 196);
+  g.font = fitFont(g, 'invisible life, made visible', 900, 52, SERIF);
+  g.fillStyle = '#cfe0d4'; g.fillText('invisible life, made visible', 512, 196);
   g.strokeStyle = 'rgba(242,245,238,.85)'; g.lineWidth = 6; g.lineCap = 'round';
   for (let i = 0; i < 14; i++) { const x = 110 + (i * 173) % 800, y = 280 + (i * 97) % 260, a = i * 0.9;
     g.beginPath(); g.moveTo(x - Math.cos(a) * 34, y - Math.sin(a) * 34);
@@ -1271,7 +1273,7 @@ export const ModernHero: React.FC<SetDProps> = ({f = 0, progress}) => {
     {Array.from({length: 15}, (_, i) =>
       <mesh key={i} geometry={TORUS} material={chrome} position={[-3.2 + i * 0.46, 3.8, -1.55]} scale={[0.045, 0.045, 0.18]} />)}
     {/* hero signs: WASH YOUR HANDS centre-top, memorial + chart + monitor flanking */}
-    <Sg mat={washSignMat} p={[0, 3.32, -2.2]} w={2.55} h={1.28} />
+    <Sg mat={washSignMat} p={[0, 3.32, -2.2]} w={f > 55 ? 1.7 : 2.55} h={f > 55 ? 0.85 : 1.28} />
     <Sg mat={memorialMat} p={[-2.42, 2.02, -2.2]} w={1.32} h={0.88} />
     <Sg mat={modernChartMat} p={[2.42, 2.95, -2.2]} w={1.5} h={1.0} />
     <group position={[2.55, 0, -1.35]} rotation={[0, -0.32, 0]}>
@@ -1365,8 +1367,12 @@ export const ModernHero: React.FC<SetDProps> = ({f = 0, progress}) => {
       })}
       <Sp m={glass('#fff2cc', 0.16)} p={[0, 1.25, 0.1]} s={[0.95, 0.62, 0.55]} sh={false} />
       {/* BIG hero hands x2 under stream — doctor left (white coat sleeve), midwife right (teal) */}
-      <HeroHand p={[-0.18, 1.08, 0.1]} side={-1} skin="#f2c6a0" sleeve="#ffffff" f={f} phase={0} />
-      <HeroHand p={[0.18, 1.12, 0.06]} side={1} skin="#c98d68" sleeve="#1f7a72" f={f} phase={2.4} />
+      {/* fix7: no duplicate hero hands — the two characters wash their own hands;
+          twin streams fall where their hands rub (stage x +-0.48, set scale 0.82) */}
+      {[-0.46, 0.46].map((sx) => <group key={sx}>
+        <Cy m={glass('#a8dcf2', 0.55)} p={[sx, 1.32, 0.42]} s={[0.04 * stream, 0.58, 0.04 * stream]} sh={false} />
+        <Cy m={glass('#eaf8ff', 0.85)} p={[sx, 1.32, 0.42]} s={[0.018, 0.58, 0.018]} sh={false} />
+      </group>)}
       {/* foam bubbles in basin */}
       {Array.from({length: 18}, (_, i) =>
         <Sp key={i} m={glass('#ffffff', 0.9)} sh={false}

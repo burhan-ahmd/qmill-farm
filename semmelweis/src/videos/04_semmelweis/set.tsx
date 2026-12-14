@@ -159,9 +159,9 @@ const Cradle: React.FC<{x: number; z: number}> = ({x, z}) => <group position={[x
 </group>;
 
 // ---------- redesigned open wash basin (replaces the UFO dome read) ----------
-const WashStation: React.FC<{f: number; scrub: number; labelled?: boolean}> = ({f, scrub, labelled = true}) => {
+const WashStation: React.FC<{f: number; scrub: number; labelled?: boolean; p?: V3; sc?: number}> = ({f, scrub, labelled = true, p = [0.25, 0, 0.98], sc = 1}) => {
   const bob = Math.sin(f * 0.3) * 0.008, brushA = -0.55 + Math.sin(f * 0.55) * 0.16 * scrub;
-  return <group position={[0.02, 0, 0.98]}>
+  return <group position={p} scale={sc}>
     {/* tiled backsplash hiding the old dome, small complete sign on it */}
     <Bx m={M('#e8e2d2')} p={[0, 0.8, -0.3]} s={[1.34, 0.66, 0.07]} />
     <Bx m={M('#2e6a4a')} p={[0, 1.1, -0.29]} s={[1.34, 0.07, 0.08]} sh={false} />
@@ -203,14 +203,14 @@ const WashStation: React.FC<{f: number; scrub: number; labelled?: boolean}> = ({
 // ---------- fix5 story-beat props: act the verbs ----------
 const AutopsyTable: React.FC<{f: number; nick?: boolean}> = ({f, nick}) => {
   const pulse = 0.5 + 0.5 * Math.sin(f * 0.35);
-  return <group position={[-0.7, 0, 0.55]} rotation={[0, 0.35, 0]} scale={1.12}>
+  return <group position={[-0.35, 0, 0.45]} rotation={[0, 0.18, 0]} scale={1.15}>
     <Bx m={M('#5a4632')} p={[0, 0.72, 0]} s={[1.7, 0.09, 0.72]} />
     {[-0.75, 0.75].map((dx) => [-0.28, 0.28].map((dz) =>
       <Bx key={`${dx}_${dz}`} m={M('#4a3826')} p={[dx, 0.36, dz]} s={[0.08, 0.72, 0.08]} />))}
     {/* covered corpse: sheet mound + head + feet bumps, unmistakable silhouette */}
-    <Bx m={M('#d8d2c2')} g={SPH} p={[0.05, 0.82, 0]} s={[0.78, 0.2, 0.34]} />
+    <Bx m={M('#e6dfcc')} g={SPH} p={[0.05, 0.88, 0]} s={[0.8, 0.26, 0.36]} />
     <Bx m={M('#c9c2ae')} g={SPH} p={[-0.28, 0.9, 0]} s={[0.3, 0.16, 0.3]} sh={false} />
-    <Bx m={M('#e8e0cc')} g={SPH} p={[-0.72, 0.86, 0]} s={[0.17, 0.15, 0.16]} />{/* head */}
+    <Bx m={M('#f0e6d2')} g={SPH} p={[-0.72, 0.92, 0]} s={[0.2, 0.18, 0.19]} />{/* head */}
     <Bx m={M('#4a3a34')} g={SPH} p={[-0.8, 0.94, 0]} s={[0.13, 0.1, 0.15]} sh={false} />{/* hair */}
     <Bx m={M('#d8d2c2')} g={SPH} p={[0.78, 0.84, 0.1]} s={[0.12, 0.12, 0.1]} sh={false} />
     <Bx m={M('#d8d2c2')} g={SPH} p={[0.78, 0.84, -0.12]} s={[0.12, 0.12, 0.1]} sh={false} />
@@ -223,17 +223,22 @@ const AutopsyTable: React.FC<{f: number; nick?: boolean}> = ({f, nick}) => {
         <Bx m={M('#e8ecec', 1.1)} p={[0, 0, 0.12]} s={[0.035, 0.008, 0.12]} sh={false} />
       </group>)}
     </group>
-    {nick && <Bx m={M('#d83a2a', 1.2)} g={SPH} p={[-0.55, 0.86 + pulse * 0.015, 0.48]}
-      s={[0.035 + pulse * 0.02, 0.035 + pulse * 0.02, 0.035]} sh={false} />}
+    {nick && <Bx m={M('#d83a2a', 1.2)} g={SPH} p={[-0.5, 0.84 + pulse * 0.01, 0.5]}
+      s={[0.022 + pulse * 0.01, 0.022 + pulse * 0.01, 0.022]} sh={false} />}
+    {/* scalpel held over the corpse, blade at the incision cloth */}
+    <group position={[-0.15, 1.02, 0.28]} rotation={[0.3, 0.4, -0.5 + Math.sin(f * 0.5) * 0.08]}>
+      <Tb a={[0, 0.12, 0]} b={[0, 0, 0]} r={0.016} m={M('#6e4a2c')} />
+      <Bx m={M('#e8ecec', 1.1)} p={[0, -0.07, 0]} s={[0.04, 0.14, 0.01]} sh={false} />
+    </group>
   </group>;
 };
 const Particles: React.FC<{f: number}> = ({f}) => <>
   {Array.from({length: 34}, (_, i) => {
     const a = i * 2.399, r = 0.12 + (i % 7) * 0.07, drift = ((f * 0.008 + i * 0.13) % 1);
-    const x = 0.95 + Math.cos(a + f * 0.02) * r - drift * 0.85;   // trail from Klein's hands toward mother
-    const y = 0.72 + Math.sin(a * 1.7 + f * 0.05) * 0.16 + drift * 0.18;
+    const x = 0.62 + Math.cos(a + f * 0.02) * r * 0.7 - drift * 0.55;   // trail from Klein's hands toward mother
+    const y = 0.68 + Math.sin(a * 1.7 + f * 0.05) * 0.11 + drift * 0.12;
     return <Bx key={i} m={M(i % 3 ? '#ffd76a' : '#ff9a5a', 1.3)} g={SPH} sh={false}
-      p={[x, y, 1.18 + Math.sin(a) * 0.12]} s={[0.02 + (i % 3) * 0.006, 0.02, 0.02]} />;
+      p={[x, y, 1.05 + Math.sin(a) * 0.1]} s={[0.019 + (i % 3) * 0.005, 0.019, 0.019]} />;
   })}
 </>;
 const Splash: React.FC<{f: number; x: number; z: number; y?: number}> = ({f, x, z, y = 0.85}) => <>
@@ -252,9 +257,9 @@ const FlyingLetters: React.FC<{lf: number}> = ({lf}) => <>
   {[0, 1, 2, 3].map((i) => {
     const u = Math.min(1, Math.max(0, (lf - 58 - i * 9) / 42));
     if (u <= 0) return null;
-    return <group key={i} position={[-0.3 + u * (0.9 + i * 0.35), 0.95 + Math.sin(u * Math.PI) * (0.7 + i * 0.18), -0.55 + u * 0.5]}
+    return <group key={i} position={[-0.25 + u * (0.55 + i * 0.18), 0.82 + Math.sin(u * Math.PI) * (0.28 + i * 0.07), -0.45 + u * 0.35]}
       rotation={[-0.5 + u * 0.6, i * 0.5 - u, 0.2 * Math.sin(u * 9 + i)]}>
-      <Bx m={M('#f4ecd6')} p={[0, 0, 0]} s={[0.44, 0.012, 0.3]} sh={false} />
+      <Bx m={M('#f4ecd6')} p={[0, 0, 0]} s={[0.34, 0.012, 0.23]} sh={false} />
       <Bx m={M('#a62b25')} g={SPH} p={[0.1, 0.012, 0]} s={[0.045, 0.012, 0.045]} sh={false} />
       <Bx m={M('#8a7a5a')} p={[-0.08, 0.01, 0]} s={[0.2, 0.008, 0.035]} sh={false} />
     </group>;
@@ -268,7 +273,7 @@ export const SetBefore: React.FC<any> = ({f}) => {
   const autopsy = (wash: number, doorOpen: number) =>
     <group position={[0, 0, -0.35]} scale={0.7}><AutopsyBasinSet f={lf} wash={wash} doorOpen={doorOpen} /></group>;
   const lecture = (chart: number) =>
-    <group position={[0, 0, -0.75]} scale={0.85}><LectureHallSet f={lf} chart={chart} /></group>;
+    <group position={[0, 0, -1.35]} scale={0.8}><LectureHallSet f={lf} chart={chart} /></group>;
   const sets = [
     <DoctorsWard key="0" f={lf} />,                                            // 1 hook
     <DoctorsWard key="1" f={lf} />,                                            // 2 Vienna 1847
@@ -298,33 +303,35 @@ export const SetBefore: React.FC<any> = ({f}) => {
   ];
   const isAutopsy = bi === 3 || bi === 4 || bi === 6 || bi === 7;
   const heroIn = ease((lf - 14) / 10);          // beat 9: numbers pop lf14-24 (34.8-35.1s, on "eighteen"), full before hero hold
-  const titleIn = ease((lf - 30) / 14); // fix6: fully up ~59.75s, before caption hide, >=1.8s hold         // beat 15: plaque rises lf40-56 (59.6-60.13s) DURING pull-back, fully up before the 60.2s camera lock-off, then holds to last frame
+  const titleIn = ease((lf - 54) / 14); // fix7: up 60.3s, after 'touch life,' caption ends // fix6: fully up ~59.75s, before caption hide, >=1.8s hold         // beat 15: plaque rises lf40-56 (59.6-60.13s) DURING pull-back, fully up before the 60.2s camera lock-off, then holds to last frame
   return <>{sets[bi]}<Apron {...aprons[bi]} />
     {/* ---- wards: beds/mothers/props in frame, doctors vs midwives ---- */}
     {(bi === 0 || bi === 1) && <>
-      <WardBed x={-1.05} kind="doctors" plate="BED 4" />
-      <WardBed x={1.05} kind="doctors" plate="BED 7" flip />
-      <AnatomyChart p={[1.35, 2.0, -2.78]} s={1.15} title="ANATOMY" />{/* fix6: framed chart covers cut tally, no grey slab */}
+      <WardBed x={-0.95} kind="doctors" plate="BED 4" />
+      <WardBed x={0.95} kind="doctors" plate="BED 7" flip />
+      <AnatomyChart p={[1.02, 1.95, -2.6]} s={1.0} title="ANATOMY" />{/* fix6: framed chart covers cut tally, no grey slab */}
       <Corner x={-1.4} kind="bucket" /><Corner x={1.4} kind="crate" />
     </>}
     {bi === 2 && <>
-      <WardBed x={-1.05} kind="midwives" plate="BED 4" />
-      <WardBed x={1.05} kind="midwives" plate="BED 7" flip />
-      <AnatomyChart p={[1.35, 2.0, -2.78]} s={1.15} title="MIDWIFERY" />
-      <Cradle x={-1.05} z={-0.55} />
+      <WardBed x={-0.95} kind="midwives" plate="BED 4" />
+      <WardBed x={0.95} kind="midwives" plate="BED 7" flip />
+      <AnatomyChart p={[1.02, 1.95, -2.6]} s={1.0} title="MIDWIFERY" />
+      <Cradle x={-0.95} z={-0.45} />
       <Corner x={-1.4} kind="flowers" /><Corner x={1.4} kind="flowers" />
     </>}
     {/* ---- autopsy beats: open basin, complete signs ---- */}
     {isAutopsy && <>
       {(bi === 3 || bi === 4) && <AutopsyTable f={lf} nick={bi === 4 && lf >= 80} />}
       {bi === 6 && <Particles f={lf} />}
-      <WashStation f={lf} scrub={bi === 7 ? clamp01(lf / 45) : 0} labelled={bi === 7} />
+      {bi === 7 ? <WashStation f={lf} scrub={clamp01(lf / 45)} labelled />
+        : <WashStation f={lf} scrub={0} labelled={false} p={[1.2, 0, -0.6]} sc={0.82} />}
       {bi === 7 && lf >= 78 && <Splash f={lf} x={0.15} z={1.05} />}
       {/* cover the right-edge-cut original WASH HANDS board (x=2.45 in set_c) */}
       <Bx m={M('#a99e86')} p={[1.72, 2.6, -1.42]} s={[1.75, 0.95, 0.06]} sh={false} />
-      <AnatomyChart p={[1.68, 2.58, -1.36]} s={1.35} title="ANATOMY" />
-      <DirectionSign p={[0, 2.52, -1.34]} s={0.92} />
-      {bi !== 7 && <Bx m={M('#7a5c3a')} p={[-1.28, 0.32, 1.5]} s={[0.75, 0.64, 0.08]} />}{/* blank panel over set_c chlorinated fragment */}
+      <AnatomyChart p={[1.15, 2.35, -1.36]} s={1.15} title="ANATOMY" />
+      <DirectionSign p={[-0.35, 2.35, -1.34]} s={0.8} />
+      {bi !== 7 && <><Bx m={M('#8a6a44')} p={[-1.3, 0.28, 1.12]} s={[0.62, 0.56, 0.06]} />
+        <Bx m={M('#8a6a44')} p={[1.37, 0.26, 1.15]} s={[0.58, 0.52, 0.06]} /></>}{/* blank crates over lime labels: no spoiler */}
       <Corner x={1.4} kind="bucket" />
     </>}
     {/* ---- lecture beats: spoiler cover / hero numbers / desk-paper cover ---- */}
@@ -339,12 +346,12 @@ export const SetBefore: React.FC<any> = ({f}) => {
       <Corner x={-1.4} kind="books" /><Corner x={1.4} kind="books" />
     </>}
     {bi === 5 && /* chalk cover over bars/summary/WASHING line — no spoiler before the order */
-      <SignBoard p={[0, 2.0, -1.25]} w={1.35} h={0.85} bg="#22332b" fg="#f4f1e6" border="#8a5a30"
+      <SignBoard p={[0, 2.05, -1.15]} w={2.3} h={1.35} bg="#22332b" fg="#f4f1e6" border="#8a5a30"
         frame="#5a3c22" lines={[{t: 'WHY?', font: 'sans', size: 1.5, color: '#e9b64a'},
           {t: 'same hospital — two wards', size: 0.62}]} />}
     {bi === 8 && heroIn > 0.01 && <>
       <Bx m={M('#22332b')} p={[0.15, 1.95, -0.62]} s={[2.7, 2.6, 0.05]} sh={false} />
-      <group position={[0.42, 1.95, -0.35]} scale={0.58 + heroIn * 0.24}>
+      <group position={[0.15, 1.82, 0.05]} scale={0.5 + heroIn * 0.22}>
         {[-0.62, 0.62].map((dx) => <Bx key={dx} m={M('#5a3c22')} p={[dx, -1.25, -0.06]} s={[0.07, 0.7, 0.07]} r={[0.18, 0, dx < 0 ? 0.12 : -0.12]} />)}
         <SignBoard w={1.5} h={1.82} bg="#22332b" fg="#f4f1e6" border="#e9b64a" frame="#5a3c22"
           lines={[{t: 'CHILD-BED FEVER DEATHS', size: 0.5, gap: 1.02},
@@ -356,17 +363,18 @@ export const SetBefore: React.FC<any> = ({f}) => {
     {/* ---- office / Budapest / asylum / Pasteur dressing + headers ---- */}
     {bi === 9 && <><Corner x={-1.4} kind="books" /><Corner x={1.4} kind="crate" /></>}
     {bi === 11 && <>
-      <SignBoard p={[0.52, 2.05, -1.55]} w={0.9} h={0.52} bg="#f4e8c8" fg={INK} border="#8a5a30"
+      <SignBoard p={[0.45, 1.9, -1.35]} w={0.95} h={0.55} bg="#f4e8c8" fg={INK} border="#8a5a30"
         lines={[{t: '1861', font: 'sans', size: 1.5}, {t: 'THE CAUSE OF CHILD-BED FEVER', size: 0.5}]} />
       <FlyingLetters lf={lf} />
       <EnvelopeStack p={[-1.05, 0.02, 0.55]} s={1.15} />
       <Corner x={-1.4} kind="books" /><Corner x={1.4} kind="crate" />
     </>}
     {bi === 12 && <>
-      <WardBed x={-0.85} z={-0.5} kind="doctors" plate="13 AUG 1865" />
+      <WardBed x={-0.85} z={-0.5} kind="doctors" plate="BED 1" />
+      {lf >= 90 && <Bx m={M('#f2efe6')} g={TOR} p={[-0.62, 0.72, 0.02]} s={[0.09, 0.09, 0.5]} r={[0.4, 0.3, 0]} sh={false} />}{/* bandaged infected hand */}
       {/* complete AUGUST 1865 header, mounted below the crop line */}
-      <SignBoard p={[-0.41, 2.3, -1.5]} w={1.18} h={0.3} bg="#eef0ea" fg="#3e4642" border="#5a625c"
-        lines={[{t: 'AUGUST 1865', font: 'sans', size: 1}]} />
+      <SignBoard p={[-0.41, 2.3, -1.5]} w={1.35} h={0.32} bg="#eef0ea" fg="#3e4642" border="#5a625c"
+        lines={[{t: '30 JULY → 13 AUG 1865', font: 'sans', size: 0.85}]} />
       {/* wainscot field + picture rail + stiles: breaks the flat back wall */}
       <Bx m={M('#8f978e')} p={[0, 0.52, -1.655]} s={[3.2, 0.96, 0.03]} sh={false} />
       <Bx m={M('#7a827a')} p={[0, 1.04, -1.645]} s={[3.2, 0.07, 0.05]} sh={false} />
@@ -439,9 +447,9 @@ export const SetBefore: React.FC<any> = ({f}) => {
         return <Bx key={`germ${i}`} m={M(i % 3 ? '#7ee08a' : '#ffd76a', 1.2)} g={SPH} sh={false}
           p={[Math.sin(i * 2.4) * 0.28 * u, 1.05 + u * 0.95, -0.35 + Math.cos(i * 1.7) * 0.12]}
           s={[0.022 + u * 0.02, 0.022 + u * 0.02, 0.022]} />; })}
-      <SignBoard p={[-0.62, 0.52, 0.35]} w={0.95} h={0.34} bg="#22332b" fg="#f4f1e6" border="#e9b64a"
+      <SignBoard p={[-0.55, 0.5, 0.78]} w={0.72} h={0.26} bg="#22332b" fg="#f4f1e6" border="#e9b64a"
         lines={[{t: 'PASTEUR', font: 'sans', size: 1.1}]} />
-      <SignBoard p={[0.68, 0.52, 0.35]} w={0.95} h={0.34} bg="#22332b" fg="#f4f1e6" border="#7ee08a"
+      <SignBoard p={[0.55, 0.5, 0.78]} w={0.72} h={0.26} bg="#22332b" fg="#f4f1e6" border="#7ee08a"
         lines={[{t: 'LISTER', font: 'sans', size: 1.1}]} />
       {/* NO overlay board: the set_d chalkboard (title + chalk germs) is the only
           board. Beam/frieze closes the blue strip above the scaled wall top. */}
@@ -527,7 +535,11 @@ export const SetBefore: React.FC<any> = ({f}) => {
     {bi === 14 && <>
       <SignBoard p={[0, 1.92, -1.9]} w={1.35} h={0.36} bg="#f7f1de" fg={INK} border="#0e7c86"
         lines={[{t: 'IGNAZ SEMMELWEIS · 1818–1865', font: 'sans', size: 0.9}]} />
-      <group position={[-1.12,0,1.55]} scale={1.0}><Cradle x={0} z={0} /></group>{/* baby payoff foreground-left of plaque */}
+      <group position={[-0.95,0,1.45]} scale={0.95}><Cradle x={0} z={0} /></group>{/* baby payoff foreground-left of plaque */}
+      {lf >= 50 && <group position={[0.74, 0.92, 1.42]} rotation={[0, -0.2, 0.15]}>{/* mother holding baby, alive */}
+        <Bx m={M('#fbf2dc')} g={SPH} p={[0, 0, 0]} s={[0.21, 0.14, 0.15]} />
+        <Bx m={M('#f2c6a0')} g={SPH} p={[-0.14, 0.1, 0.06]} s={[0.08, 0.075, 0.075]} sh={false} />
+        <Bx m={M('#e8a8c0')} p={[0, -0.06, 0.13]} s={[0.32, 0.05, 0.04]} sh={false} /></group>}
       
       {lf < 58 && <Splash f={lf} x={0} z={0.5} y={0.92} />}
       <Corner x={-0.85} kind="plant" /><Corner x={0.85} kind="flowers" />
@@ -539,13 +551,13 @@ export const SetBefore: React.FC<any> = ({f}) => {
       </group>}
     </>}
     {/* ---- hero boards kept from v2 (they passed) ---- */}
-    {bi === 0 && <SignBoard posts p={[-0.05, 2.0, -2.75]} w={1.55} h={0.95} bg="#f4e8c8" fg={INK} border="#b2391f"
+    {bi === 0 && <SignBoard posts p={[-0.05, 1.95, -2.2]} w={1.3} h={1.05} bg="#f4e8c8" fg={INK} border="#b2391f"
       lines={[{t: 'DOCTORS’ WARD', size: 0.6}, {t: '18 / 100', font: 'sans', size: 1.55, color: '#b2391f'}]} />}
-    {bi === 1 && <ViennaSign p={[0, 2.18, -3.25]} s={0.92} />}
-    {bi === 2 && <SignBoard posts p={[-0.05, 2.0, -2.75]} w={1.55} h={0.95} bg="#fbf3e0" fg={INK} border="#2e5a4a"
+    {bi === 1 && <ViennaSign p={[0, 2.05, -2.55]} s={0.82} />}
+    {bi === 2 && <SignBoard posts p={[-0.05, 1.95, -2.2]} w={1.3} h={1.05} bg="#fbf3e0" fg={INK} border="#2e5a4a"
       lines={[{t: 'MIDWIVES’ WARD', size: 0.6}, {t: '2 / 100', font: 'sans', size: 1.55, color: '#2e5a4a'}]} />}
-    {bi === 7 && <WashHandsSign p={[0.05, 2.02, -1.3]} s={1.18} />}
-    {bi === 10 && <SignBoard p={[0.05, 2.52, -0.55]} w={1.32} h={0.74} bg="#d8cdb4" fg="#3a3226" border="#8a7a5a"
+    {bi === 7 && <WashHandsSign p={[0.05, 1.95, -1.15]} s={1.05} />}
+    {bi === 10 && <SignBoard p={[0.05, 2.3, -0.55]} w={1.2} h={0.7} bg="#d8cdb4" fg="#3a3226" border="#8a7a5a"
       lines={[{t: '1849', font: 'sans', size: 1.5}, {t: 'VIENNA', size: 0.65, color: '#5a4a3a'}]} />}
   </>;
 };
