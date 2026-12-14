@@ -302,7 +302,7 @@ const TEX = {
       g.beginPath();
       g.moveTo(x + 7, y + 9); g.lineTo(x + 164, y + 5); g.lineTo(x + 168, y + 120); g.lineTo(x + 10, y + 124);
       g.closePath(); g.fill();
-      g.strokeStyle = "rgba(42,30,46,.6)"; g.lineWidth = 4; g.stroke();
+      g.strokeStyle = "rgba(52,44,40,.38)"; g.lineWidth = 3; g.stroke();
       g.fillStyle = "rgba(255,252,240,.13)"; g.fillRect(x + 10, y + 9, 152, 9);
       blotch(g, r, 1, 1, ["rgba(255,255,255,.1)"], 0, 1, 2);
       for (let k = 0; k < 16; k++) {
@@ -816,19 +816,31 @@ type Anim = {
   practicals: { light: THREE.PointLight; base: number; phase: number; flicker: number }[];
   unveilCloth: THREE.Group | null;
   floorLine: THREE.Object3D[];
+  floorHalo: THREE.Object3D[];
   floorHead: THREE.Mesh | null;
+  floorOrigin: THREE.Mesh | null;
+  floorCurve: THREE.CatmullRomCurve3 | null;
   horse: THREE.Group | null;
+  horseBody: THREE.Group | null;
+  horseNeck: THREE.Group | null;
+  horseTail: THREE.Group | null;
   horseLegs: THREE.Group[];
   horseKnees: THREE.Group[];
+  horseHooves: THREE.Mesh[];
+  riderLegs: THREE.Group[];
   about400Sign: THREE.Object3D | null;
+  mapBoard: THREE.Object3D | null;
+  eastMarketSign: THREE.Object3D | null;
 };
 const newAnim = (): Anim => ({
   flags: [], lanterns: [], pineCrowns: [], clouds: [], birds: [], flames: [],
   smoke: [], steam: [], armillary: null, bellows: null, lampChain: null,
   ripples: [], countingRods: null, mirrors: [], garlic: [], mapLine: [],
   mapPulse: null, gateDoors: null, dustMotes: null, catTail: null, waterMats: [], practicals: [],
-  unveilCloth: null, floorLine: [], floorHead: null, horse: null, horseLegs: [], horseKnees: [],
-  about400Sign: null,
+  unveilCloth: null, floorLine: [], floorHalo: [], floorHead: null, floorOrigin: null,
+  floorCurve: null, horse: null, horseBody: null,
+  horseNeck: null, horseTail: null, horseLegs: [], horseKnees: [], horseHooves: [], riderLegs: [],
+  about400Sign: null, mapBoard: null, eastMarketSign: null,
 });
 
 
@@ -890,23 +902,61 @@ export function unveilClothAt(frame: number) {
     rot: [L(4), L(5), rz] as [number, number, number],
     scale: [L(7), L(8), L(9)] as [number, number, number] };
 }
-// floor-light: west-radial emissive path floor -> west toad (shot 19)
+// floor-light: west ball/toad mouth se nikalti roshni, floor par
+// west-southwest dissolve (shot 19). v7 agent06: origin ball hai,
+// tail khaali floor nahi — draw ball se shuru, gradient origin par
+// tez, tail par ghulta hua. Soft palette v6.1 fix08 wali hi hai.
 function buildFloorLight(A: Anim, parent: THREE.Object3D) {
   const pts: [number, number, number][] = [
-    [-2.25, 0.04, 0.70], [-1.85, 0.04, 0.47], [-1.45, 0.06, 0.24],
-    [-1.18, 0.16, 0.08], [-0.95, 0.30, -0.05], [-0.71, 0.40, -0.19],
+    [-0.84, 0.54, -0.12], // origin: ball ke neeche-front, mouth lip ko chhoota
+    [-0.88, 0.38, -0.08], // toad base front edge se neeche utarta
+    [-0.95, 0.18, -0.05], [-1.18, 0.09, 0.08], [-1.45, 0.04, 0.24],
+    [-1.85, 0.03, 0.47], [-2.25, 0.03, 0.70], // tail: floor par dissolve
   ];
-  const core = new THREE.MeshBasicMaterial({ color: new THREE.Color("#ffd98a").multiplyScalar(1.8) });
   const segs = 24;
   const curve = new THREE.CatmullRomCurve3(pts.map((q) => new THREE.Vector3(...q)));
+  A.floorCurve = curve;
   for (let i = 0; i < segs; i++) {
+    const u = i / (segs - 1); // 0 origin (ball) -> 1 tail (floor)
     const a = curve.getPoint(i / segs), b = curve.getPoint((i + 1) / segs);
-    const seg = tube(parent, [a.x, a.y, a.z], [b.x, b.y, b.z], 0.022, core);
-    seg.castShadow = false; seg.visible = false;
+    const tailFade = 1 - 0.70 * smooth(0.75, 1, u); // aakhri chauthai ghulti hai
+    const haloMat = new THREE.MeshBasicMaterial({
+      color: new THREE.Color("#e8a84e"), transparent: true,
+      opacity: (0.20 - 0.15 * u) * tailFade, depthWrite: false });
+    const halo = tube(parent, [a.x, a.y, a.z], [b.x, b.y, b.z],
+      0.062 - 0.026 * u, haloMat);
+    halo.castShadow = false; halo.receiveShadow = false;
+    halo.renderOrder = 3; halo.visible = false;
+    halo.userData.baseOpacity = haloMat.opacity;
+    A.floorHalo.push(halo);
+    const coreMat = new THREE.MeshBasicMaterial({
+      color: new THREE.Color("#f2c063").multiplyScalar(1.12),
+      transparent: true, opacity: (0.90 - 0.72 * u) * tailFade,
+      depthWrite: false });
+    const seg = tube(parent, [a.x, a.y, a.z], [b.x, b.y, b.z],
+      0.016 - 0.008 * u, coreMat);
+    seg.castShadow = false; seg.receiveShadow = false;
+    seg.renderOrder = 4; seg.visible = false;
+    seg.userData.baseOpacity = coreMat.opacity;
     A.floorLine.push(seg);
   }
-  const head = ball(parent, 0.07, core, pts[0][0], pts[0][1], pts[0][2]);
-  head.castShadow = false; head.visible = false;
+  // origin glow: ball ke neeche halka garam nuqta — pehla read yahi hai
+  const origin = ball(parent, 0.09,
+    new THREE.MeshBasicMaterial({
+      color: new THREE.Color("#f6cf7d").multiplyScalar(1.18),
+      transparent: true, opacity: 0, depthWrite: false }),
+    pts[0][0], pts[0][1], pts[0][2]);
+  origin.scale.set(1, 0.7, 1);
+  origin.castShadow = false; origin.receiveShadow = false;
+  origin.renderOrder = 3; origin.visible = false;
+  A.floorOrigin = origin;
+  const head = ball(parent, 0.045,
+    new THREE.MeshBasicMaterial({
+      color: new THREE.Color("#f6cf7d").multiplyScalar(1.18),
+      transparent: true, opacity: 0.95, depthWrite: false }),
+    pts[0][0], pts[0][1], pts[0][2]);
+  head.castShadow = false; head.receiveShadow = false;
+  head.renderOrder = 5; head.visible = false;
   A.floorHead = head;
 }
 // messenger horse (gate lane, shots 16-17 gallop track, 18 waits)
@@ -914,30 +964,70 @@ function buildHorse(A: Anim, parent: THREE.Object3D) {
   const g = grp(parent, -2.6, 0, -1.0);
   g.name = "prop:messengerHorse";
   const coat = "#6e4a30", dark = "#3e2a1c";
-  ball(g, 0.52, coat, 0, 1.18, 0, 0.82, 1.55, 0.72); // barrel
-  ball(g, 0.34, coat, 0.72, 1.32, 0, 0.9, 1.1, 0.75); // chest
-  const neck = tube(g, [0.78, 1.35, 0], [1.18, 1.78, 0], 0.17, coat);
-  void neck;
-  ball(g, 0.21, coat, 1.32, 1.86, 0, 0.85, 1.45, 0.7); // head
-  ball(g, 0.12, "#8a6544", 1.58, 1.76, 0, 0.8, 1.2, 0.7); // muzzle
-  for (const sz of [-0.09, 0.09]) cone(g, 0.05, 0.18, dark, 1.18, 2.02, sz, 7); // ears
-  for (let i=0;i<6;i++){const t=i/5; ball(g,0.09,dark,0.72+0.42*t,1.62+0.40*t,0,1.4,0.7,0.5);} // mane tufts
-  tube(g, [-0.82, 1.32, 0], [-1.05, 1.02, 0], 0.075, dark);
-  tube(g, [-1.05, 1.02, 0], [-1.22, 0.62, 0], 0.055, dark); // segmented tail
-  ball(g, 0.035, "#14100c", 1.38, 1.92, 0.13); // eye
-  ball(g, 0.03, "#2a1c12", 1.66, 1.72, 0.07); // nostril
-  torus(g, 0.16, 0.02, dark, 1.48, 1.78, 0, 0, Math.PI/2); // bridle
-  box(g, 0.09, 0.78, 0.66, dark, -0.02, 0.78, 0, 0, true); // girth
-  box(g, 0.62, 0.1, 0.62, "#9e2b25", -0.02, 1.52, 0, 0, true); // saddle cloth
-  box(g, 0.44, 0.12, 0.4, "#4a3428", -0.02, 1.6, 0, 0, true); // saddle
-  tube(g, [1.5, 1.8, 0.1], [0.25, 1.68, 0.22], 0.018, dark); // rein
+  // v6 agent07 P1: spine subgroup pivots at barrel centre so the gallop
+  // pitch/roll flexes the body without swinging the saddle off the rider
+  // seat; legs stay on the root group. v6.1 fix06: body y1.21 (was 1.18),
+  // barrel lamba/chapta, chest hump khatam + rump, saddle top phir bhi
+  // 1.72 (1.21+0.39+0.12) — rider seat sync nahi tootta.
+  const body = grp(g, 0, 1.21, 0);
+  ball(body, 0.52, coat, 0, 0, 0, 0.70, 1.70, 0.70); // barrel L1.77 H0.73 W0.73
+  ball(body, 0.30, coat, 0.68, 0.01, 0, 0.95, 1.05, 0.68); // chest, barrel se neeche
+  ball(body, 0.32, coat, -0.68, 0.03, 0, 0.95, 1.05, 0.68); // rump
+  // neck/head subgroup (pivot 0.78,1.35 world) for counter-pitch lag
+  const neckG = grp(body, 0.78, 0.14, 0);
+  tube(neckG, [-0.08, -0.10, 0], [0.40, 0.42, 0], 0.15, coat); // neck, base chest mein dhansa
+  const head = ball(neckG, 0.20, coat, 0.52, 0.48, 0, 1.05, 1.25, 0.72); // diagonal head
+  head.rotation.z = -0.38;
+  const muzzle = ball(neckG, 0.11, "#8a6544", 0.74, 0.36, 0, 0.95, 1.15, 0.75);
+  muzzle.rotation.z = -0.38; // nose tip x~1.65, neeche (camel snout khatam)
+  for (const sz of [-0.08, 0.08]) cone(neckG, 0.045, 0.22, dark, 0.38, 0.62, sz, 7); // ears
+  for (let i=0;i<6;i++){const t=i/5; ball(neckG,0.085,dark,-0.10+0.44*t,0.22+0.38*t,0,1.15,0.85,0.42);} // mane chapta
+  ball(neckG, 0.032, "#14100c", 0.56, 0.54, 0.135); // eye
+  ball(neckG, 0.03, "#2a1c12", 0.82, 0.32, 0.06); // nostril
+  torus(neckG, 0.135, 0.018, dark, 0.66, 0.38, 0, 0, Math.PI/2, -0.38); // bridle head angle par
+  tube(neckG, [0.68, 0.40, 0.1], [-0.53, 0.33, 0.22], 0.018, dark); // rein
+  // tail subgroup (pivot -0.82,1.32 world) for lagged swing
+  const tailG = grp(body, -0.82, 0.11, 0);
+  tube(tailG, [0, 0, 0], [-0.18, -0.34, 0], 0.065, dark);
+  tube(tailG, [-0.18, -0.34, 0], [-0.28, -0.72, 0], 0.05, dark); // latka hua tail, stick nahi
+  box(body, 0.09, 0.72, 0.66, dark, -0.02, -0.37, 0, 0, true); // girth
+  box(body, 0.62, 0.1, 0.62, "#9e2b25", -0.02, 0.31, 0, 0, true); // saddle cloth
+  box(body, 0.44, 0.12, 0.4, "#4a3428", -0.02, 0.39, 0, 0, true); // saddle, top y1.72
+  // v7 agent05 A: asal 3D rider tangen (body child, pitch/roll saddle ke
+  // saath sync; body-local coords, world = local + 1.21 y). Thigh barrel
+  // side par aage-neeche, shin stirrup tak. Card ki standing legs cast.ts
+  // rideK cloak se chhupi hain (spec B, doosri files — yahan nahi).
+  A.riderLegs = [];
+  for (const sz of [1, -1]) {
+    // v7 fix2 B (f1246 crop): thigh r0.105 moti neeli tube parh rahi thi.
+    // Patli tang (thigh r0.058, shin r0.044), garam dusty-brown rang
+    // (cloak/jacket palette, neela #3c4450 khatam), barrel ke qareeb
+    // chipki hui (hip z±0.24, ankle z±0.35; pehle ankle ±0.43 bahar latka tha).
+    const pants = sz > 0 ? "#6e5a46" : "#584636";
+    const legG = grp(body, -0.04, 0.47, sz * 0.24);      // hip, saddle side (world y1.68)
+    tube(legG, [0, 0, 0], [0.30, -0.47, sz * 0.09], 0.058, pants);   // thigh -> knee (0.26,1.21,±0.33)
+    ball(legG, 0.056, pants, 0.30, -0.47, sz * 0.09);                // knee cap
+    tube(legG, [0.30, -0.47, sz * 0.09], [0.07, -0.88, sz * 0.11], 0.044, pants); // shin -> ankle (0.03,0.80,±0.35)
+    box(legG, 0.20, 0.07, 0.09, "#4a3220", 0.09, -0.92, sz * 0.11);  // boot, toe aage (base y0.76)
+    tube(body, [0.02, 0.42, sz * 0.29], [0.05, -0.40, sz * 0.35], 0.015, "#3e2a1c"); // stirrup strap
+    box(body, 0.15, 0.03, 0.11, "#2a1c12", 0.05, -0.44, sz * 0.35);  // stirrup tread boot ke neeche
+    A.riderLegs.push(legG);
+  }
+  A.horseBody = body; A.horseNeck = neckG; A.horseTail = tailG;
   // order i: 0 front-near, 1 front-far, 2 hind-near, 3 hind-far (agent08)
-  for (const [lx, lz] of [[0.62, 0.22], [0.62, -0.22], [-0.62, 0.22], [-0.62, -0.22]] as const) {
+  // v6.1 fix06: pivot bahar, thigh/shoulder mass, cannon coat (safed stick
+  // khatam, sirf sock); leg length 1.02 / knee -0.54 unchanged (hoof plant).
+  for (const [lx, lz] of [[0.66, 0.23], [0.66, -0.23], [-0.66, 0.23], [-0.66, -0.23]] as const) {
     const leg = grp(g, lx, 1.02, lz);
-    cyl(leg, 0.075, 0.055, 0.58, lz < 0 ? "#543824" : coat, 0, -0.58, 0, 9);
+    cyl(leg, 0.13, 0.10, 0.58, lz < 0 ? "#543824" : coat, 0, -0.58, 0, 9); // upper mota (v7 agent05)
+    if (lx > 0) ball(leg, 0.20, lz < 0 ? "#543824" : coat, 0, -0.18, 0, 1.45, 0.85, 0.62); // shoulder mass
+    else ball(leg, 0.22, lz < 0 ? "#543824" : coat, -0.03, -0.16, 0, 1.50, 0.95, 0.65); // haunch mass
     const knee = grp(leg, 0, -0.54, 0); // carpus (front) / hock (hind) pivot
-    cyl(knee, 0.05, 0.04, 0.48, lz > 0 ? "#e8dfce" : "#543824", 0.03, -0.48, 0, 8);
-    box(knee, 0.16, 0.07, 0.1, dark, 0.05, -0.48, 0);
+    cyl(knee, 0.075, 0.062, 0.48, lz > 0 ? coat : "#543824", 0.03, -0.48, 0, 8); // cannon mota (v7)
+    ball(knee, 0.07, lz > 0 ? coat : "#543824", 0.03, -0.44, 0); // fetlock joint (v7)
+    cyl(knee, 0.070, 0.066, 0.12, "#e8dfce", 0.03, -0.48, 0, 8); // sock chhota (v7, was h0.18)
+    const hoof = box(knee, 0.19, 0.08, 0.13, dark, 0.06, -0.48, 0); // hoof, pitch anim mein
+    A.horseHooves.push(hoof);
     A.horseLegs.push(leg);
     A.horseKnees.push(knee);
   }
@@ -945,16 +1035,21 @@ function buildHorse(A: Anim, parent: THREE.Object3D) {
   A.horse = g;
   return g;
 }
-/** Gallop settle envelope (agent08): shot17 arrival damps to 0.35 by f1287.
- *  scene.tsx messenger seat bob MUST use this same settle (sync list). */
+/** Gallop settle envelope (v7 agent05 E): shot17 arrival damps to 0.12
+ *  by f1287 (gallop-in-place khatam). scene.tsx seat + rig.ts
+ *  gallopSettleAt copies MUST use this same floor (sync list). */
 export function messengerHorseSettleAt(frame: number) {
-  return frame < 1206 ? 1 : 1 - 0.65 * smooth(1206, 1287, frame);
+  return frame < 1206 ? 1 : 1 - 0.88 * smooth(1206, 1287, frame);
 }
 export function messengerHorseAt(frame: number) {
   if (frame < 1131 || frame >= 1287) return { visible: false, x: -1.9, z: -1.8, y: 0, ry: 0 };
-  // smooth suspension bob, 16f cycle (was cusped |sin| on 18f)
-  const y = (0.02 + 0.10 * Math.pow(0.5 - 0.5 * Math.cos(2 * Math.PI * frame / 16 - 0.9), 1.3))
-    * messengerHorseSettleAt(frame);
+  // v7 agent05 C: bob phase seedha — footfalls FN0.64 FF0.73 HN0.91
+  // HF0.00, suspension frac 0.31-0.64, support 0.64-0.31. Peak suspension
+  // frac 0.47, trough support frac 0.97; range -0.028..+0.034 taake hoof
+  // stance mein plant ho, swing mein clearance mile. scene.tsx seat copy
+  // sync hai: seat peak frac 0.47 + 2.5f lag, amp 0.042.
+  const y = (-0.028 + 0.062 * Math.pow(0.5 - 0.5 * Math.cos(2 * Math.PI * (frame / 16 - 0.47)), 1.3))
+    * (0.4 + 0.6 * messengerHorseSettleAt(frame));
   // ramped track shift: nose away from right edge, no pop at the 1206 cut.
   // scene.tsx inline track copy MUST add the identical shift (sync list).
   const shift = smooth(1176, 1236, frame);
@@ -970,9 +1065,9 @@ export function messengerHorseAt(frame: number) {
 // ---------- HERO: the bronze jar (Houfeng Didong Yi reconstruction) ----------
 // Built once per station with state changes only (ENVIRONMENT_A §6):
 // octagonal plinth + direction plates, revolved wine-jar body with bands +
-// 8 ribs, domed lid + finial + ring handles, EXACTLY 8 dragons (head+arched
-// neck, horns, whiskers, teeth gripping a polished ball) over EXACTLY 8
-// toads (open mouth target, warty back, splayed feet). Dragon/rib/toad/plate
+// 8 ribs, domed lid + finial + ring handles, EXACTLY 8 dragons (gol head,
+// capped stub horns, drooping whiskers, ball held clear in the mouth) over
+// EXACTLY 8 toads (bara kaala mouth oval, gol dome). Dragon/rib/toad/plate
 // share one radial line at each compass point. Drop path vertical & clear.
 // Jar group is rotated so the WEST dragon faces front-left toward camera.
 export const JAR_ROTATION_Y = Math.PI / 6; // west dragon -> front-left, contract angle
@@ -986,111 +1081,185 @@ export const JAR_BALL_SEATED_Y = 1.72;
 export const JAR_BALL_LANDED_Y = 0.62;
 const BRONZE_BODY = () => texMat("bronze", TEX.bronze(), 3, 1.4);
 type JarPalette = "legacy" | "background" | "hero";
+// v7 agent02: ek curved tapered neck — pipe segments + collar khatam.
+// Centreline jar shoulder ke ANDAR se shuru (P0/P1 body profile ke
+// neeche: y1.40 r≈0.48, y1.50 r≈0.43) taake sweep lathe ko intersect
+// kare = flush cast joint. Cross-section elliptical: rx tangential
+// (base chaura relief), rn normal depth (base chapta, sar par gol).
+const NECK_PTS: V3[] = [
+  [0, 1.40, 0.16], [0, 1.50, 0.32], [0, 1.62, 0.45],
+  [0, 1.76, 0.56], [0, 1.88, 0.67], [0, 1.925, 0.78], // end skull ke andar
+];
+const NECK_RX: [number, number][] = [ // [t, tangential half-width]
+  [0, 0.118], [0.18, 0.112], [0.38, 0.098], [0.58, 0.084],
+  [0.78, 0.072], [0.92, 0.064], [1, 0.068], // sar par halka throat swell
+];
+const NECK_RN: [number, number][] = [ // [t, normal half-depth]
+  [0, 0.104], [0.18, 0.096], [0.38, 0.086], [0.58, 0.078],
+  [0.78, 0.071], [0.92, 0.066], [1, 0.070],
+];
+const neckR = (tab: [number, number][], t: number) => {
+  for (let i = 1; i < tab.length; i++)
+    if (t <= tab[i][0]) {
+      const [t0, r0] = tab[i - 1], [t1, r1] = tab[i];
+      const k = (t - t0) / (t1 - t0);
+      return r0 + (r1 - r0) * k * k * (3 - 2 * k); // smoothstep, koi ledge nahi
+    }
+  return tab[tab.length - 1][1];
+};
+function dragonNeckGeo(k: number) { // k=1 hero/legacy, 0.76 background
+  return geo(`dragonNeck:${k}`, () => {
+    const curve = new THREE.CatmullRomCurve3(
+      NECK_PTS.map((p) => new THREE.Vector3(...p)), false, "catmullrom", 0.5);
+    const SEG = 24, RAD = 14, pos: number[] = [], idx: number[] = [];
+    const B = new THREE.Vector3(1, 0, 0); // curve planar hai (x=0)
+    for (let i = 0; i <= SEG; i++) {
+      const t = i / SEG, P = curve.getPointAt(t), T = curve.getTangentAt(t);
+      const N = new THREE.Vector3().crossVectors(B, T).normalize();
+      const rx = neckR(NECK_RX, t) * k, rn = neckR(NECK_RN, t) * k;
+      for (let j = 0; j < RAD; j++) {
+        const a = (j / RAD) * Math.PI * 2;
+        pos.push(
+          P.x + Math.cos(a) * rx,
+          P.y + N.y * Math.sin(a) * rn,
+          P.z + N.z * Math.sin(a) * rn);
+      }
+    }
+    for (let i = 0; i < SEG; i++)
+      for (let j = 0; j < RAD; j++) {
+        const a = i * RAD + j, b = i * RAD + (j + 1) % RAD;
+        idx.push(a, b, a + RAD, b, b + RAD, a + RAD);
+      }
+    // end caps (mini dragon rows mein base jar ke andar buried nahi hai)
+    const c0 = pos.length / 3; pos.push(...NECK_PTS[0]);
+    const c1 = pos.length / 3; pos.push(...NECK_PTS[NECK_PTS.length - 1]);
+    for (let j = 0; j < RAD; j++) {
+      idx.push(c0, (j + 1) % RAD, j);
+      const a = SEG * RAD + j, b = SEG * RAD + (j + 1) % RAD;
+      idx.push(c1, a, b);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+    g.setIndex(idx); g.computeVertexNormals();
+    return g;
+  });
+}
 function buildDragon(parent: THREE.Object3D, angle: number, seed: number, low = false,
   palette: JarPalette = "legacy") {
   // local frame: +z = outward radial, origin at jar centre axis, y absolute
   // palette: finished jar only — WEST (i=6) hero pops, other 7 dark patina;
-  // legacy = clay/assembly/mini rows keep the old palette (agent02).
+  // legacy = clay/assembly/mini rows keep the old palette.
+  // v7 agent01+02 reconcile: gol toad-language sar — ZERO cone (horn =
+  // capped tube, fang = gol knob), chhoti snout, ball munh ke beech saaf
+  // (snout bottom y-0.074 / chin top y-0.185, ball centre y-0.16 z+0.121
+  // r0.125), gardan agent02 ki ek curved tapered sweep + shoulder mound
+  // (pipe/kink/collar-flange khatam; agent01 ke overlapping neck ellipsoids
+  // sweep se badle, dorsal knobs sweep ki back surface par repositioned,
+  // throat pouch sweep ke hisaab se chhota + sirf hero/legacy), nostrils
+  // delete, v8 agent09 bg declutter: palette aur gehri, bg head scale
+  // 0.72, neck k0.76 (hero column bilkul untouched).
+  // Contract unchanged: 8 dragons, ball radial 0.9007, seated y1.72,
+  // head grp(0,1.88,0.78), jaw pivot grp(head,0,-0.07,0.02), drop i=6.
+  void seed;
   const g = grp(parent, 0, 0, 0, angle);
-  const r = rngOf(seed);
-  const fresh = palette === "hero" ? "#c98f3e" : palette === "background" ? "#7d5527" : "#b07d3c";
-  const bright = palette === "hero" ? "#e8bc66" : palette === "background" ? "#a87c3a" : "#d9a854";
+  const fresh = palette === "hero" ? "#c98f3e" : palette === "background" ? "#4a331e" : "#b07d3c";
+  const bright = palette === "hero" ? "#e8bc66" : palette === "background" ? "#7d5c2e" : "#d9a854";
+  const snout = palette === "hero" ? "#d9a854" : palette === "background" ? "#63482a" : "#c99a4e";
   const dark = palette === "hero" ? "#241708" : palette === "background" ? "#2a1c0e" : "#4a3a22";
-  // collar rosette where neck leaves the shoulder (envelope < 0.60 chord)
-  const collar = torus(g, 0.125, 0.04, fresh, 0, 1.7, 0.43, 0.5);
-  collar.scale.set(1, 1.25, 1);
-  if (!low) for (let i = 0; i < 4; i++) {
-    const a = (i / 4) * Math.PI * 2 + 0.4;
-    ball(g, 0.028, bright, Math.cos(a) * 0.125, 1.7 + Math.sin(a) * 0.19, 0.47);
+  // shoulder mound: vertical teardrop relief, arch-shoulder gap bharta hai.
+  // ball() args (p,r,m,x,y,z,sy,sx,sz): extents x±0.10, y1.34..1.74, z0.23..0.43
+  const nk = palette === "background" ? 0.76 : 1;
+  ball(g, 0.20, fresh, 0, 1.54, 0.33, 1.0, 0.50 * nk, 0.50);
+  mesh(g, dragonNeckGeo(nk), mat(fresh));
+  // throat pouch: chin tak bright continuity, sweep se halka aage
+  // (front z0.70 < drop path back edge 0.776); bg par nahi (declutter)
+  if (palette !== "background")
+    ball(g, 0.075, bright, 0, 1.78, 0.62, 1.10, 0.65, 1.05);
+  // dorsal knobs: gol, sweep ki back surface mein aadhe embedded
+  // (spike nahi); low/bg par skip
+  if (!low) {
+    ball(g, 0.042, fresh, 0, 1.70, 0.42);
+    ball(g, 0.040, fresh, 0, 1.80, 0.515);
+    ball(g, 0.034, fresh, 0, 1.93, 0.635);
   }
-  // arched neck: question-mark curve out of shoulder, head tilting down
-  tube(g, [0, 1.62, 0.39], [0, 1.84, 0.54], 0.10, fresh);
-  tube(g, [0, 1.84, 0.54], [0, 1.92, 0.66], 0.09, fresh);
-  tube(g, [0, 1.92, 0.66], [0, 1.86, 0.75], 0.082, fresh);
-  // scale arcs on neck + crest ridge spikes
-  for (let i = 0; i < 3; i++) {
-    const t = i / 2;
-    const ny = 1.7 + t * 0.24, nz = 0.46 + t * 0.26;
-    if (!low) {
-      const sc = torus(g, 0.125 - t * 0.025, 0.02, "#8a5f2c", 0, ny, nz, 0.9 - t * 0.5);
-      sc.scale.set(1, 1, 0.7);
-    }
-    const spike = cone(g, 0.036, 0.12, "#8a5f2c", 0, ny + 0.13, nz - 0.05, 6);
-    spike.rotation.x = -0.55;
-  }
-  // head group at mouth height; jaw pivots for the drop
-  const head = grp(g, 0, 1.85, 0.76);
-  ball(head, 0.155, fresh, 0, 0.05, -0.02, 0.92, 1, 1.25); // skull
-  const snout = box(head, 0.19, 0.13, 0.3, fresh, 0, 0.02, 0.14, 0, true); // broad snout
-  snout.rotation.x = 0.16;
-  box(head, 0.22, 0.07, 0.16, bright, 0, 0.13, 0.1); // brow ridge
+  // head group: origin contract wohi, halka jhukao ball/toad ki taraf
+  const head = grp(g, 0, 1.88, 0.78);
+  head.rotation.x = 0.06;
+  if (palette === "background") head.scale.setScalar(0.72); // bg heads smaller (v8 agent09)
+  ball(head, 0.164, fresh, 0, 0.058, -0.018, 0.97, 1.03, 1.09); // gol skull
+  ball(head, 0.108, bright, 0, 0.128, 0.078, 0.46, 1.30, 0.80); // brow ridge
+  ball(head, 0.104, snout, 0, 0.002, 0.142, 0.73, 0.94, 0.94); // chhoti snout
+  ball(head, 0.052, snout, 0, 0.072, 0.162, 0.78, 0.92, 1.05); // nose bridge bump
+  ball(head, 0.105, dark, 0, -0.105, 0.070, 0.80, 1.12, 0.95); // dark mouth, ball ke peeche rim
   for (const sx of [-1, 1]) {
-    ball(head, 0.055, bright, sx * 0.11, 0.13, 0.08); // bulging eye
-    ball(head, 0.030, "#120c06", sx * 0.135, 0.145, 0.12); // drilled pupil
-    if (!low) ball(head, 0.04, dark, sx * 0.07, 0.06, 0.3, 0.8); // flared nostril
-    // swept-back horn (seeded curve variation, same design)
-    const horn = cone(head, 0.038, 0.26 + r() * 0.04, bright, sx * 0.1, 0.24, -0.1, 7, true);
-    horn.rotation.set(-0.95, 0, sx * 0.38);
-    // ear fin
-    const fin = cone(head, 0.065, 0.16, "#9a6c34", sx * 0.15, 0.02, -0.06, 6);
-    fin.rotation.z = sx * 1.25; fin.scale.z = 0.35;
-    // whisker barbel curling from snout
-    tube(head, [sx * 0.1, 0.0, 0.26], [sx * 0.23, 0.02, 0.24], 0.014, bright);
-    if (!low) tube(head, [sx * 0.23, 0.02, 0.24], [sx * 0.27, -0.10, 0.14], 0.012, bright); // span 0.54 < chord 0.60
-    // upper teeth gripping the ball
-    for (let tI = 0; tI < (low ? 0 : 2); tI++) {
-      const tooth = cone(head, 0.022, 0.07, "#e8dcc0", sx * (0.045 + tI * 0.035), -0.1, 0.16 + tI * 0.05, 5);
-      tooth.rotation.x = Math.PI;
+    ball(head, 0.095, fresh, sx * 0.102, -0.018, 0.040, 0.94, 0.80, 1.06); // cheek/jowl
+    ball(head, 0.056, fresh, sx * 0.104, 0.148, 0.052, 0.92); // eye bump (toad language)
+    ball(head, 0.047, bright, sx * 0.112, 0.158, 0.082); // eyeball
+    ball(head, 0.026, "#120c06", sx * 0.124, 0.166, 0.112); // pupil, aage-bahar
+    // horn: mota chhota capped tube peeche leta hua — cone bilkul nahi
+    if (!low) ball(head, 0.05, bright, sx * 0.088, 0.172, -0.032, 0.85, 0.80, 1.10);
+    tube(head, [sx * 0.088, 0.175, -0.035], [sx * 0.108, 0.212, -0.128], 0.035, bright);
+    ball(head, 0.036, bright, sx * 0.108, 0.212, -0.128); // gol horn cap
+    if (palette !== "background") {
+      // whisker: 2-segment drooping curve, capped (seedhi stick nahi)
+      tube(head, [sx * 0.072, -0.012, 0.195], [sx * 0.152, -0.018, 0.222], 0.016, bright);
+      tube(head, [sx * 0.152, -0.018, 0.222], [sx * 0.202, -0.068, 0.188], 0.013, bright);
+      ball(head, 0.015, bright, sx * 0.202, -0.068, 0.188);
     }
+    // gol tooth knob snout ke neeche ball ke kinare par (fang cone delete)
+    if (!low) ball(head, 0.025, "#e8dcc0", sx * 0.054, -0.070, 0.200, 1.30, 0.80, 0.80);
   }
-  const noseHorn = cone(head, 0.035, 0.14, bright, 0, 0.16, 0.24, 6);
-  noseHorn.rotation.x = -0.4;
-  ball(head, 0.085, dark, 0, -0.06, 0.17, 0.75, 1, 1.2); // dark mouth interior
-  // lower jaw (pivots open at drop); ball rests on it
+  // lower jaw (pivots open at drop); chin cup ball ke NEECHE, ball aage nikla
   const jaw = grp(head, 0, -0.07, 0.02);
-  const jawMesh = box(jaw, 0.17, 0.06, 0.3, fresh, 0, -0.045, 0.14, 0, true);
-  jawMesh.rotation.x = -0.06;
-  for (const sx of [-1, 1]) for (let tI = 0; tI < (low ? 0 : 2); tI++)
-    cone(jaw, 0.02, 0.06, "#e8dcc0", sx * (0.04 + tI * 0.035), -0.02, 0.18 + tI * 0.05, 5);
+  for (const sx of [-1, 1]) {
+    if (!low) ball(jaw, 0.04, fresh, sx * 0.085, -0.02, 0.015); // jaw joint
+    tube(jaw, [sx * 0.085, -0.01, 0.01], [sx * 0.082, -0.145, 0.085], 0.034, fresh);
+  }
+  ball(jaw, 0.10, fresh, 0, -0.165, 0.105, 0.50, 0.98, 1.02); // gol chin cup
   return { group: g, head, jaw, mouth: new THREE.Vector3(0, JAR_BALL_SEATED_Y, JAR_BALL_RADIAL) };
 }
 function buildToad(parent: THREE.Object3D, angle: number, seed: number, low = false,
   palette: JarPalette = "legacy") {
+  // v7 agent08: gol saaf toad — ek smooth dome, bara kaala mouth oval,
+  // gehri lip rim (ball-yellow NAHI, warna ring ball mein ghul jati
+  // thi), 2 eye dome, 2 gol foot. Head sphere/thigh/leg/toe/wart/
+  // spine sab delete (hero 29 -> 10 mesh, bg 17 -> 8). Mouth centre
+  // world y0.62 / radial ~0.905 = landed ball centre (f762 contract
+  // untouched); mouth width 0.313 > ball 0.250, dono taraf kaala
+  // crescent dikhega. seed unused (wart randomness khatam).
+  void seed;
   const g = grp(parent, 0, 0, 0, angle);
-  const r = rngOf(seed);
-  const fresh = palette === "hero" ? "#b98a44" : palette === "background" ? "#7d5c2e" : "#a87a3a";
-  const bright = palette === "background" ? "#9a7438" : "#c99a4e";
+  const fresh = palette === "hero" ? "#b98a44" : palette === "background" ? "#644824" : "#a87a3a";
+  const bright = palette === "background" ? "#7d5c2e" : "#c99a4e";
   const dark = palette === "hero" ? "#1a1208" : "#2e2416";
-  const base = cyl(g, 0.26, 0.29, 0.07, "#8a8578", 0, 0.32, 0.82, 16, true); // stone base on plinth ring
+  const base = cyl(g, 0.20, 0.21, 0.06, "#8a8578", 0, 0.32, 0.80, 20, false); // chhota gol base, tray nahi
   base.name = "toadBase";
-  const body = grp(g, 0, 0.39, 0.76); // mouth z+0.14 -> radial 0.90
-  ball(body, 0.21, fresh, 0, 0.1, -0.03, 0.78, 1.05, 1.2); // squat body
-  ball(body, 0.16, fresh, 0, 0.17, 0.1, 0.72, 1.15, 0.95); // broad flat head, tilted up
-  // open mouth: dark oval target with raised lip rim. WEST hero mouth is
-  // enlarged (r0.120) so the r0.125 ball visibly sits inside it, lip ring
-  // in ball-yellow #ffd166 = the target reads at the CLANG frame (agent02).
-  const heroMouth = palette === "hero";
-  const mouth = ball(body, heroMouth ? 0.120 : 0.105, dark, 0, 0.24, 0.14, heroMouth ? 0.62 : 0.55, 1, 1);
+  const body = grp(g, 0, 0.39, 0.76); // mouth z+0.145 -> radial 0.905
+  if (palette === "background") body.scale.setScalar(0.80); // bg toads smaller (v8 agent09)
+  // smooth sphere (helper ball() 11x8 facet ECU mein kone dikhata hai)
+  const sb = (r: number, m: string, x: number, y: number, z: number,
+    sy = 1, sx = 1, sz = 1) => {
+    const o = mesh(body, geo(`toadS${r}`, () => new THREE.SphereGeometry(r, 24, 18)),
+      mat(m), x, y, z);
+    o.scale.set(sx, sy, sz);
+    return o;
+  };
+  sb(0.22, fresh, 0, 0.11, -0.02, 0.82, 1.0, 1.08); // ek gol dome: w0.44 h0.36, top y0.68
+  // bara mouth: dark oval ball se chaura (hero w0.313 vs ball 0.250)
+  const mouthR = palette === "hero" ? 0.145 : palette === "background" ? 0.130 : 0.135;
+  const mouth = sb(mouthR, dark, 0, 0.23, 0.145, palette === "hero" ? 0.78 : 0.74, 1.08, 0.55);
   mouth.rotation.x = -0.5;
-  const lip = torus(body, heroMouth ? 0.120 : 0.105, heroMouth ? 0.034 : 0.028,
-    heroMouth ? "#ffd166" : bright, 0, 0.255, 0.145, Math.PI / 2 - 0.5);
-  lip.scale.set(1, 1, 0.72);
+  const lipTube = palette === "hero" ? 0.026 : palette === "background" ? 0.022 : 0.024;
+  const lipC = palette === "hero" ? "#7a5226" : palette === "background" ? "#4a3418" : "#8a6530";
+  const lip = mesh(body,
+    geo(`toadLip${mouthR}`, () => new THREE.TorusGeometry(mouthR + 0.003, lipTube, 12, 36)),
+    mat(lipC), 0, 0.23, 0.14, Math.PI / 2 - 0.5);
+  lip.scale.set(1.06, 0.80, 1);
   for (const sx of [-1, 1]) {
-    ball(body, 0.052, bright, sx * 0.1, 0.3, 0.06); // eye bump looking up
-    ball(body, 0.022, "#1c1410", sx * 0.1, 0.345, 0.075);
-    ball(body, 0.11, fresh, sx * 0.17, 0.07, -0.12, 0.85, 0.8, 1.25); // folded hind thigh
-    // front leg planted + splayed toes
-    tube(body, [sx * 0.13, 0.13, 0.1], [sx * 0.15, 0.01, 0.16], 0.04, fresh);
-    for (let toe = low ? 0 : -1; toe <= 1; toe += low ? 2 : 1)
-      tube(body, [sx * 0.15, 0.015, 0.17], [sx * 0.15 + toe * 0.055, 0.005, 0.27], 0.016, bright);
+    sb(0.048, bright, sx * 0.14, 0.295, 0.0); // eye dome, mouth ke side-upar
+    if (!low) sb(0.019, "#1c1410", sx * 0.14, 0.325, 0.03); // pupil sirf hero/full
+    sb(0.07, fresh, sx * 0.14, 0.02, 0.16, 0.45, 1, 1.3); // gol foot bump, toe/leg nahi
   }
-  // warty back + spine ridge
-  for (let i = 0; i < (low ? 0 : 7); i++) {
-    const a = r() * Math.PI * 2, rad = r() * 0.15;
-    ball(body, 0.02 + r() * 0.018, i % 3 ? bright : "#8a5f2c",
-      Math.cos(a) * rad, 0.24 - rad * 0.35, -0.04 + Math.sin(a) * rad * 1.1);
-  }
-  for (let i = 0; i < 3; i++) ball(body, 0.026, bright, 0, 0.26 - i * 0.022, 0.02 - i * 0.07);
   return g;
 }
 export type JarState = "finished" | "assembly" | "clayModel";
@@ -1146,22 +1315,22 @@ export function buildBronzeJar(opts: {
   body.name = "jarBody";
   // surface bands: base wave band, belly relief band, shoulder polished ring
   torus(inner, 0.4, 0.032, trimMat, 0, 0.48, 0, Math.PI / 2);
-  torus(inner, 0.57, 0.038, trimMat, 0, 1.05, 0, Math.PI / 2);
-  torus(inner, 0.48, 0.03, clay ? trimMat : mat("#c99a4e"), 0, 1.42, 0, Math.PI / 2);
+  torus(inner, 0.57, 0.028, trimMat, 0, 1.05, 0, Math.PI / 2);
+  torus(inner, 0.48, 0.022, clay ? trimMat : mat("#c99a4e"), 0, 1.42, 0, Math.PI / 2);
   // belly band relief: cloud-scroll bumps around
   const relief: Inst[] = [];
-  for (let i = 0; i < 12; i++) {
-    const a = (i / 12) * Math.PI * 2;
-    relief.push({ x: Math.sin(a) * 0.57, y: 1.05 + (i % 2 ? 0.07 : -0.07), z: Math.cos(a) * 0.57, s: 0.8 });
+  for (let i = 0; i < 8; i++) { // v7 agent02: 12 -> 8, half-step offset (columns ke peeche nahi)
+    const a = ((i + 0.5) / 8) * Math.PI * 2;
+    relief.push({ x: Math.sin(a) * 0.565, y: 1.05, z: Math.cos(a) * 0.565, s: 0.7 });
   }
-  instanced(inner, geo("reliefBump", () => new THREE.SphereGeometry(0.040, 9, 7)),
-    clay ? trimMat : mat("#9a6c34"), relief);
+  instanced(inner, geo("reliefBump", () => new THREE.SphereGeometry(0.032, 9, 7)),
+    clay ? trimMat : mat("#7d5527"), relief);
   // 8 vertical ribs aligned with dragons/toads
   for (let i = 0; i < 8; i++) {
     const a = (i / 8) * Math.PI * 2;
     const rib = grp(inner, 0, 0, 0, a);
-    tube(rib, [0, 0.52, 0.43], [0, 0.92, 0.56], 0.016, trimMat);
-    tube(rib, [0, 0.92, 0.56], [0, 1.38, 0.49], 0.016, trimMat);
+    tube(rib, [0, 0.52, 0.43], [0, 0.92, 0.56], 0.010, trimMat);
+    tube(rib, [0, 0.92, 0.56], [0, 1.24, 0.525], 0.010, trimMat); // v7: mound se takraye nahi
   }
   // domed lid + seam + finial + ring handles
   const lid = grp(inner, 0, 1.84, 0);
@@ -1172,12 +1341,15 @@ export function buildBronzeJar(opts: {
   torus(lid, 0.33, 0.028, trimMat, 0, 0.02, 0, Math.PI / 2); // rolled rim / seam
   torus(lid, 0.27, 0.02, trimMat, 0, 0.09, 0, Math.PI / 2); // cloud-scroll ring
   cyl(lid, 0.045, 0.06, 0.06, trimMat, 0, 0.2, 0, 10);
-  ball(lid, 0.07, clay ? trimMat : mat("#e3b96a"), 0, 0.29, 0); // finial (jar top ~2.20)
-  const coil = torus(lid, 0.09, 0.024, clay ? trimMat : mat("#b07d3c"), 0, 0.24, 0, Math.PI / 2, 0, 0, Math.PI * 1.6);
+  ball(lid, 0.055, clay ? trimMat : mat("#e3b96a"), 0, 0.29, 0); // finial chhota (fix01, jar top ~2.19)
+  const coil = torus(lid, 0.07, 0.018, clay ? trimMat : mat("#b07d3c"), 0, 0.24, 0, Math.PI / 2, 0, 0, Math.PI * 1.6);
   coil.rotation.z = 0.6;
-  for (const sx of [-1, 1]) {
-    ball(lid, 0.045, trimMat, sx * 0.32, 0.08, 0);
-    torus(lid, 0.08, 0.02, trimMat, sx * 0.35, -0.02, 0, 0, Math.PI / 2);
+  // v7 agent02: ring handles columns (east/west) se hata kar azimuth
+  // 112.5/292.5 deg (columns ke beech) — west hero neck arch saaf.
+  // Lid grp rotate NA karo (update rotation overwrite karta hai).
+  for (const a of [Math.PI * 5 / 8, Math.PI * 13 / 8]) {
+    ball(lid, 0.045, trimMat, Math.sin(a) * 0.32, 0.08, Math.cos(a) * 0.32);
+    torus(lid, 0.08, 0.02, trimMat, Math.sin(a) * 0.35, -0.02, Math.cos(a) * 0.35, 0, a);
   }
   // 8 dragons + 8 balls + 8 toads
   const balls: THREE.Mesh[] = [];
@@ -1189,25 +1361,29 @@ export function buildBronzeJar(opts: {
     // hero pop ONLY on the finished jar's WEST column (i=6); clay/assembly
     // keep the legacy palette so a half-built WEST dragon is not pre-hero.
     const palette: JarPalette = state !== "finished" ? "legacy" : i === 6 ? "hero" : "background";
-    toads.push(buildToad(inner, a, 500 + i * 17, low, palette));
+    // v6 agent01 B: finished jar's 7 background columns get the low detail
+    // tier (no whisker-2/teeth/nostrils/studs/scale-arcs/warts/toe-splay);
+    // WEST hero keeps full detail. Clay/assembly legacy unaffected.
+    toads.push(buildToad(inner, a, 500 + i * 17, low || palette === "background", palette));
     if (i < fitted) {
-      const d = buildDragon(inner, a, 900 + i * 31, low, palette);
+      const d = buildDragon(inner, a, 900 + i * 31, low || palette === "background", palette);
       dragons.push(d.group);
       jaws.push(d.jaw);
-      // ball r0.125 — camera.ts JAR.ballR must sync to 0.125 (gate size).
+      // WEST ball r0.125 — camera.ts JAR.ballR must sync to 0.125 (gate size).
       // WEST ball unlit #ffd166 so it glows through lantern night; the
-      // other 7 dim to #c99a4e; clay/assembly keep their old ball colour.
-      const b = ball(inner, 0.125,
+      // other 7 shrink to r0.078 #77572c (v8 agent09); clay/assembly unchanged.
+      const b = ball(inner, palette === "background" ? 0.078 : 0.125,
         clay ? mat("#d8c096") : palette === "hero" ? basic("#ffd166")
-          : palette === "background" ? mat("#c99a4e") : mat("#eec27a"),
+          : palette === "background" ? mat("#77572c") : mat("#eec27a"),
         Math.sin(a) * JAR_BALL_RADIAL, JAR_BALL_SEATED_Y, Math.cos(a) * JAR_BALL_RADIAL);
       b.name = `ball:${DIRECTIONS[i].en}`;
       balls.push(b);
     } else {
-      // assembly state: empty collar socket waiting for its dragon head
+      // assembly state: empty socket waiting for its dragon head
+      // (v7 agent02: fitted base jaisi mound silhouette, pipe-socket nahi)
       const socket = grp(inner, 0, 0, 0, a);
-      torus(socket, 0.15, 0.05, trimMat, 0, 1.7, 0.43, 0.5);
-      ball(socket, 0.09, mat("#3a2c1c"), 0, 1.7, 0.45, 1, 1, 0.6);
+      ball(socket, 0.20, trimMat, 0, 1.54, 0.33, 1.0, 0.50, 0.50);
+      ball(socket, 0.07, mat("#3a2c1c"), 0, 1.60, 0.40, 1, 0.85, 0.55); // dimple
       dragons.push(socket);
       jaws.push(grp(socket, 0, 0, 0));
       const b = ball(inner, 0.125, mat("#eec27a"),
@@ -1276,7 +1452,7 @@ const PROPS: Record<string, Builder> = {
     cyl(g, 0.09 * s, 0.12 * s, 5.5 * s, "#4a3828", 0, 0, 0, 10);
     cyl(g, 0.34 * s, 0.42 * s, 0.4 * s, "#8a8578", 0, 0, 0, 10, true);
     ball(g, 0.14 * s, "#c9a44c", 0, 5.62 * s, 0);
-    const bar = cyl(g, 0.045 * s, 0.045 * s, 1.5 * s, "#4a3828", 0, 5.32 * s, 0, 8);
+    const bar = cyl(g, 0.045 * s, 0.045 * s, 1.32 * s, "#4a3828", 0, 5.32 * s, 0, 8); // v7 agent04: crop margin
     bar.rotation.z = Math.PI / 2;
     const flag = grp(g, 0, 5.3 * s, 0);
     const cloth = mesh(flag, geo("courtBannerCloth", () => new THREE.PlaneGeometry(1.15, 2.6, 1, 6)),
@@ -1623,16 +1799,18 @@ const PROPS: Record<string, Builder> = {
   bellows: (A, p, x, z, o) => {
     const g = grp(p, x, o.y ?? 0, z, o.ry ?? 0);
     const wood = texMat("timber", TEX.timber());
-    box(g, 1.5, 0.14, 0.85, wood, 0, 0.42, 0, 0, true);
+    // v6.1 fix02: heights kam — top board kamar par, chin par nahi
+    // (boy ka torso/baazu board ke peeche ghayb nahi hoga).
+    box(g, 1.5, 0.14, 0.85, wood, 0, 0.30, 0, 0, true);
     for (const [lx, lz] of [[-0.62, -0.32], [0.62, -0.32], [-0.62, 0.32], [0.62, 0.32]] as const)
-      box(g, 0.12, 0.42, 0.12, wood, lx, 0, lz);
-    const moving = grp(g, -0.72, 0.62, 0);
-    box(moving, 1.42, 0.13, 0.8, wood, 0.71, 0.28, 0, 0, true); // top board
-    box(moving, 0.55, 0.09, 0.12, wood, 1.62, 0.32, 0); // handle
-    const cloth = box(g, 1.34, 0.34, 0.72, "#8a7a5e", 0, 0.56, 0); // flexing sides
+      box(g, 0.12, 0.30, 0.12, wood, lx, 0, lz);
+    const moving = grp(g, -0.72, 0.46, 0);
+    box(moving, 1.42, 0.13, 0.8, wood, 0.71, 0.22, 0, 0, true); // top board
+    box(moving, 0.55, 0.09, 0.12, wood, 1.62, 0.26, 0); // handle
+    const cloth = box(g, 1.34, 0.26, 0.72, "#8a7a5e", 0, 0.42, 0); // flexing sides
     cloth.name = "bellowsCloth";
-    tube(g, [-0.72, 0.62, 0], [-1.35, 0.72, 0], 0.07, "#6f5c34"); // nozzle to furnace
-    cone(g, 0.1, 0.3, "#4a3428", -1.42, 0.6, 0, 9).rotation.z = Math.PI / 2;
+    tube(g, [-0.72, 0.46, 0], [-1.35, 0.56, 0], 0.07, "#6f5c34"); // nozzle to furnace
+    cone(g, 0.1, 0.3, "#4a3428", -1.42, 0.44, 0, 9).rotation.z = Math.PI / 2;
     A.bellows = moving;
     return g;
   },
@@ -1672,8 +1850,8 @@ const PROPS: Record<string, Builder> = {
     for (let i = 0; i < 4; i++) { // clay head models on lower shelf
       const hx = -1.18 + i * 0.78;
       ball(g, 0.16, "#c4a582", hx, 0.42, 0, 0.9, 1, 1.2);
-      cone(g, 0.05, 0.2, "#b08d64", hx - 0.09, 0.55, -0.08, 6).rotation.set(-0.8, 0, 0.4);
-      cone(g, 0.05, 0.2, "#b08d64", hx + 0.09, 0.55, -0.08, 6).rotation.set(-0.8, 0, -0.4);
+      ball(g, 0.045, "#b08d64", hx - 0.09, 0.60, -0.10, 0.85, 0.80, 1.25); // v7: cone -> gol knob
+      ball(g, 0.045, "#b08d64", hx + 0.09, 0.60, -0.10, 0.85, 0.80, 1.25);
     }
     return g;
   },
@@ -1923,17 +2101,17 @@ const PROPS: Record<string, Builder> = {
   },
   castingPit: (_A, p, x, z, o) => {
     const g = grp(p, x, o.y ?? 0.02, z, o.ry ?? 0), r = rngOf(o.seed ?? 21);
-    box(g, 2.2, 0.1, 1.5, "#5a4636", 0, 0, 0, 0, true); // dark casting sand
-    box(g, 1.15, 0.16, 0.85, "#8a6a4a", -0.25, 0.08, 0, 0.08, true); // mould frame half-buried
-    box(g, 0.9, 0.05, 0.6, "#6a563e", -0.25, 0.24, 0, 0.08);
+    box(g, 1.6, 0.1, 1.1, "#40342a", 0, 0, 0, 0, true); // dark casting sand (fix02 chhota/dark)
+    box(g, 0.85, 0.16, 0.62, "#6e4a2f", -0.25, 0.08, 0, 0.08, true); // mould frame half-buried
+    box(g, 0.65, 0.05, 0.42, "#6a563e", -0.25, 0.24, 0, 0.08);
     inkStroke; // (texture helper referenced for tree-shaking parity)
-    const ribbon = box(g, 1.15, 0.035, 0.13, "#c99a4e", 0.55, 0.1, 0.28, -0.35); // bronze spill
+    const ribbon = box(g, 1.15, 0.035, 0.13, "#c99a4e", 0.35, 0.1, 0.28, -0.35); // bronze spill
     ribbon.rotation.z = 0.02;
     const drops: Inst[] = [];
     for (let i = 0; i < 36; i++)
-      drops.push({ x: (r() - 0.5) * 2.0, y: 0.12, z: (r() - 0.5) * 1.3, s: 0.5 + r() * 0.9 });
+      drops.push({ x: (r() - 0.5) * 1.4, y: 0.12, z: (r() - 0.5) * 0.9, s: 0.5 + r() * 0.9 });
     instanced(g, geo("bronzeDrop", () => new THREE.SphereGeometry(0.035, 8, 6)), mat("#d9a854"), drops);
-    for (const sx of [-1.02, 1.02]) box(g, 0.12, 0.22, 1.5, "#6e4a2f", sx, 0, 0);
+    for (const sx of [-0.74, 0.74]) box(g, 0.12, 0.22, 1.1, "#6e4a2f", sx, 0, 0);
     return g;
   },
   waterJars: (_A, p, x, z, o) => {
@@ -2819,33 +2997,54 @@ export function buildEnvironment(
       new THREE.Vector3(x + w / 2, cy + h / 2, cz + d / 2)));
   };
   /** per-place floor: top at topY, ends at the walls (never a global slab) */
+  // soft (palace/jarHall, agent03): no centre blue medallion/unlit ring in
+  // the caption band — small slate side pair, desaturated thin bands, sparse
+  // diamonds with a motif-free centre lane, narrower south steps.
+  // medX (workshop, agent11): shift the (non-soft) medallion out of the ECU lane.
   const floorSlab = (g: THREE.Group, w: number, d: number, cz: number,
-    material: THREE.Material, topY = 0) => {
+    material: THREE.Material, topY = 0, soft = false, medX = 0) => {
     const f = box(g, w, 0.16, d, material, 0, topY - 0.16, cz, 0, true);
     f.castShadow = false;
     // south floor edge + two steps down toward camera (dollhouse threshold)
-    box(g, Math.min(w, 9), 0.09, 0.55, texMat("paving", TEX.paving(), 6, 1),
-      0, topY - 0.09, cz + d / 2 + 0.27);
-    box(g, Math.min(w, 9), 0.09, 0.5, texMat("paving", TEX.paving(), 6, 1),
-      0, topY - 0.18, cz + d / 2 + 0.72);
-    // dressed threshold: flush inlay bands + diamond tiles + centre medallion
+    const stepW = soft ? 6.5 : Math.min(w, 9), stepRep = soft ? 4 : 6;
+    box(g, stepW, 0.09, soft ? 0.38 : 0.55, texMat("paving", TEX.paving(), stepRep, 1),
+      0, topY - 0.09, cz + d / 2 + (soft ? 0.19 : 0.27));
+    box(g, stepW, 0.09, soft ? 0.34 : 0.5, texMat("paving", TEX.paving(), stepRep, 1),
+      0, topY - 0.18, cz + d / 2 + (soft ? 0.50 : 0.72));
+    // dressed threshold: flush inlay bands + diamond tiles + medallion(s)
     // across the south slab (flat, h<0.06 — fills foreground, occludes nothing)
-    const tz = cz + d / 2 - 0.55, tw = Math.min(w - 1.2, 12.5);
-    for (const [dz, col] of [[0, "#8c4a3a"], [0.34, "#44586e"]] as const) {
-      const band = box(g, tw, 0.035, 0.2, col, 0, topY + 0.005, tz - dz);
+    const tz = cz + d / 2 - 0.55, tw = soft ? 7.0 : Math.min(w - 1.2, 12.5);
+    const bandCols: [number, string][] = soft
+      ? [[0, "#9a7d68"], [0.34, "#7d868c"]]
+      : [[0, "#8c4a3a"], [0.34, "#44586e"]];
+    for (const [dz, col] of bandCols) {
+      const band = box(g, tw, soft ? 0.014 : 0.035, soft ? 0.09 : 0.2, col, 0, topY + 0.005, tz - dz);
       band.castShadow = false;
     }
     const diamonds: Inst[] = [];
-    for (let x = -tw / 2 + 0.45; x < tw / 2; x += 0.9)
+    for (let x = -tw / 2 + 0.45; x < tw / 2; x += soft ? 1.35 : 0.9) {
+      if (soft && Math.abs(x) < 1.4) continue; // centre motif gap
       diamonds.push({ x, y: topY + 0.045, z: tz - 0.17, ry: Math.PI / 4,
-        c: ["#c9a44c", "#e8dfce", "#7d8a5e"][Math.abs(Math.round(x * 2)) % 3] });
-    const dia = instanced(g, geo("thresholdDiamond", () => new THREE.BoxGeometry(0.3, 0.03, 0.3)),
+        c: (soft ? ["#b3a284", "#cfc4ab", "#93a07e"]
+          : ["#c9a44c", "#e8dfce", "#7d8a5e"])[Math.abs(Math.round(x * 2)) % 3] });
+    }
+    const dia = instanced(g, geo(soft ? "thresholdDiamondSoft" : "thresholdDiamond",
+      () => new THREE.BoxGeometry(soft ? 0.15 : 0.3, 0.03, soft ? 0.15 : 0.3)),
       mat("#ffffff"), diamonds);
     dia.castShadow = false;
-    const med = cyl(g, 0.62, 0.62, 0.04, "#2e4057", 0, topY + 0.01, tz - 1.05, 24);
-    med.castShadow = false;
-    const medRing = torus(g, 0.48, 0.03, basic("#e8c87a", 0.95), 0, topY + 0.06, tz - 1.05, Math.PI / 2);
-    medRing.castShadow = false;
+    if (soft) {
+      for (const sx of [-1, 1]) {
+        const med = cyl(g, 0.30, 0.30, 0.03, "#55606a", sx * 2.6, topY + 0.01, tz - 1.05, 20);
+        med.castShadow = false;
+        const ring = torus(g, 0.22, 0.018, "#a98f5f", sx * 2.6, topY + 0.045, tz - 1.05, Math.PI / 2);
+        ring.castShadow = false;
+      }
+    } else {
+      const med = cyl(g, 0.62, 0.62, 0.04, "#2e4057", medX, topY + 0.01, tz - 1.05, 24);
+      med.castShadow = false;
+      const medRing = torus(g, 0.48, 0.03, basic("#e8c87a", 0.95), medX, topY + 0.06, tz - 1.05, Math.PI / 2);
+      medRing.castShadow = false;
+    }
     return f;
   };
   const glowWindow = (g: THREE.Group, x: number, y: number, z: number,
@@ -3008,7 +3207,7 @@ export function buildEnvironment(
     instanced(g, geo("tileShard", () => new THREE.BoxGeometry(0.3, 0.045, 0.22)), mat("#ffffff"), shards);
   };
   /** low FG dressing at the frame edges only (|x|>=4.8, z<=3.3, h<=0.55) */
-  const lowFg = (g: THREE.Group, seed: number) => {
+  const lowFg = (g: THREE.Group, seed: number, soft = false) => {
     const r = rngOf(seed);
     for (const sx of [-1, 1]) for (let i = 0; i < 3; i++) {
       const x = sx * (4.9 + r() * 1.9), z = 3.0 + r() * 0.3;
@@ -3023,12 +3222,14 @@ export function buildEnvironment(
         { s: 0.6, seed: seed + (sx < 0 ? 31 : 37) });
       place(A, g, sx < 0 ? "grassTuft" : "rockCluster", sx * 4.15, 2.85,
         { s: 0.55, seed: seed + (sx < 0 ? 41 : 43) });
-      const step = cyl(g, 0.42, 0.48, 0.09, texMat("paving", TEX.paving()),
-        sx * 1.85, 0.08, 3.05, 9, true);
+      const step = cyl(g, soft ? 0.27 : 0.42, soft ? 0.32 : 0.48, 0.09,
+        texMat("paving", TEX.paving()), sx * 1.85, soft ? 0.03 : 0.08, 3.05, 9, true);
       step.scale.z = 0.72; step.castShadow = false;
     }
-    const centreStep = cyl(g, 0.5, 0.56, 0.09, texMat("paving", TEX.paving()), 0, 0.08, 3.2, 9, true);
-    centreStep.scale.z = 0.7; centreStep.castShadow = false;
+    if (!soft) { // soft sets: no centre disc in the caption band (agent03)
+      const centreStep = cyl(g, 0.5, 0.56, 0.09, texMat("paving", TEX.paving()), 0, 0.08, 3.2, 9, true);
+      centreStep.scale.z = 0.7; centreStep.castShadow = false;
+    }
   };
   /** scoped far layer for outdoor sets: roofline houses behind the set;
    *  dark=true adds lit windows (terrace city below / night market edge) */
@@ -3094,8 +3295,8 @@ export function buildEnvironment(
   {
     const g = station("palace");
     // enclosed hall: own floor to the walls, side returns, ceiling, lintel
-    floorSlab(g, 15, 15, -4, texMat("paving", TEX.paving(), 7, 7), 0.14);
-    box(g, 7, 0.045, 5, "#2e4057", 0, 0.14, -3.9, 0, true); // indigo court rug (north of anchor jar)
+    floorSlab(g, 15, 15, -4, texMat("paving", TEX.paving(), 7, 7), 0.14, true);
+    box(g, 6.7, 0.045, 4.7, "#46525e", 0, 0.14, -3.9, 0, true); // muted court rug border (agent03)
     box(g, 6.5, 0.05, 4.5, texMat("silk", TEX.silk(), 4, 3), 0, 0.145, -3.9);
     sideWall(g, "palace", -1, 7.25, 6.2, texMat("whitewash", TEX.whitewash(), 5, 2),
       { segments: [[3.5, -11.5]], windows: [-3, -7], windowY: 3.4 });
@@ -3119,10 +3320,10 @@ export function buildEnvironment(
     place(A, g, "incenseBurner", 3.4, -4.6, { seed: 36, y: 0.14 });
     lightShaft(g, 5.6, 3.2, -3.2, 1.9, 6.8, 0.1); // east lattice shafts
     lightShaft(g, 5.6, 3.2, -7.2, 1.9, 6.8, 0.09);
-    floorDecal(g, 0, -0.6, 1.6, 1.6, "#3a3648", 0.28, 0.2); // jar AO pool (contract anchor)
+    floorDecal(g, 0, -0.6, 1.35, 1.35, "#3a342c", 0.16, 0.2); // jar AO pool, warm (agent03)
     practical(g, 0, 3.6, -3.5, "#ffd9a0", 26, 0.05, 1.3);
     scatterFloor(g, 301, 14.4, 3.2, -11.2, 60, 0.19);
-    lowFg(g, 302);
+    lowFg(g, 302, true);
     // raised platform (rammed earth + stone facing) + steps
     box(g, 15.5, 1.1, 6.4, texMat("rammed", TEX.rammed(), 6, 1), 0, 0, -8.6, 0, true);
     box(g, 15.9, 0.22, 6.8, texMat("paving", TEX.paving(), 7, 3), 0, 1.1, -8.6, 0, true);
@@ -3199,7 +3400,7 @@ export function buildEnvironment(
     const g = station("workshop");
     // enclosed foundry: loess floor to the walls, side returns, low beamed
     // ceiling with smoke hole over the furnace, low south lintel
-    floorSlab(g, 14.5, 14, -3.5, texMat("loess", TEX.loess(), 6, 6), 0);
+    floorSlab(g, 14.5, 14, -3.5, texMat("loess", TEX.loess(), 11, 11), 0, false, 2.6); // grain chhota (fix02), medallion out of ECU lane
     sideWall(g, "workshop", -1, 7.0, 4.9, texMat("rammed", TEX.rammed(), 5, 2),
       { segments: [[3.5, -10.5]], windows: [-3.2, -6.8], windowY: 3.45, windowH: 1.7, glow: "#fff0c4" });
     sideWall(g, "workshop", 1, 7.0, 4.9, texMat("rammed", TEX.rammed(), 5, 2),
@@ -3212,9 +3413,9 @@ export function buildEnvironment(
     // soot-darkened upper back wall + furnace glow pool + fire practical
     const soot = box(g, 13.4, 1.15, 0.06, basic("#241a12", 0.16), 0, 3.75, -9.46); // light soot only
     soot.castShadow = false;
-    floorDecal(g, -2.35, -5.55, 1.55, 1.25, "#f08a2e", 0.13); // light pool under furnace
+    floorDecal(g, -3.15, -2.35, 1.55, 1.25, "#f08a2e", 0.13); // light pool under furnace (fix02)
     floorDecal(g, 0, -0.6, 1.7, 1.7, "#3a2c1c", 0.3); // jar AO (contract anchor)
-    practical(g, -2.35, 1.0, -5.0, "#ff9a3c", 26, 0.35, 0.6); // furnace fire, behind cast plane
+    practical(g, -3.15, 1.0, -2.35, "#ff9a3c", 26, 0.35, 0.6); // furnace fire (fix02)
     practical(g, 1.6, 3.2, -1.6, "#ffd9a0", 24, 0.08, 2.1); // jar work light (anchor)
     practical(g, -1.5, 3.4, -1.2, "#ffe9b8", 22, 0.05, 3.4); // south fill over slab
     lightShaft(g, 5.9, 2.2, -2, 1.9, 5.2, 0.16); // east door daylight blade
@@ -3224,7 +3425,11 @@ export function buildEnvironment(
       const patch = box(g, 3.4, 2.3, 0.08, texMat("whitewash", TEX.whitewash(), 2, 1), px, 0.55, pz, ry);
       patch.castShadow = false;
     }
-    box(g, 5.6, 0.04, 3.4, texMat("silk", TEX.silk(), 4, 3), 0.4, 0.02, -1.15, 0.03).castShadow = false;
+    // v6.1 fix02: mat bara + dark bamboo (orange slab toro) + south spill decals
+    box(g, 5.4, 0.03, 3.9, "#5e4030", 0, 0.01, -0.25).castShadow = false; // mat border
+    box(g, 5.15, 0.035, 3.65, texMat("bamboo", TEX.bamboo(), 5, 3), 0, 0.025, -0.25).castShadow = false;
+    floorDecal(g, -1.5, 1.35, 1.15, 0.6, "#4a3826", 0.32, 0.065);
+    floorDecal(g, 1.6, 1.5, 1.25, 0.65, "#4a3826", 0.28, 0.065);
     scatterFloor(g, 303, 13.8, 3.2, -10.2, 90);
     lowFg(g, 304);
     // open-front foundry shed: posts, beams, tiled roof, back/side walls
@@ -3245,20 +3450,40 @@ export function buildEnvironment(
     tiledRoof(g, 15.2, 7.4, 1.95, 5.25, -7.9);
     // beam plaque (agent04): hung in front of the main beam (z-5.6) so it
     // reads whole through the shot6 crane, instead of a small back-wall board
-    sign(g, "青銅作坊", "BRONZE WORKSHOP", 0.1, 4.02, -5.28, 4.6, 1.25, { bg: "#4a2a20", fg: "#f6e7c2" });
-    tube(g, [-1.6, 4.62, -5.35], [-1.6, 4.92, -5.5], 0.028, "#3e2f22"); // hanger rods to beam
-    tube(g, [1.8, 4.62, -5.35], [1.8, 4.92, -5.5], 0.028, "#3e2f22");
-    // furnace back-left + bellows + casting zone (glow behind faces, agent04)
-    place(A, g, "furnace", -2.35, -6.15, { s: 0.92, ry: 0.18, seed: 51 });
-    place(A, g, "bellows", -1.15, -5.05, { ry: -0.95 });
-    place(A, g, "castingPit", 1.62, -2.9, { ry: 0.12, seed: 52 });
+    // v6.1 fix02: sign chhota + east (shot7 crop khatam, left edge -1.30).
+    // QA literal: HERO_SIGNS workshop center [16.55, 3.98, -5.28] size [3.7, 1.18];
+    // camera SIGN_BOXES.WORKSHOP center [PLACE_X.workshop+0.55, 3.98, -5.28] size [3.7, 1.18].
+    sign(g, "青銅作坊", "BRONZE WORKSHOP", 0.55, 3.98, -5.28, 3.7, 1.18, { bg: "#4a2a20", fg: "#f6e7c2" });
+    tube(g, [-0.95, 4.62, -5.35], [-0.95, 4.92, -5.5], 0.028, "#3e2f22"); // hanger rods to beam
+    tube(g, [2.05, 4.62, -5.35], [2.05, 4.92, -5.5], 0.028, "#3e2f22");
+    // v6.1 fix02: furnace nozzle ke paas, bellows boy (-1.28,0.08) ke
+    // peeche-west (handle world ~(-1.15,-0.36) haathon ke saamne, board
+    // torso ke saamne nahi), castingPit foreground se background dressing.
+    place(A, g, "furnace", -3.15, -2.75, { s: 0.92, ry: 0.18, seed: 51 });
+    place(A, g, "bellows", -1.83, -0.95, { ry: -0.72 });
+    place(A, g, "castingPit", -3.35, -4.75, { ry: 0.3, seed: 52 });
+    { // forge bench (1.30,0.12): mould + anvil ek workstation, founder ke
+      // saamne (fix02) — pour target glowing pool, hammer target workpiece.
+      const bench = grp(g, 1.30, 0, 0.12, 0.10);
+      bench.name = "prop:anvil";
+      const wood = texMat("timber", TEX.timber());
+      for (const [lx, lz] of [[-0.42, -0.24], [0.42, -0.24], [-0.42, 0.24], [0.42, 0.24]] as const)
+        box(bench, 0.12, 0.72, 0.12, wood, lx, 0, lz);
+      box(bench, 0.98, 0.10, 0.62, "#4a3828", 0, 0.72, 0, 0, true); // top y0.82 dark wood
+      box(bench, 0.34, 0.06, 0.34, "#2e2620", -0.24, 0.82, 0); // mould cavity west half
+      const pool = ball(bench, 0.11, basic("#ff8a2a", 0.95, 1.8), -0.24, 0.87, 0, 0.35);
+      pool.castShadow = false; // glowing pool = pour target, world ~(1.06,0.87,0.14)
+      box(bench, 0.42, 0.18, 0.28, "#3a3e42", 0.24, 0.82, 0, 0, true); // anvil east half, top y1.00
+      ball(bench, 0.10, "#d98a3c", 0.20, 1.06, 0); // garam workpiece = hammer target
+      box(bench, 0.15, 0.08, 0.11, "#d98a3c", 0.34, 1.00, 0, 0, true); // workpiece snout
+    }
     place(A, g, "crucibles", -5.6, -5.15, { ry: 0.3 });
     // hero jar at CONTRACT anchor (0,0,-0.6) scale 1 on a flush assembly
     // turntable (disc top y0.05, jar base y0 seated in its recess; the
     // turntable no longer rotates — ECU aim is locked to the anchor)
     const turntable = grp(g, JAR_ANCHOR_LOCAL.x, 0, JAR_ANCHOR_LOCAL.z);
-    cyl(turntable, 1.25, 1.35, 0.1, texMat("paving", TEX.paving(), 3, 1), 0, -0.05, 0, 20, true);
-    cyl(turntable, 1.08, 1.15, 0.08, texMat("timber", TEX.timber()), 0, -0.03, 0, 20, true);
+    cyl(turntable, 1.25, 1.35, 0.1, texMat("paving", TEX.paving(), 3, 1), 0, -0.05, 0, 20); // v7 agent04: ink ellipse hatao
+    cyl(turntable, 1.08, 1.15, 0.08, texMat("timber", TEX.timber()), 0, -0.03, 0, 20);
     for (let i = 0; i < 8; i++) { // chalk direction marks on turntable edge
       const a = (i / 8) * Math.PI * 2;
       box(turntable, 0.09, 0.03, 0.26, "#e8dfce", Math.sin(a) * 1.02, 0.05, Math.cos(a) * 1.02, a);
@@ -3301,7 +3526,7 @@ export function buildEnvironment(
     tube(fgTools, [1.35, 4.45, 0], [1.35, 3.95, 0], 0.022, "#35302c");
     fg(g, "workshopTongs", fgTools);
     fg(g, "workshopMouldStack", place(A, g, "mouldRack", 5.7, 3.25, { ry: -0.35, seed: 94 }));
-    fg(g, "workshopCharcoal", place(A, g, "charcoalStore", -5.1, 3.25, { ry: 0.5, seed: 95 }));
+    fg(g, "workshopCharcoal", place(A, g, "charcoalStore", -6.2, 3.4, { ry: 0.5, seed: 95 })); // out of shot7 orbit (f476 roof blob, agent11)
     fg(g, "workshopLantern", place(A, g, "hangingLantern", 5.1, 3.25, { y: 4.4, s: 1.2, seed: 96 }));
   }
 
@@ -3310,7 +3535,7 @@ export function buildEnvironment(
     const g = station("jarHall");
     // enclosed hall: south floor to the walls, side returns (east lattice
     // glow section + west ajar doors kept), beamed ceiling, south lintel
-    floorSlab(g, 15, 6.6, 0.2, texMat("paving", TEX.paving(), 7, 3), 0);
+    floorSlab(g, 15, 6.6, 0.2, texMat("paving", TEX.paving(), 10, 4), 0, true); // soft + finer tiles (agent03/11)
     sideWall(g, "jarHall", -1, 7.45, 6.2, texMat("rammed", TEX.rammed(), 5, 2),
       { segments: [[3.5, -7.85], [-10.75, -11.5]], windows: [-3], windowY: 3.6,
         door: { z: -9.3, w: 2.9, leaf: false } }); // west doors below
@@ -3324,10 +3549,10 @@ export function buildEnvironment(
       place(A, g, "vermilionPillar", px, -4.5, { s: 0.94, y: 1.05 });
       addCollider("jarHall", px, 3.4, -4.5, 0.7, 4.8, 0.7);
     }
-    floorDecal(g, 0, -0.6, 1.7, 1.7, "#3a3648", 0.22, 0.03); // jar AO ring (contract anchor)
+    floorDecal(g, 0, -0.6, 1.4, 1.4, "#3a342c", 0.13, 0.03); // jar AO, warm not blue-violet (agent03)
     practical(g, 0, 3.6, -1.8, "#ffe2b0", 24, 0.04, 0.9); // over anchor jar
     scatterFloor(g, 305, 14.4, 3.2, -2.8, 40);
-    lowFg(g, 306);
+    lowFg(g, 306, true);
     // raised observatory platform + balustrade + steps
     box(g, 15.4, 0.85, 8.6, texMat("rammed", TEX.rammed(), 7, 1), 0, 0, -7.4, 0, true);
     box(g, 15.7, 0.2, 9.0, texMat("paving", TEX.paving(), 8, 4), 0, 0.85, -7.4, 0, true);
@@ -3368,11 +3593,9 @@ export function buildEnvironment(
     box(g, 0.14, 3.8, 1.38, "#5a2e24", -7.42, 1.05, -8.55, 0, true);
     sign(g, "靈臺", "LINGTAI · JAR HALL", 0, 5.5, -6.45, 4.2, 1.0, { bg: "#3a2c22" });
     // HERO jar at CONTRACT anchor (0,0,-0.6) scale 1, south floor before the
-    // platform (flush plinth discs + worn traffic ring, clear ring around)
-    cyl(g, 1.3, 1.4, 0.1, texMat("paving", TEX.paving(), 4, 1), 0, -0.05, -0.6, 28, true);
-    cyl(g, 1.12, 1.2, 0.08, texMat("paving", TEX.paving(), 3, 1), 0, -0.03, -0.6, 28, true);
-    const worn = torus(g, 1.45, 0.06, "#8f8878", 0, 0.03, -0.6, Math.PI / 2);
-    worn.scale.set(1, 1, 0.24); worn.castShadow = false; // polished foot-traffic ring
+    // platform (flush plinth discs, clear ring around)
+    cyl(g, 1.3, 1.4, 0.1, texMat("paving", TEX.paving(), 4, 1), 0, -0.05, -0.6, 28); // v7 agent04: ink/worn ellipse hatao
+    cyl(g, 1.02, 1.1, 0.08, texMat("paving", TEX.paving(), 3, 1), 0, -0.03, -0.6, 28);
     addJar(g, "jarHall", JAR_ANCHOR_LOCAL.x, JAR_ANCHOR_LOCAL.y, JAR_ANCHOR_LOCAL.z, { scale: 1 });
     buildFloorLight(A, g);
     addCollider("jarHall", 0, 1.07, -0.6, 2.0, 2.15, 2.0);
@@ -3426,7 +3649,7 @@ export function buildEnvironment(
   {
     const g = station("market");
     // own paving to the shop fronts + cross drains (no global slab/road)
-    floorSlab(g, 16, 14.5, -3.75, texMat("paving", TEX.paving(), 8, 7), 0);
+    floorSlab(g, 16, 14.5, -3.75, texMat("paving", TEX.paving(), 8, 7), 0, false, 2.6); // v8 agent03: medallion centre lane se bahar (blue oval khatam)
     for (const [dw, dd, dx, dz] of [[15.4, 0.42, 0, -2.2], [0.42, 13.8, 3.2, -3.75]] as const) {
       const drain = box(g, dw, 0.05, dd, "#5a4a38", dx, 0.005, dz);
       drain.castShadow = false;
@@ -3465,7 +3688,14 @@ export function buildEnvironment(
     }
     box(g, 11.2, 0.52, 0.55, "#7a3326", 0, 4.62, 3.3, 0, true);
     tiledRoof(g, 11.8, 1.7, 0.62, 5.14, 3.3);
-    sign(g, "東市", "EAST MARKET", 0, 4.6, -8.6, 5.5, 1.2, { bg: "#8c2f24", fg: "#f2e3bc" });
+    // v6.1 fix07: board in FRONT of the north-shop ridges (z-8.6 sat
+    // inside ridge depth z-8.85..-8.45; ridge/crest/ornaments ate
+    // "EAST M" in f873/910/947 despite y6.05). Height/size unchanged.
+    // QA literal: HERO_SIGNS market centre [48, 6.05, -8.2] size [5.5, 1.2];
+    // camera SIGN_BOXES.MARKET legacy — sync NA karo (fix07).
+    A.eastMarketSign = sign(g, "東市", "EAST MARKET", 0, 6.05, -8.2, 5.5, 1.2, { bg: "#8c2f24", fg: "#f2e3bc" });
+    tube(A.eastMarketSign, [-1.9, -0.30, -0.12], [-1.9, -1.00, -0.65], 0.045, "#5a4632"); // strut to cloth-shop ridge
+    tube(A.eastMarketSign, [1.9, -0.30, -0.12], [1.9, -1.00, -0.65], 0.045, "#5a4632"); // strut to ironware ridge
     sign(g, "市", "MARKET", -4.8, 3.4, 3.72, 1.15, 0.72, { bg: "#3a2c22" });
     addCollider("market", 0, 4.88, 3.3, 11.2, 0.55, 0.55);
     lanternString(g, -1, 4.15, 401);
@@ -3679,7 +3909,7 @@ export function buildEnvironment(
 // v3 removed cropped secondary board: sign(g, "門候", "GATE GUARD", -4.9, 3.4, -6.15, 2.25, 0.78, { ry: 0.22 });
     place(A, g, "horseTrough", 4.6, -6.6, { ry: -0.18 });
     buildHorse(A, g);
-    place(A, g, "relayPennant", 3.35, -5.15, { seed: 104 });
+    place(A, g, "relayPennant", 4.75, -5.15, { seed: 104 }); // whole-out of shot16 (agent10)
     place(A, g, "noticeBoard", -3.55, -7.55, { ry: 0.12, s: 0.92, seed: 105 });
     place(A, g, "milestone", -3.3, -2.7, { s: 1.18, ry: 0.14 });
 // v3 removed cropped secondary board: sign(g, "洛陽三十里", "LUOYANG · 30 LI", -3.3, 1.4, -2.42, 2.25, 0.74, { ry: 0.14 });
@@ -3689,6 +3919,7 @@ export function buildEnvironment(
     box(g, 1.15, 0.5, 0.85, texMat("timber", TEX.timber()), 3.1, 0, -2.6, -0.15, true);
     box(g, 0.9, 0.4, 0.7, texMat("timber", TEX.timber()), 3.05, 0.5, -2.6, 0.1, true);
     const mapBoard = grp(g, -1.65, 0, -3.55, 0.16);
+    A.mapBoard = mapBoard; // v8 agent04: shots16-17 hide, shot18 reveal
     for (const sx of [-1.55, 1.55]) {
       const leg = box(mapBoard, 0.15, 2.9, 0.15, texMat("timber", TEX.timber()), sx, 0, -0.3);
       leg.rotation.x = 0.16;
@@ -3713,8 +3944,9 @@ export function buildEnvironment(
     pulse.castShadow = false;
     A.mapPulse = pulse;
     // secondary board: hidden for shot17 only (f1206-1287, cropped there);
-    // whole + readable in shots 16/18 — toggled in update() by frame
-    A.about400Sign = sign(g, "四百里", "ABOUT 400 MILES WEST", -0.5, 3.02, -3.4, 2.4, 0.64, { posts: true, ry: 0.16 });
+    // whole + readable in shots 16/18 — toggled in update() by frame.
+    // v6 agent10: x -0.5 -> -0.20 so shot18 last frame keeps it whole.
+    A.about400Sign = sign(g, "四百里", "ABOUT 400 MILES WEST", -0.20, 3.78, -3.4, 2.4, 0.64, { posts: true, ry: 0.16 }); // v8 agent04: y3.02->3.78, rider sar se oopar poora readable
     // road west: fields, relay station, hut, scarecrow, ditch, trees, mountains
     place(A, g, "milletPatch", -7.6, -3.4, { ry: 0.15, seed: 106 });
     place(A, g, "milletPatch", 8.2, -3.2, { ry: -0.1, seed: 107 });
@@ -3775,9 +4007,9 @@ export function buildEnvironment(
   {
     const g = station("terrace");
     // stone-slab rooftop: parapet on 3 sides, low south parapet segments
-    // (centre open for camera), star-chart inlay, jar installation copy,
+    // (centre open for camera), jar installation copy,
     // armillary + gnomon, city lights + west road lanterns below, stars
-    floorSlab(g, 15, 14.5, -3.75, texMat("paving", TEX.paving(), 7, 7), 0);
+    floorSlab(g, 15, 14.5, -3.75, texMat("paving", TEX.paving(), 11, 11), 0, true); // v7 agent04: tile 0.455x0.330m (was 7,7 dev-tiles)
     // parapets with tile coping
     const parapet = (cx: number, cz: number, w: number, d: number, h: number) => {
       box(g, w, h, d, texMat("rammed", TEX.rammed(), Math.max(2, Math.round(w / 2)), 1),
@@ -3796,26 +4028,14 @@ export function buildEnvironment(
       box(g, 0.7, 1.35, 0.7, "#8a8578", px, 0, pz, 0, true);
       ball(g, 0.3, "#9a958a", px, 1.5, pz, 0.8);
     }
-    // star-chart inlay: dark disc, pale rings, 8 direction ticks
-    cyl(g, 2.65, 2.75, 0.05, "#2e3448", 0, 0.01, -1.7, 36, true);
-    for (const rr of [2.45, 1.8, 1.1]) {
-      const ring = torus(g, rr, 0.028, basic("#d9c7a7", 0.9), 0, 0.075, -1.7, Math.PI / 2);
-      ring.castShadow = false;
-    }
-    for (let i = 0; i < 8; i++) {
-      const a = (i / 8) * Math.PI * 2;
-      box(g, 0.1, 0.04, 0.5, basic("#e8c87a", 0.95),
-        Math.sin(a) * 2.12, 0.06, -1.7 + Math.cos(a) * 2.12, a);
-      ball(g, 0.07, basic("#f2e3bc", 0.95),
-        Math.sin(a) * 1.45, 0.09, -1.7 + Math.cos(a) * 1.45).castShadow = false;
-    }
-    place(A, g, "hempMat", 0, -0.6, { y: 0.09, s: 1.15 }); // under anchor jar
+    // v7 agent04: star rings DELETE — offset wire-ellipse slab par
+    // hula-hoop parhti thi; grounding plinth + AO + lantern avenue se hai.
     // jar at CONTRACT anchor (0,0,-0.6) scale 1 on flush circular plinth
-    // (star inlay + lantern avenue + path slabs now frame the anchor)
-    cyl(g, 1.3, 1.4, 0.1, texMat("paving", TEX.paving(), 4, 1), 0, -0.05, -0.6, 28, true);
+    // (lantern avenue now frames the anchor)
+    cyl(g, 1.3, 1.4, 0.1, texMat("paving", TEX.paving(), 4, 1), 0, -0.05, -0.6, 28); // v7: ink ellipse hatao
     addJar(g, "terrace", JAR_ANCHOR_LOCAL.x, JAR_ANCHOR_LOCAL.y, JAR_ANCHOR_LOCAL.z, { scale: 1 });
     addCollider("terrace", 0, 1.07, -0.6, 2.0, 2.15, 2.0);
-    floorDecal(g, 0, -0.6, 1.7, 1.7, "#141a2e", 0.4, 0.03);
+    floorDecal(g, 0, -0.6, 1.35, 1.35, "#2e2620", 0.18, 0.03); // AO warm halka (fix04)
     // instruments: armillary hero, gnomon (moved from jar hall), sighting tube
     place(A, g, "armillary", 3.2, -6.7, { s: 1.3, seed: 501 });
     addCollider("terrace", 3.2, 1.4, -6.7, 2.2, 2.8, 2.2);
@@ -3844,7 +4064,10 @@ export function buildEnvironment(
     tiledRoof(shed, 4.1, 3.9, 0.95, 2.9, 0);
     place(A, shed, "scrollShelf", -0.75, -0.85, { seed: 502 }).scale.setScalar(0.8);
     place(A, shed, "oilLamp", 0.85, 0.5, { seed: 503 });
-    sign(g, "靈臺", "LINGTAI · OBSERVATORY", -1.2, 3.6, -7.9, 3.1, 1.15, { bg: "#2e3448" });
+    // v6.1 fix11: board north parapet ke saamne, bara + posts (shot22/1
+    // sign sliver khatam). QA literal: HERO_SIGNS terrace center
+    // [78.0, 4.45, -10.5] size [3.6, 1.15]. (v8 agent02: y3.6->4.45, guard plume/spear se oopar)
+    sign(g, "靈臺", "LINGTAI · OBSERVATORY", -2.0, 4.45, -10.5, 3.6, 1.15, { bg: "#2e3448", posts: true });
     addCollider("terrace", -6.0, 1.6, -9.55, 3.4, 3.2, 3.4);
     // star map board against north parapet + desk/charts + water clock
     const mapBoard = grp(g, 5.9, 0, -10.25, -0.12);
@@ -3858,7 +4081,7 @@ export function buildEnvironment(
     place(A, g, "waterBowl", 1.95, -3.15, { seed: 506 }); // stars reflected
     place(A, g, "brazier", -5.8, -2.6, { seed: 507 });
     place(A, g, "pineTree", 6.35, -9.55, { s: 0.95, seed: 508 });
-    place(A, g, "courtBanner", 6.55, -5.4, { s: 0.9, seed: 509 });
+    place(A, g, "courtBanner", 6.55, -5.4, { s: 0.8, seed: 509 }); // v7 agent04: ending crop margin (position same)
     place(A, g, "stoneLantern", -6.6, 2.6, { seed: 510 });
     place(A, g, "stoneLantern", 6.6, 2.6, { seed: 511 });
     for (const [lx, lz, ls] of [[-4.5, -3, 512], [4.5, -3, 513], [0.6, -8.9, 514]] as const) {
@@ -3900,8 +4123,8 @@ export function buildEnvironment(
     }
     skyProps(g, 530); // night clouds drift over the terrace
     scatterFloor(g, 531, 14.4, 3.1, -10.4, 45);
-    lowFg(g, 532);
-    // ending hero framing: warm lantern avenue + pale inlay path lead the eye
+    lowFg(g, 532, true); // soft (fix04: centre disc delete)
+    // ending hero framing: warm lantern avenue leads the eye
     // from the south slab to the anchor jar (x0,z-0.6); props flank the acting
     // lane (|x|>=2.5) or lie flat, so finale figures stay unobstructed
     for (const [lx, lz, ls] of [[-2.7, -2.3, 550], [2.7, -2.3, 551],
@@ -3910,14 +4133,7 @@ export function buildEnvironment(
       floorDecal(g, lx, lz, 1.35, 1.35, "#f0a84e", 0.34);
       ball(g, 0.14, basic("#ffd98a", 0.97), lx, 1.0, lz + 0.16, 1, 1, 0.5).castShadow = false;
     }
-    for (let i = 0; i < 5; i++) { // flat path slabs, foreground -> jar plinth
-      const slab = box(g, 1.5 - i * 0.08, 0.045, 0.62, texMat("paving", TEX.paving(), 2, 1),
-        (i % 2 ? 0.14 : -0.14), 0.015, 2.35 - i * 1.18, (i % 2 ? -0.05 : 0.05), i === 4);
-      slab.castShadow = false;
-      for (const sx of [-1, 1])
-        ball(g, 0.075, basic("#e8c87a", 0.95), sx * 0.95, 0.07, 2.35 - i * 1.18)
-          .castShadow = false; // gilt path studs
-    }
+    // v6.1 fix04: brick path slabs + gilt studs DELETE (caption band square)
     place(A, g, "hangingLantern", -4.6, 2.9, { y: 4.3, s: 1.2, seed: 560 }); // top-corner frame
     place(A, g, "hangingLantern", 4.6, 2.9, { y: 4.3, s: 1.2, seed: 561 });
     practical(g, 0, 2.6, -2.4, "#ffca7a", 20, 0.1, 1.1); // hero pool over path/jar
@@ -3995,7 +4211,7 @@ export function buildEnvironment(
     }
     if (A.bellows) {
       // v5 agent09: pose-synced pump, phase frac((frame/30+4.3)/1.25)
-      const work = smooth(327, 345, frame) * (1 - smooth(378, 396, frame));
+      const work = smooth(327, 345, frame) * (1 - smooth(543, 561, frame)); // pumps shots 6-8 (agent02)
       const bp = ((frame / 30 + 4.3) / 1.25) % 1;
       const push = bp < 0.14 ? 0 : bp < 0.38 ? (bp - 0.14) / 0.24 : bp < 0.62 ? 1 : bp < 0.86 ? 1 - (bp - 0.62) / 0.24 : 0;
       A.bellows.rotation.z = -0.16 + 0.20 * push * work - 0.04 * (1 - work);
@@ -4037,37 +4253,107 @@ export function buildEnvironment(
       A.unveilCloth.rotation.set(c.rot[0], c.rot[1], c.rot[2]);
       A.unveilCloth.scale.set(c.scale[0], c.scale[1], c.scale[2]);
     }
-    { // floor-light draw f1365-1405, hold, off f1428
+    { // floor-light: ball/toad origin se draw f1365-1405, hold, off f1428
+      // (v7 agent06: origin wazeh, soft gradient, tail dissolve)
       const draw = smooth(1365, 1405, frame);
       const on = frame >= 1365 && frame < 1428;
-      A.floorLine.forEach((seg, i) => { seg.visible = on && i < draw * A.floorLine.length; });
-      if (A.floorHead) {
+      const holdDecay = 1 - 0.30 * smooth(1413, 1427, frame);
+      const paint = (list: THREE.Object3D[]) => list.forEach((seg, i) => {
+        const reveal = Math.max(0, Math.min(1, draw * list.length - i));
+        seg.visible = on && reveal > 0;
+        ((seg as THREE.Mesh).material as THREE.MeshBasicMaterial).opacity =
+          (seg.userData.baseOpacity as number) * holdDecay * (0.35 + 0.65 * reveal);
+      });
+      paint(A.floorHalo); paint(A.floorLine);
+      if (A.floorOrigin) {
+        A.floorOrigin.visible = on;
+        // pehle ball garam hota hai (f1365-1375), phir lakeer nikalti hai;
+        // hold mein halka sa baqi, f1427 tak thanda
+        (A.floorOrigin.material as THREE.MeshBasicMaterial).opacity =
+          0.35 * smooth(1365, 1375, frame) * (1 - 0.45 * smooth(1405, 1427, frame));
+      }
+      if (A.floorHead && A.floorCurve) {
         A.floorHead.visible = on;
         const hp = Math.min(1, draw);
-        A.floorHead.position.set(-2.25 + 1.54 * hp, 0.04 + 0.36 * hp * hp, 0.70 - 0.89 * hp);
-        const hs = 1 + 0.35 * Math.sin(t * 6) * smooth(1405, 1413, frame);
+        const p = A.floorCurve.getPoint(hp);
+        A.floorHead.position.set(p.x, p.y, p.z);
+        const settle = smooth(1405, 1420, frame);
+        const hs = (1 - 0.45 * hp)
+          * (1 + 0.12 * Math.sin(t * 3.2) * smooth(1405, 1413, frame))
+          * (1 - 0.40 * settle);
         A.floorHead.scale.set(hs, hs, hs);
+        (A.floorHead.material as THREE.MeshBasicMaterial).opacity =
+          0.95 * (0.25 + 0.75 * smooth(1365, 1378, frame))
+          * (1 - 0.70 * hp) * (1 - 0.55 * settle);
       }
     }
     if (A.about400Sign) // shot17 (f1206-1287) only: board would crop (agent05)
       A.about400Sign.visible = !(frame >= 1206 && frame < 1287);
+    if (A.mapBoard) // shots16-17: board aadha crop + horse ke peeche tha (v8 agent04)
+      A.mapBoard.visible = !(frame >= 1131 && frame < 1287); // shot18 line-draw par reveal
+    if (A.eastMarketSign) // shot14 CU (f948-1032): raised board half-crops (agent10)
+      A.eastMarketSign.visible = !(frame >= 948 && frame < 1032);
     if (A.horse) {
       const h = messengerHorseAt(frame);
       A.horse.visible = h.visible;
       A.horse.position.set(h.x, h.y, h.z);
       A.horse.rotation.y = h.ry;
       const gallop = frame >= 1131 && frame < 1287;
-      // rotary gallop, 16f cycle: hind pair lands, then front pair;
-      // knee/hock folds only in swing (agent08). scene/rig MUST sync 16f.
+      // v6 agent07 P1 keyframed transverse gallop, 16f cycle (scene/rig MUST
+      // sync 16f + settle). v7 agent05 C: u=frame/16+LAND, u=0 landing =>
+      // footfall frac FN0.64 FF0.73 HN0.91 HF0.00, suspension frac
+      // 0.31-0.64, support 0.64-0.31. Stance u[0,0.31] linear planted
+      // sweep; knee/hock fold peaks mid-swing u0.48. Amp ramps with track
+      // speed; v7 agent05 E: cut se pehle zyada taper (1188-1206, -45%)
+      // taake shot16 end par gallop-in-place / peeche sarakna na lage.
       const settle = messengerHorseSettleAt(frame);
-      const OFF = [Math.PI + 0.50, Math.PI + 0.05, 0.45, 0.0];
+      const ampF = gallop
+        ? (0.45 + 0.55 * smooth(1131, 1168, frame)) * (1 - 0.45 * smooth(1188, 1206, frame))
+        : 0;
+      const LAND = [0.36, 0.27, 0.09, 0.0]; // FN FF HN HF landing offsets
+      // v7 agent05 D: stance sweep +-0.92, amp front 0.40 / hind 0.46,
+      // front knee stance mein seedha + swing fold gehra, hind hock angle.
+      const LEG_K: [number, number][] = [[0, 0.92], [0.31, -0.92], [0.45, -0.50], [0.62, 0], [0.82, 0.70], [1, 0.92]];
+      const KNEE_F: [number, number][] = [[0, -0.04], [0.12, 0.03], [0.31, -0.12], [0.48, -1.05], [0.68, -0.85], [0.88, -0.16], [1, -0.04]];
+      const KNEE_H: [number, number][] = [[0, 0.10], [0.15, 0.17], [0.31, 0.26], [0.48, 0.92], [0.68, 0.72], [0.88, 0.20], [1, 0.10]];
+      const kf = (keys: [number, number][], u: number, linearFirst = false) => {
+        let i = 0;
+        while (i < keys.length - 2 && u > keys[i + 1][0]) i++;
+        const [u0, v0] = keys[i], [u1, v1] = keys[i + 1];
+        let t = u1 > u0 ? (u - u0) / (u1 - u0) : 0;
+        if (!(linearFirst && i === 0)) t = t * t * (3 - 2 * t); // smooth swing
+        return v0 + (v1 - v0) * t;
+      };
       A.horseLegs.forEach((leg, i) => {
         const knee = A.horseKnees[i];
-        if (!gallop) { leg.rotation.z = 0; if (knee) knee.rotation.z = 0; return; }
-        const th = 2 * Math.PI * frame / 16 + OFF[i];
-        leg.rotation.z = Math.sin(th) * (i < 2 ? 0.52 : 0.58) * settle;
-        const fold = Math.pow(Math.max(0, Math.sin(th - 1.15)), 1.4);
-        if (knee) knee.rotation.z = (i < 2 ? -0.85 * fold - 0.06 : 0.70 * fold + 0.10) * settle;
+        const hoof = A.horseHooves[i];
+        if (!gallop) {
+          leg.rotation.z = 0; if (knee) knee.rotation.z = 0;
+          if (hoof) hoof.rotation.z = 0;
+          return;
+        }
+        const u = ((frame / 16 + LAND[i]) % 1 + 1) % 1; // u=0 landing
+        leg.rotation.z = kf(LEG_K, u, true) * (i < 2 ? 0.40 : 0.46) * ampF * settle;
+        if (knee) knee.rotation.z = kf(i < 2 ? KNEE_F : KNEE_H, u) * ampF * settle;
+        // v7 agent05 secondary: hoof pitch compensation (stance toe flat,
+        // swing pointed) — leg+knee angle ka 60% ulta
+        if (hoof) hoof.rotation.z =
+          Math.max(-0.5, Math.min(0.5, -(leg.rotation.z + (knee?.rotation.z ?? 0)))) * 0.6;
+      });
+      // spine flex/extend + lead roll, neck counter-pitch (2f lag), tail (3f)
+      // v7 agent05 C: pitch nose-up hind-support (frac ~0.95) par, phase
+      // -0.70 (purana -0.55 support mein ulta peak deta tha).
+      if (A.horseBody) {
+        A.horseBody.rotation.z = gallop ? 0.045 * Math.sin(2 * Math.PI * (frame / 16 - 0.70)) * settle : 0;
+        A.horseBody.rotation.x = gallop ? 0.018 * Math.sin(2 * Math.PI * frame / 16 + 0.4) * settle : 0;
+      }
+      if (A.horseNeck)
+        A.horseNeck.rotation.z = gallop ? 0.030 * Math.sin(2 * Math.PI * ((frame - 2) / 16 - 0.70)) * settle : 0;
+      if (A.horseTail)
+        A.horseTail.rotation.y = gallop ? 0.12 * Math.sin(2 * Math.PI * (frame - 3) / 16) * settle : 0;
+      // v7 agent05 A: rider tangen seat se lagged halka swing
+      A.riderLegs.forEach((l) => {
+        l.rotation.z = gallop ? 0.05 * Math.sin(2 * Math.PI * (frame / 16 - 0.47)) * settle : 0;
       });
     }
     for (const jar of jars) {

@@ -4,12 +4,14 @@
 // by length — cheval method); this file only draws it, so re-timing the film is a data change.
 // House style copied from eratosthenes/captions.tsx (itself cheval/captions.tsx), resized v5
 // (agent11: the old 132 px / centreY 1520 ink sat on the jar plaque, front toads and kneeling
-// feet at 8-10 s / 24 s / 45-47 s): Lilita One 112 px (sized to this film's widest card — see
-// CAP), fill #fbf7ef, 9 px #17161d outline, centreY 1568, 5-frame pop.
+// feet at 8-10 s / 24 s / 45-47 s; v8 agent08: 112 px / centreY 1568 ink still kissed the
+// shot-16 hoof and sat on CU hem/feet, so shrunk + dropped 24 px): Lilita One 100 px (sized
+// to this film's widest card — see CAP), fill #fbf7ef, 8 px #17161d outline, centreY 1592,
+// 5-frame pop.
 //
 // Placement never moves: one fixed centre for every word, so the eye never hunts and the caption
-// never jumps between shots. centreY 1568 (81.7% of 1920) is the framing.ts / camera.ts
-// CAPTION_BAND (y 0.775-0.845, x 0.15-0.85; real ink ~y 1518-1602) the 24 shots are composed
+// never jumps between shots. centreY 1592 (82.9% of 1920) is the framing.ts / camera.ts
+// CAPTION_BAND (y 0.79-0.85, x 0.15-0.85; real ink ~y 1547-1622) the 24 shots are composed
 // around — faces and readable props (dragon jaw, ball,
 // toad) sit in the upper two-thirds / on the look point, the band carries floor and foreground
 // blur. Do not chase a face or prop by moving the caption per shot; that trades a composed
@@ -17,8 +19,9 @@
 //
 // No freeze: words.ts leaves real gaps where the narration pauses (before f26, between lines,
 // after f1726). Frames outside a card's [a, b) draw nothing; a line's last word fades out over
-// its final frames and the next line's first word fades in with its pop, so silence is blank
-// rather than a stale word held on screen (the old "ball." froze for 71 frames).
+// 3 frames and the next line's first word is solid on onset (pop only), so silence is blank
+// rather than a stale word held on screen (the old "ball." froze for 71 frames). v6.1 fix03:
+// fadeIn 0 (line-start solid onset par), fadeOut 3 — ghost words khatam.
 //
 // The word is drawn as flat ink-outlined type to match the world: off-white fill, a thick dark outline in the same
 // near-black the ink pass uses, and a hard offset shadow (no blur) so the card reads over both the bright market
@@ -47,18 +50,18 @@ const smooth = (x: number) => {
 };
 
 const CAP = {
-  size: 112,     // widest card "open-mouthed" is 6.395 em = 716 px at this size; with stroke/pop
-                 // ~745 px (x 0.155-0.845), so long words stop reaching the plaque/toad at the
-                 // frame edges (v5 agent11). Verified against the font file.
-  stroke: 9,
+  size: 100,     // widest card "open-mouthed" ~628 px at this size (x 0.209-0.791; pop peak
+                 // x 0.197-0.803), so long words stop reaching the plaque/toad at the frame
+                 // edges (v8 agent08, measured against the font file).
+  stroke: 8,
   ink: "#17161d",
   fill: "#fbf7ef",
-  centreY: 1568, // 81.7% of 1920, fixed for every word: ink ~y 1518-1602 (0.791-0.834), below
-                 // the 0.775 caption-band guard line, descenders still ~28 px above the
-                 // 1080x1920 platform UI strips (~1630+)
+  centreY: 1592, // 82.9% of 1920, fixed for every word: ink ~y 1547-1622 (0.806-0.845), below
+                 // the 0.79 caption-band guard line; descenders ~1623, only ~7 px above the
+                 // 1080x1920 platform UI strips (~1630+) — do not drop further (v8 agent08)
   pop: 5,        // frames the pop takes to settle (shortened on cards too brief to finish it)
-  fadeIn: 5,     // opacity ramp when a word follows a pause, matched to the pop so it cannot jump in
-  fadeOut: 8,    // opacity ramp at a line's end, finishing as the card's b passes into the pause
+  fadeIn: 0,     // v6.1 fix03: line-start word onset frame se solid (fadeIn 5 ghost banata tha)
+  fadeOut: 3,    // opacity ramp at a line's end, finishing as the card's b passes into the pause
 };
 
 export const WordCaptions: React.FC = () => {
@@ -95,19 +98,17 @@ export const WordCaptions: React.FC = () => {
   // settle out of a small, slightly overshooting pop rather than sliding in: the word is readable from frame 1
   const scale = 0.9 + 0.1 * smooth(k) + 0.04 * Math.sin(Math.PI * k);
   const rise = (1 - smooth(k)) * 12;
-  // Fades only at pause boundaries — mid-line word swaps stay instant and
-  // full-opacity (house style). Position/scale are untouched by the fades,
-  // so a line ends and the next begins with no positional jump.
-  const prev = CARDS[idx - 1];
+  // Fade sirf line-end par (fadeOut 3f) — line-start aur mid-line swaps
+  // instant full-opacity hain (v6.1 fix03: fadeIn 0, ghost words khatam;
+  // pop pehle se softening deta hai). Position/scale untouched, koi jump nahi.
   const next = CARDS[idx + 1];
   let opacity = 1;
-  if (!prev || prev.b < card.a) opacity *= smooth((age + 1) / Math.min(CAP.fadeIn, Math.max(1, card.b - card.a - 2))); // visible on the onset frame itself
   if (!next || next.a > card.b) opacity *= 1 - smooth((f - (card.b - CAP.fadeOut)) / CAP.fadeOut);
   return (
     <AbsoluteFill style={{ pointerEvents: "none" }}>
       <div
         style={{
-          position: "absolute", top: CAP.centreY - 92, left: 48, right: 48, height: 184,
+          position: "absolute", top: CAP.centreY - 82, left: 48, right: 48, height: 164,
           display: "flex", alignItems: "center", justifyContent: "center",
         }}
       >

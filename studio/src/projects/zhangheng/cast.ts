@@ -9,7 +9,7 @@
 // crown, above the brow line (~0.285*HH; shock-brow arcs ~0.20*HH), and two-hand props top out below
 // the chin at carry=1 — brows/eyes/mouth are never covered by hair, headgear or held props.
 // Per-character default fat/expr live in each make() `ex` arg; scene opts override them.
-import { Pen, bodyFront, headBlob, blobPts, mix, shade, mul } from "./toon";
+import { Pen, bodyFront, headBlob, blobPts, mix, shade, mul, INK } from "./toon";
 import type { FrontOpts, Outfit } from "./toon";
 type P2 = [number, number];
 /** mirrors toon.ts BUILD exactly (make() anchors must match bodyFront) */
@@ -24,6 +24,8 @@ const BU = {
 export type Bone = "head" | "torso" | "handR" | "handL" | "hands" | "legs";
 export type Ctx = { p: Pen; cx: number; u: number; W: number; HH: number; hc: number; chin: number; crown: number; torsoBot: number; Ta: number; light: number; ow: number;
   H: ReturnType<typeof headBlob>; hp: P2[]; tp: P2[]; hR: P2; hL: P2; handR: number; bone: (b: Bone, fn: () => void) => void;
+  /** solved elbow anchors (wideSleeves bell forearm ke saath, fix09) + outfit skin (hands) */
+  eR: P2; eL: P2; skin: string;
   /** two-hand prop anchor: centre only when both hands hold; otherwise follows the holding hand (weighted, smooth) */
   handsPt: P2;
   /** resolved opts (prop states: founderTool/apprenticeProp/teaStream/hoeRest) */
@@ -32,7 +34,19 @@ const rotPt2 = (q: P2, a: number, c: P2): P2 => [c[0] + (q[0] - c[0]) * Math.cos
 const box = (p: Pen, x0: number, y0: number, x1: number, y1: number, f: string, ol: number) => p.poly([[x0, y0], [x1, y0], [x1, y1], [x0, y1]], f, ol);
 const topCap = (c: Ctx, cut: number, s: number) => c.hp.filter(([, y]) => y < cut).map(([x, y]) => [300 + (x - 300) * s, c.hc + (y - c.hc) * s] as P2);
 const capDraw = (c: Ctx, pts: P2[], col: string, ol = c.ow * 0.85) => { c.p.shadedFill(pts, col, mul(col, [0.62, 0.62, 0.7]), c.light, c.H.a, 0.35); c.p.poly(pts, null, ol); };
-const hands = (c: Ctx) => { c.p.dot(c.hR[0], c.hR[1], c.handR); c.p.dot(c.hL[0], c.hL[1], c.handR); };
+/** skin hands sab se upar (sleeves -> props -> hands): ink rim + skin + thumb.
+ *  Pehle INK dot tha — sleeve blob ke centre mein button parha jata tha (fix09). */
+const hands = (c: Ctx) => {
+  const hs = mul(c.skin, [0.88, 0.78, 0.74]); // v8 agent06: shaded skin, bloom threshold se neeche
+  for (const [h, side] of [[c.hL, -1], [c.hR, 1]] as const) {
+    c.p.dot(h[0], h[1], c.handR + 1.8 * c.u, INK);
+    c.p.dot(h[0], h[1], c.handR * 1.12, hs);
+    c.p.dot(h[0] - side * c.handR * 0.8, h[1] - c.handR * 0.3, c.handR * 0.55 + 1.2 * c.u, INK);
+    c.p.dot(h[0] - side * c.handR * 0.8, h[1] - c.handR * 0.3, c.handR * 0.55, hs); // thumb
+    for (const k of [-0.3, 0.25]) // finger ticks (toon wale cast disc ke neeche dab jate thay)
+      c.p.stroke([[h[0] - side * c.handR * 0.15, h[1] + k * c.handR], [h[0] - side * c.handR * 0.95, h[1] + k * c.handR - c.handR * 0.22]], 1.8 * c.u);
+  }
+};
 /** Han cross-collar (jiaoling youren): cream inner V + diagonal lapel + trim, clipped to torso, torso bone. */
 const crossCollar = (c: Ctx, inner: string, lapel: string, trim: string) => {
   const { p, u, cx } = c, y0 = c.chin - 0.02 * c.HH, y1 = c.torsoBot - 0.18 * c.HH;
@@ -46,7 +60,7 @@ const crossCollar = (c: Ctx, inner: string, lapel: string, trim: string) => {
 };
 /** waist sash/belt band + centre buckle/plaque + hanging ends, torso bone. */
 const sash = (c: Ctx, col: string, buckle: string, dy = 0.22) => {
-  const { p, u, cx } = c, y = c.torsoBot - dy * c.HH;
+  const { p, u, cx } = c, y = c.torsoBot - (dy - 0.06 * (c.opts.bowK ?? 0)) * c.HH;
   p.clip(c.tp, () => p.band([[cx - c.Ta, y], [cx + c.Ta, y]], col, 0.11 * c.HH, 1.8 * u));
   box(p, cx - 11 * u, y - 8 * u, cx + 11 * u, y + 8 * u, buckle, 2 * u);
   p.poly([[cx + 0.55 * c.Ta, y + 4 * u], [cx + 0.72 * c.Ta, y + 4 * u], [cx + 0.68 * c.Ta, y + 0.34 * c.HH], [cx + 0.52 * c.Ta, y + 0.3 * c.HH]], col, 1.8 * u);
@@ -54,7 +68,7 @@ const sash = (c: Ctx, col: string, buckle: string, dy = 0.22) => {
 };
 /** long robe skirt trapezoid over legs (male Han robe), hem band + fold lines, torso bone. */
 const robeSkirt = (c: Ctx, col: string, hem: string, len = 0.95) => {
-  const { p, u, cx } = c, y0 = c.torsoBot - 0.16 * c.HH, y1 = Math.min(940, c.torsoBot + len * c.HH);
+  const { p, u, cx } = c, y0 = c.torsoBot - (0.16 - 0.12 * (c.opts.bowK ?? 0)) * c.HH, y1 = Math.min(940, c.torsoBot + len * c.HH);
   const pts: P2[] = [[cx - 0.82 * c.Ta, y0], [cx + 0.82 * c.Ta, y0], [cx + 1.02 * c.Ta, y1], [cx - 1.02 * c.Ta, y1]];
   p.gradFill(pts, col, mul(col, [0.64, 0.66, 0.74]), c.light); p.poly(pts, null, c.ow * 0.9);
   p.clip(pts, () => {
@@ -62,14 +76,27 @@ const robeSkirt = (c: Ctx, col: string, hem: string, len = 0.95) => {
     for (const k of [-0.5, -0.18, 0.18, 0.5]) p.stroke([[cx + k * c.Ta, y0 + 0.1 * c.HH], [cx + k * 1.25 * c.Ta, y1 - 0.14 * c.HH]], 1.6 * u, shade(col, 0.72));
   });
 };
-/** wide hanging Han sleeve bells at both wrists (hand bones, so cuffs track carry/reach/swing). */
+/** wide Han sleeve bells (v6.1 fix09): pehle har wrist par fixed ellipse blob
+ *  tha (official 140x218) jo torso/collar/sash/waist-hinge dhak deta tha.
+ *  Ab forearm ke saath bell polygon: elbow anchor se cuff tak, torso frame
+ *  mein (anchors solved hain, hand-bone rotation elbow ko detach karti).
+ *  Cuff chhota (15/7), haath skin mein cuff ke upar hands() se aata hai. */
 const wideSleeves = (c: Ctx, col: string, cuff: string, s = 1) => {
   const { p, u } = c;
-  for (const [bone, h, side] of [["handR", c.hR, 1], ["handL", c.hL, -1]] as const)
-    c.bone(bone, () => {
-      p.ell(h[0] - side * 8 * u, h[1] - 10 * u, 27 * s * u, 42 * s * u, col, c.ow * 0.75, 0, 360, side * 14);
-      p.ell(h[0] - side * 4 * u, h[1] + 20 * u, 22 * s * u, 10 * s * u, cuff, 2 * u, 0, 360, side * 14);
-    });
+  for (const [e, h, side] of [[c.eR, c.hR, 1], [c.eL, c.hL, -1]] as const) {
+    const pts: P2[] = [
+      [e[0] - side * 4 * u, e[1] - 10 * u],
+      [h[0] - side * 26 * s * u, h[1] - 30 * u],
+      [h[0] + side * 12 * u, h[1] + 14 * u],
+      [h[0] - side * 20 * s * u, h[1] + 24 * u],
+      [e[0] + side * 12 * u, e[1] + 16 * u],
+    ];
+    p.poly(pts, col, c.ow * 0.75);
+    for (const k of [0.35, 0.65]) // fold strokes elbow -> cuff
+      p.stroke([[e[0] + side * (k * 8 - 2) * u, e[1] + 2 * u],
+        [h[0] - side * (26 * s - k * 18) * u, h[1] + 16 * u]], 1.8 * u, shade(col, 0.78));
+    p.ell(h[0] - side * 6 * u, h[1] + 3 * u, 10 * s * u, 5.5 * s * u, cuff, 2 * u, 0, 360, side * 14);
+  }
 };
 /** hair cap + centre parting (head bone). */
 const hairCap = (c: Ctx, col: string, cut = 0.3) => {
@@ -118,7 +145,9 @@ const make = (o: Outfit, seed: number, pre?: (c: Ctx) => void, post?: (c: Ctx) =
   const holdLK = clamp(O.holdL ?? carryK, 0, 1), holdRK = clamp(O.holdR ?? carryK, 0, 1);
   const yaw = clamp(O.neckYaw ?? 0, -1, 1), pitch = clamp(O.neckPitch ?? 0, -45, 45), bendK = clamp(O.bend ?? 0, -60, 60);
   const swingK = clamp(O.armSwing ?? 1, 0, 2.5);
-  const bendSin = Math.sin(rad(bendK)), viewerK = 1 + 0.07 * bendSin;
+  // v7 agent07 3a bowK mirror (toon.ts bodyFront lafz-ba-lafz; bowK=0 purana exact)
+  const bowK = clamp(O.bowK ?? 0, 0, 1), bendEff = bendK + 32 * bowK;
+  const bendSin = Math.sin(rad(bendEff)), viewerK = 1 + (0.07 + 0.06 * bowK) * bendSin;
   const H0 = headBlob(seed, B.a * (1 + 0.1 * fatK) * viewerK, facing);
   const baseB = H0.b / ((1 + 0.1 * fatK) * viewerK);
   const Hbody = { ...H0, b: baseB * (1 + 0.04 * fatK) * viewerK };
@@ -128,12 +157,12 @@ const make = (o: Outfit, seed: number, pre?: (c: Ctx) => void, post?: (c: Ctx) =
     : mode === "stand" ? stanceK * 0.008 * tall * Math.cos(2 * two * phase) : 0;
   const torsoBot = mode === "sit" ? sole - 0.2 * HH : sole - B.legs * HH + bob;
   const hipY = torsoBot - 0.12 * HH;
-  const squash = Math.cos(rad(bendK)), cx0 = 300 - bendSin * 20 * u;
+  const squash = Math.cos(rad(bendEff)), cx0 = 300 - bendSin * (20 * (1 - bowK) + 4 * bowK) * u;
   const chin = hipY + (torsoBot - B.torso * HH - hipY) * squash;
   const hcBody = chin - Hbody.b * (0.35 + 0.65 * squash), crownBody = hcBody - Hbody.b;
   const sway = mode === "march" ? 1.6 * Math.sin(two * phase) : mode === "stroll" ? 1.0 * Math.sin(two * phase)
     : mode === "stand" ? stanceK * 1.1 * Math.sin(two * phase) : 0;
-  const A = (O.tilt ?? 0) + sway + bendK * 0.16;
+  const A = (O.tilt ?? 0) + sway + bendK * 0.16 * (1 - bowK); // v7 agent07 3b mirror
   const T = { a: (((B.tw / 2) * W) / 1.06) * (1 + 0.38 * fatK) * viewerK, b: 0.5 * (torsoBot - (chin - 0.25 * HH)), nTop: 2.2, nBot: 2.6,
     egg: (o.build === "stout" ? 0.17 : 0.12) + 0.12 * fatK, asym: 0.04 * facing, rot: 0, noise: 0.006, seed: seed + 7 };
   const tcx = cx0 + 3 * u * facing, tcy = torsoBot - T.b;
@@ -201,7 +230,7 @@ const make = (o: Outfit, seed: number, pre?: (c: Ctx) => void, post?: (c: Ctx) =
   // head local frame: callbacks draw around x=300, so the head bone also carries the (headCx-300) centre shift
   const pitchSin = Math.sin(rad(pitch));
   const neckBase: P2 = [cx0, chin + 0.08 * HH];
-  const Ah = A + (O.headTilt ?? 0) + pitch * 0.3;
+  const Ah = A + (O.headTilt ?? 0) + pitch * (0.04 + 0.02 * bowK); // v7 agent07 3b mirror
   const headCx = cx0 + yaw * 9 * u, hc = hcBody + pitchSin * 0.13 * HH;
   const H = { ...Hbody, a: Hbody.a * (1 - 0.07 * Math.abs(yaw)),
     b: Hbody.b * (1 - 0.1 * Math.max(0, pitchSin) + 0.03 * Math.max(0, -pitchSin)), asym: Hbody.asym + 0.1 * yaw };
@@ -236,8 +265,11 @@ const make = (o: Outfit, seed: number, pre?: (c: Ctx) => void, post?: (c: Ctx) =
     legs: null }; // legs are drawn unrotated in bodyFront: leg-attached items (trouser cuffs) stay planted
   const bone = (b: Bone, fn: () => void) => { const prev = p.rot; p.rot = rots[b]; fn(); p.rot = prev; };
   const c: Ctx = { p, cx: tcx, u, W, HH, hc, chin, crown, torsoBot, Ta: T.a, light, ow: 5 * u, H,
-    hp: blobPts(300, hc, H), tp: blobPts(tcx, tcy, T), hR: armR[2], hL: armL[2], handR: 5.5 * u * (1 + 0.25 * fatK), bone, handsPt, opts: O };
-  p.rot = null; p.ell(300, 972, 112, 13, "rgba(36,23,38,0.2)", 0);
+    hp: blobPts(300, hc, H), tp: blobPts(tcx, tcy, T), hR: armR[2], hL: armL[2], handR: 5.5 * u * (1 + 0.25 * fatK), bone, handsPt, opts: O,
+    eR: armR[1], eL: armL[1], skin: o.skin ?? "#f2c79b" };
+  // v7 fix2 B: mounted (rideK) card ka ground shadow ghore ke neeche
+  // latakta tha — saddle par shadow nahi.
+  p.rot = null; if ((O.rideK ?? 0) <= 0.5) p.ell(300, 972, 112, 13, "rgba(36,23,38,0.2)", 0);
   p.rot = headRot; pre?.(c); p.rot = null;
   bodyFront(p, o, { ...O, seed, light });
   p.rot = torsoRot;
@@ -259,7 +291,7 @@ export const CAST = {
       const bx = c.cx - 0.42 * c.Ta, by = c.chin + 0.52 * c.HH;
       p.ell(bx, by, 13 * u, 13 * u, "#d9a441", 2.2 * u); p.ell(bx, by, 9 * u, 5 * u, null, 1.8 * u, 0, 360, -30);
       p.ell(bx, by, 5 * u, 9 * u, null, 1.8 * u, 0, 360, 25); p.dot(bx, by, 3 * u, "#7a2436");
-      wideSleeves(c, "#2b3a7d", "#e9e2cf");
+      wideSleeves(c, "#2b3a7d", "#a98a54");
       c.bone("head", () => { thinBeard(c, "#211d28", 1.05, 0.95); cheeks(c, "rgba(232,163,126,0.35)");
         for (const s of [-1, 1]) p.ell(300 + s * 0.98 * c.H.a, c.hc + 0.08 * c.HH, 6 * u, 9 * u, "#f2c79b", 2 * u); // ears (listen beat)
         hairCap(c, "#1c1a22", 0.2);
@@ -299,7 +331,7 @@ export const CAST = {
       pendant(c, 1, "#c0353a", "#9fd8c0");
       // hem wave band
       p.band([[c.cx - 0.55 * c.W, 872], [c.cx + 0.55 * c.W, 872]], "#e8b83a", 6 * u, 1.4 * u);
-      wideSleeves(c, "#a6192e", "#e8b83a", 1.15);
+      wideSleeves(c, "#a6192e", "#a8742a", 1.15);
       c.bone("head", () => { cheeks(c, "rgba(232,154,122,0.45)"); hairCap(c, "#241a20", 0.2);
         // mian crown board + gold rim + finial + ear covers
         const bw = 1.12 * c.H.a, ty = c.crown - 26 * u;
@@ -329,7 +361,7 @@ export const CAST = {
     (c) => { const { p, u } = c;
       robeSkirt(c, "#6b2d5b", "#d9a441", 1.0); crossCollar(c, "#f2e3c6", "#6b2d5b", "#d9a441");
       sash(c, "#2e1f1a", "#3f8f6f"); pendant(c, 1, "#a63a4a", "#3f8f6f");
-      wideSleeves(c, "#6b2d5b", "#f2e3c6", 1.1);
+      wideSleeves(c, "#6b2d5b", "#b08d57", 1.1);
       c.bone("head", () => { cheeks(c, "rgba(217,119,87,0.4)"); p.ell(300, c.hc + 0.12 * c.HH, 9 * u, 8 * u, "#d97757", 1.6 * u); // drinker's nose, clear of laugh mouth
         for (const s of [-1, 1]) p.stroke([[300 + s * 8 * u, c.hc - 0.22 * c.HH - (s < 0 ? 5 * u : 0)], [300 + s * 30 * u, c.hc - 0.26 * c.HH - (s < 0 ? 5 * u : 0)]], 7 * u, "#2b211c"); // bushy brows, one raised
         const cap = topCap(c, c.crown + 0.2 * c.HH, 1.05); capDraw(c, cap, "#17131c"); // above bushy brows
@@ -392,35 +424,47 @@ export const CAST = {
           p.ell(gx, gy - 34 * u, 34 * u, 9 * u, "#241c18", 2.2 * u);
           p.ell(gx, gy - 35 * u, 27 * u, 6 * u, "#ff8a2a", 0); // molten surface
           p.ell(gx - 8 * u, gy - 36 * u, 12 * u, 3.4 * u, "#ffd23a", 0);
+          p.arc(gx, gy - 34 * u, 31 * u, 7.5 * u, 185, 355, 2.4 * u, "#8a6a4a"); // rim highlight: pot ka munh parha jaye (fix02)
           for (const sd of [-1, 1]) p.band([[gx + sd * 30 * u, gy - 6 * u], [gx + sd * 52 * u, gy + 10 * u]], "#5a4a3a", 6 * u, 1.6 * u, "round"); // handles to fists (hold 0.82/0.82 grip)
           if (tiltK > 0.25) { // molten stream: lip final pos se world-vertical
-            const sx2 = gx + 36 * u, sy2 = gy - 30 * u, len = (30 + 70 * tiltK) * u;
+            const sx2 = gx + 36 * u, sy2 = gy - 30 * u, len = (55 + 115 * tiltK) * u; // fix02: ~0.33m bench mould tak
             const boneRot = p.rot; // [angle, cx, cy, dx, dy] hands bone ka total
             const lip = boneRot ? rotPt2([sx2, sy2], boneRot[0], [boneRot[1], boneRot[2]]) : [sx2, sy2] as P2;
             if (boneRot && boneRot.length > 4) { lip[0] += boneRot[3]; lip[1] += boneRot[4]; }
             p.rot = null; // counter-rotation: stream gravity mein hai, bone mein nahi
-            p.stroke([[lip[0], lip[1]], [lip[0] + 8 * u, lip[1] + len]], 5 * u, "#ff8a2a");
-            p.stroke([[lip[0], lip[1]], [lip[0] + 8 * u, lip[1] + len]], 2 * u, "#ffd23a");
-            for (const [dx, dy] of [[13, 0.55], [4, 0.8], [16, 0.95]] as const) p.dot(lip[0] + dx * u, lip[1] + len * dy, 2.6 * u, "#ffb02a"); // sparks
+            // v6.1 fix02: stream 13u/6u (orange slab par ghayb thi), sparks 5.5u, end splash
+            p.stroke([[lip[0], lip[1]], [lip[0] + 8 * u, lip[1] + len]], 13 * u, "#ff8a2a");
+            p.stroke([[lip[0], lip[1]], [lip[0] + 8 * u, lip[1] + len]], 6 * u, "#ffd23a");
+            for (const [dx, dy] of [[15, 0.55], [5, 0.8], [18, 0.95]] as const) p.dot(lip[0] + dx * u, lip[1] + len * dy, 5.5 * u, "#ffb02a"); // sparks
+            p.ell(lip[0] + 8 * u, lip[1] + len, 16 * u, 5 * u, "#ffb02a", 0); // splash pool par
+            p.ell(lip[0] + 8 * u, lip[1] + len, 8 * u, 2.6 * u, "#ffd23a", 0);
             p.rot = boneRot;
           }
         });
         hands(c); return;
       }
-      // hammer, right fist (handR bone)
+      // hammer, right fist (handR bone) — v6 agent02: handle lamba
+      // (62u->88u) + head 46u->58u wide, still mein silhouette parha jaye
       const [hx, hy] = c.hR;
       c.bone("handR", () => {
-        p.band([[hx, hy + 16 * u], [hx + 14 * u, hy - 62 * u]], "#8a5a34", 6 * u, 1.6 * u, "round");
-        p.poly([[hx - 8 * u, hy - 78 * u], [hx + 38 * u, hy - 72 * u], [hx + 36 * u, hy - 50 * u], [hx - 6 * u, hy - 56 * u]], "#4b4f57", 2.4 * u);
-        p.stroke([[hx + 34 * u, hy - 72 * u], [hx + 34 * u, hy - 52 * u]], 4 * u, "#8b9099");
+        p.band([[hx, hy + 18 * u], [hx + 18 * u, hy - 88 * u]], "#8a5a34", 7 * u, 1.6 * u, "round");
+        p.poly([[hx - 12 * u, hy - 104 * u], [hx + 46 * u, hy - 96 * u], [hx + 44 * u, hy - 72 * u], [hx - 10 * u, hy - 78 * u]], "#4b4f57", 2.6 * u);
+        p.stroke([[hx + 41 * u, hy - 95 * u], [hx + 41 * u, hy - 74 * u]], 5 * u, "#8b9099");
+        p.stroke([[hx - 6 * u, hy - 99 * u], [hx + 38 * u, hy - 92 * u]], 3 * u, "#6a707c");
+        // v7 agent10: sparks sirf strike plateau par (rendered propTiltR>=64;
+        // light plateau 66.1, transition/recover mein nahi) — contact ka saboot.
+        if ((c.opts.propTiltR ?? 0) >= 64)
+          for (const [dx, dy] of [[20, -6], [16, 8], [6, 18], [-8, 14], [22, 4]] as const)
+            p.stroke([[hx + 40 * u, hy - 88 * u], [hx + (40 + dx) * u, hy + (-88 + dy) * u]], 3 * u, "#ffd23a");
       });
-      // long tongs, left fist (handL bone): two arms, rivet, curved jaws, heat tint
+      // tongs, left fist (handL bone): fix02 chhoti (88u->62u) taake hammer
+      // se alag parhe — workpiece pakdi hui, do barabar lakeerein nahi.
       const [tx2, ty2] = c.hL;
       c.bone("handL", () => {
-        for (const s of [-1, 1]) p.band([[tx2 + s * 4 * u, ty2 + 18 * u], [tx2 - 34 * u + s * 7 * u, ty2 - 88 * u]], "#3c4048", 4.6 * u, 1.4 * u, "round");
-        p.dot(tx2 - 20 * u, ty2 - 42 * u, 4 * u, "#6a707c");
-        p.stroke([[tx2 - 41 * u, ty2 - 88 * u], [tx2 - 30 * u, ty2 - 100 * u]], 4.4 * u, "#7a4a3a");
-        p.stroke([[tx2 - 27 * u, ty2 - 88 * u], [tx2 - 30 * u, ty2 - 100 * u]], 4.4 * u, "#7a4a3a");
+        for (const s of [-1, 1]) p.band([[tx2 + s * 4 * u, ty2 + 18 * u], [tx2 - 24 * u + s * 6 * u, ty2 - 62 * u]], "#3c4048", 4.6 * u, 1.4 * u, "round");
+        p.dot(tx2 - 14 * u, ty2 - 30 * u, 4 * u, "#6a707c");
+        p.stroke([[tx2 - 30 * u, ty2 - 62 * u], [tx2 - 21 * u, ty2 - 74 * u]], 4.4 * u, "#7a4a3a");
+        p.stroke([[tx2 - 18 * u, ty2 - 62 * u], [tx2 - 21 * u, ty2 - 74 * u]], 4.4 * u, "#7a4a3a");
       });
       hands(c); }, { expr: "focused", fat: 0.55 }),
 
@@ -447,6 +491,27 @@ export const CAST = {
           p.arc(300 + s * 0.72 * c.H.a, c.crown + 0.2 * c.HH, 13 * u, 9 * u, 0, 180, 3.6 * u, "#c0353a");
           p.stroke([[300 + s * 0.86 * c.H.a, c.crown + 0.24 * c.HH], [300 + s * 0.98 * c.H.a, c.crown + 0.44 * c.HH]], 3 * u, "#a02a30");
         } });
+      // v6 agent04 bellows handle contact: apprenticeProp "none" par
+      // haath khaali thay, pump hawa mein parhta tha. Ab lakri ka
+      // handle bar dono mutthiyon (hL/hR exact anchors, torso frame)
+      // se guzarta hai + neeche bellows top-board ka kinara/straps —
+      // env board jahan bhi ho, haath-handle contact still mein hai.
+      // Wipe beat (reach -0.88, haath maathe par) par bar ek haath se
+      // latka rehta hai, maathe tak nahi khinchta.
+      if (c.opts.apprenticeProp === "none" && Math.abs(c.opts.reach ?? 0) < 0.5) {
+        const [lx, ly] = c.hL, [rx2, ry2] = c.hR, mx = c.handsPt[0], my = c.handsPt[1];
+        for (const s of [-1, 1]) // straps bar se board tak
+          p.band([[mx + s * 14 * u, my + 4 * u], [mx + s * 52 * u, my + 58 * u]], "#5e4526", 4.6 * u, 1.4 * u, "round");
+        p.ell(mx, my + 66 * u, 62 * u, 13 * u, "#8a6238", 2.6 * u); // top board kinara
+        p.ell(mx, my + 62 * u, 62 * u, 8 * u, "#a87c48", 0);
+        p.band([[lx - 16 * u, ly + 3 * u], [rx2 + 16 * u, ry2 + 3 * u]], "#7a5230", 8 * u, 1.8 * u, "round"); // handle bar
+        p.stroke([[lx - 14 * u, ly], [rx2 + 14 * u, ry2]], 2.4 * u, "#a87c48");
+        for (const [gx2, gy2] of [c.hL, c.hR]) p.ell(gx2, gy2 + 2 * u, 9 * u, 7 * u, "#5e4526", 1.8 * u); // grip wraps mutthi par
+      } else if (c.opts.apprenticeProp === "none" && (c.opts.reach ?? 0) <= -0.5) {
+        const [lx, ly] = c.hL; // wipe: bar sirf baayein mutthi mein
+        p.band([[lx - 18 * u, ly + 3 * u], [lx + 34 * u, ly + 14 * u]], "#7a5230", 8 * u, 1.8 * u, "round");
+        p.ell(lx, ly + 2 * u, 9 * u, 7 * u, "#5e4526", 1.8 * u);
+      }
       // charcoal basket between hands (hands bone): weave, rim, handle, lumps.
       // apprenticeProp "none" = basket set on the ground, hands free for bellows.
       const bx2 = c.handsPt[0], by2 = c.handsPt[1];
@@ -482,17 +547,24 @@ export const CAST = {
       // bamboo slips, left hand (handL bone): 5 slips, cords, glyph strokes
       const [sx, sy] = c.hL;
       c.bone("handL", () => {
-        for (let k = 0; k < 5; k++) { const x = sx - 30 * u + k * 13 * u;
-          box(p, x, sy - 58 * u + Math.abs(k - 2) * 3 * u, x + 11 * u, sy + 44 * u, "#ddbb7a", 1.8 * u);
-          for (let j = 0; j < 4; j++) p.stroke([[x + 3 * u, sy - 44 * u + j * 20 * u], [x + 8 * u, sy - 38 * u + j * 20 * u]], 2 * u, "#241c18"); }
-        for (const dy of [-34, 26]) p.stroke([[sx - 32 * u, sy + dy * u], [sx + 34 * u, sy + dy * u]], 3 * u, "#8c3b34");
+        // v7 agent10: slips baray (pitch 15u, width 12.5u, kul 72.5u) — EWS mein contact parhe
+        for (let k = 0; k < 5; k++) { const x = sx - 36.25 * u + k * 15 * u;
+          box(p, x, sy - 64 * u + Math.abs(k - 2) * 3 * u, x + 12.5 * u, sy + 46 * u, "#ddbb7a", 1.8 * u);
+          for (let j = 0; j < 4; j++) p.stroke([[x + 3.5 * u, sy - 50 * u + j * 22 * u], [x + 9.5 * u, sy - 43 * u + j * 22 * u]], 2.6 * u, "#241c18"); }
+        for (const dy of [-40, 32]) p.stroke([[sx - 38 * u, sy + dy * u], [sx + 38 * u, sy + dy * u]], 3.6 * u, "#8c3b34");
       });
-      // brush, right hand (handR bone)
+      // brush, right hand (handR bone) — v6 agent04 contact: pehle
+      // tip oopar-dahine hawa mein tha. Ab handle oopar-dahine,
+      // tip neeche-baayein slips ki surface ki taraf (rig write
+      // reach across-body haath ko slips par lata hai; tip offset
+      // (-24u,+38u) slips ke andar parta hai, ink blot contact par).
       const [bx3, by3] = c.hR;
       c.bone("handR", () => {
-        p.band([[bx3 - 6 * u, by3 + 30 * u], [bx3 + 20 * u, by3 - 52 * u]], "#c9a35c", 5 * u, 1.5 * u, "round");
-        for (const t of [0.35, 0.65]) p.dot(bx3 + (-6 + 26 * t) * u, by3 + (30 - 82 * t) * u, 3.4 * u, "#8a6830");
-        p.poly([[bx3 + 14 * u, by3 - 50 * u], [bx3 + 27 * u, by3 - 56 * u], [bx3 + 34 * u, by3 - 82 * u]], "#2b211c", 2 * u);
+        // v7 agent10: brush lamba (~97u), tip x1.25, blot bara — grip anchor wahi
+        p.band([[bx3 - 12 * u, by3 + 26 * u], [bx3 + 24 * u, by3 - 64 * u]], "#c9a35c", 5.4 * u, 1.5 * u, "round");
+        for (const t of [0.4, 0.7]) p.dot(bx3 + (-12 + 36 * t) * u, by3 + (26 - 90 * t) * u, 3.4 * u, "#8a6830");
+        p.poly([[bx3 - 18 * u, by3 + 20 * u], [bx3 - 3 * u, by3 + 29 * u], [bx3 - 27 * u, by3 + 43 * u]], "#2b211c", 2 * u); // brush tip
+        p.dot(bx3 - 25 * u, by3 + 41 * u, 4.6 * u, "#241c18"); // ink contact blot
       });
       hands(c); }, { expr: "smile_closed", fat: 0.65 }),
 
@@ -569,7 +641,7 @@ export const CAST = {
       p.ell(c.cx + 0.55 * c.Ta, c.torsoBot - 0.26 * c.HH, 13 * u, 9 * u, "#8e2f4a", 2 * u, 0, 360, -25); // bow loops
       p.ell(c.cx + 0.82 * c.Ta, c.torsoBot - 0.26 * c.HH, 13 * u, 9 * u, "#8e2f4a", 2 * u, 0, 360, 25);
       p.band([[c.cx - 0.54 * c.W, 884], [c.cx + 0.54 * c.W, 884]], "#f0c040", 5 * u, 1.2 * u);
-      wideSleeves(c, "#c94f6d", "#f6b48a");
+      wideSleeves(c, "#c94f6d", "#8e3550");
       c.bone("head", () => { cheeks(c, "rgba(242,161,142,0.55)"); hairCap(c, "#241a20", 0.2);
         for (const s of [-1, 1]) { p.ell(300 + s * 0.72 * c.H.a, c.crown + 0.1 * c.HH, 16 * u, 16 * u, "#241a20", c.ow * 0.8);
           p.band([[300 + s * 0.55 * c.H.a, c.crown + 0.16 * c.HH], [300 + s * 0.95 * c.H.a, c.crown - 0.02 * c.HH]], "#c9a227", 3 * u, 1.2 * u, "round"); }
@@ -641,8 +713,8 @@ export const CAST = {
           const tip = boneRot ? rotPt2([px - 62 * u, py - 12 * u], boneRot[0], [boneRot[1], boneRot[2]]) : [px - 62 * u, py - 12 * u] as P2;
           if (boneRot && boneRot.length > 4) { tip[0] += boneRot[3]; tip[1] += boneRot[4]; }
           p.rot = null;
-          p.stroke([[tip[0], tip[1]], [tip[0] - 7 * u * stream, tip[1] + 36 * u * stream]], 3.4 * u, "#c98a3a");
-          p.stroke([[tip[0], tip[1]], [tip[0] - 6 * u * stream, tip[1] + 34 * u * stream]], 1.4 * u, "#e8b96a");
+          p.stroke([[tip[0], tip[1]], [tip[0] - 7 * u * stream, tip[1] + 48 * u * stream]], 5 * u, "#c98a3a");
+          p.stroke([[tip[0], tip[1]], [tip[0] - 6 * u * stream, tip[1] + 46 * u * stream]], 2.2 * u, "#e8b96a");
           p.rot = boneRot;
         }
       });
@@ -676,6 +748,53 @@ export const CAST = {
         p.band([[300 - 0.82 * c.H.a, c.crown + 0.19 * c.HH], [300 + 0.82 * c.H.a, c.crown + 0.19 * c.HH]], "#7a8aa5", 4 * u, 0);
         p.ell(300 + 0.84 * c.H.a, c.crown + 0.19 * c.HH, 10 * u, 10 * u, "#35445a", 2 * u); // knot, right temple
         for (const dx of [-4, 8]) p.poly([[300 + 0.84 * c.H.a + dx * u, c.crown + 0.25 * c.HH], [300 + 0.84 * c.H.a + (dx + 11) * u, c.crown + 0.25 * c.HH], [300 + 0.84 * c.H.a + (dx + 14) * u, c.hc + 0.55 * c.HH]], "#4a5a72", 1.8 * u); });
+      // v6 agent04 kneel legs: toon mein kneel leg pose hai hi nahi
+      // (stand legs + card sink = "sunk banda"). Bend (rendered deg,
+      // kneel peak 28deg) se driven overlay: pooled cloak skirt
+      // standing legs ko dhakta hai, ghutne zameen par, shins peeche
+      // flat, boot toes kinaron par. Legs bone (ground-fixed, torso
+      // bend se nahi ghoomta). Envelope ke saath skirt neeche pool
+      // hota hai, pop nahi.
+      // v7 agent05 B: gallop par rideK cloak card legs dhakta hai (asal
+      // tangen env 3D rider legs); kneel overlay gallop mein pop-in band.
+      const rideK = Math.max(0, Math.min(1, c.opts.rideK ?? 0));
+      if (rideK > 0.04) c.bone("legs", () => {
+        // v7 fix2 B (f1246): card legs toon.ts mein rideK>0.5 par draw
+        // hi nahi hotin, is liye hem ko sole (975) tak le jaana ghore ke
+        // pait ke neeche bara panel latka deta. Hem 872->898: hip/thigh
+        // roots cloak se dhake, drape belly line se halka neeche khatam,
+        // us ke neeche sirf env ki patli 3D rider tangen dikhti hain.
+        const topY = c.torsoBot + 0.10 * c.HH, hemY = 872 + 26 * rideK, hw = 1.05 * c.Ta;
+        const skirt: P2[] = [[c.cx - 0.82 * c.Ta, topY], [c.cx + 0.82 * c.Ta, topY],
+          [c.cx + hw, hemY], [c.cx - hw, hemY]];
+        p.gradFill(skirt, "#6b4f30", "#4e3820", c.light); p.poly(skirt, null, c.ow * 0.9);
+        p.clip(skirt, () => { // dust hem band + fold lines (kneel cloak jaisi)
+          p.band([[c.cx - hw, hemY - 12 * u], [c.cx + hw, hemY - 12 * u]], "#b89a6e", 7 * u, 1.2 * u);
+          for (const k of [-0.55, -0.2, 0.2, 0.55])
+            p.stroke([[c.cx + k * c.Ta, topY + 12 * u], [c.cx + k * 1.35 * c.Ta, hemY - 18 * u]], 1.8 * u, "#4e3820");
+        });
+      });
+      const kneelK = rideK > 0.04 ? 0
+        : Math.max(0, Math.min(1, ((c.opts.bend ?? 0) - 13) / 13));
+      if (kneelK > 0.04) c.bone("legs", () => {
+        const topY = c.torsoBot + (0.72 - 0.44 * kneelK) * c.HH; // full kneel par bhi satchel/hip dikhe
+        const hemY = 962, hw = (0.95 + 0.45 * kneelK) * c.Ta;
+        const skirt: P2[] = [[c.cx - 0.82 * c.Ta, topY], [c.cx + 0.82 * c.Ta, topY],
+          [c.cx + hw, hemY], [c.cx - hw, hemY]];
+        p.gradFill(skirt, "#6b4f30", "#4e3820", c.light); p.poly(skirt, null, c.ow * 0.9);
+        p.clip(skirt, () => {
+          p.band([[c.cx - hw, hemY - 14 * u], [c.cx + hw, hemY - 14 * u]], "#b89a6e", 8 * u, 1.2 * u); // dust hem
+          for (const k of [-0.55, -0.2, 0.2, 0.55])
+            p.stroke([[c.cx + k * c.Ta, topY + 12 * u], [c.cx + k * 1.5 * c.Ta, hemY - 20 * u]], 1.8 * u, "#4e3820");
+        });
+        for (const s of [-1, 1]) { // ghutna + shin flat + boot toe peeche
+          // y sole se ~69u oopar: card bobY -0.15 drop ke baad ghutne ground par parte hain
+          p.band([[c.cx + s * 0.5 * c.Ta, 910], [c.cx + s * 1.18 * c.Ta, 938]], "#3c4450", 15 * u, 2 * u, "round");
+          p.ell(c.cx + s * 0.52 * c.Ta, 906, 30 * u, 21 * u, "#3c4450", 2.4 * u); // knee on ground
+          p.ell(c.cx + s * 0.52 * c.Ta, 898, 18 * u, 10 * u, "#55606e", 0);
+          p.ell(c.cx + s * 1.24 * c.Ta, 940, 17 * u, 9 * u, "#4a3220", 2 * u, 0, 360, s * -18); // boot toe
+        }
+      });
       // sealed report tube diagonal between hands (hands bone)
       const tx = c.handsPt[0], ty = c.handsPt[1];
       c.bone("hands", () => {
@@ -740,7 +859,7 @@ export const CAST = {
       sash(c, "#c0353a", "#e8b84b", 0.2);
       p.band([[c.cx - 0.5 * c.W, 892], [c.cx + 0.5 * c.W, 892]], "#2a6b44", 9 * u, 1.4 * u); // hem band
       for (let k = -3; k <= 3; k++) p.poly([[c.cx + k * 24 * u - 6 * u, 892], [c.cx + k * 24 * u, 884], [c.cx + k * 24 * u + 6 * u, 892], [c.cx + k * 24 * u, 900]], "#f3e6c4", 1.2 * u);
-      wideSleeves(c, "#3f8f5f", "#f6ecd0", 0.9);
+      wideSleeves(c, "#3f8f5f", "#b39b5e", 0.9);
       c.bone("head", () => { cheeks(c, "rgba(244,154,138,0.55)"); hairCap(c, "#2b2135", 0.2);
         for (const s of [-1, 1]) { // double-loop buns: true ring, background shows through (no cream fill)
           const lx = 300 + s * 0.74 * c.H.a, ly = c.crown + 0.02 * c.HH, la = s * -16 * Math.PI / 180;

@@ -470,6 +470,13 @@ export type FrontOpts = {
    *  the hips, squashes it toward the hips (head/shoulders lower), shifts the hips back and scales the upper body
    *  slightly toward the viewer. Default 0. */
   bend?: number;
+  /** bow-only extra forward pitch 0..1 (v6.1 fix09): render squash/head-drop
+   *  gehra karta hai baghair global bend badle (front card par bend sirf
+   *  squash+roll tha, bow side-lean parhta tha). cast.ts make() mirror. */
+  bowK?: number;
+  /** messenger gallop 0..1 (v7 agent05 B): cast cloak overlay card ki
+   *  standing legs dhakta hai, asal tangen 3D rider legs hain (env). */
+  rideK?: number;
   /** neck turn -1..1 (sign = screen direction the face turns to): face features slide, head blob foreshortens and
    *  its asymmetry/look follow. Default 0. */
   neckYaw?: number;
@@ -552,7 +559,11 @@ export const bodyFront = (p: Pen, o: Outfit, opts: FrontOpts) => {
   const yaw = clamp(neckYaw, -1, 1), pitch = clamp(neckPitch, -45, 45), bendK = clamp(bend, -60, 60);
   const swingK = clamp(armSwing, 0, 2.5), strideK = clamp(stride, 0, 2.5);
   // bend: forward bow brings the upper body toward the viewer (slightly larger); lean-back shrinks it
-  const bendSin = Math.sin(rad(bendK)), viewerK = 1 + 0.07 * bendSin;
+  // v7 agent07 3a: bow par effective pitch +26deg (squash official 0.567),
+  // viewer 0.07->0.13 (kandhay viewer ki taraf), cx shift bow par 20u->4u
+  // (side-lean khatam, bowK=0 purana exact). cast.ts make() MIRROR lafz-ba-lafz.
+  const bowK = clamp(opts.bowK ?? 0, 0, 1), bendEff = bendK + 32 * bowK;
+  const bendSin = Math.sin(rad(bendEff)), viewerK = 1 + (0.07 + 0.06 * bowK) * bendSin;
   const H0 = headBlob(seed, Bd.a * (1 + 0.1 * fatK) * viewerK, facing);
   const baseB = H0.b / ((1 + 0.1 * fatK) * viewerK); // unfatted head half-height: body proportions never grow with fat
   const H: Blob = { ...H0, b: baseB * (1 + 0.04 * fatK) * viewerK };
@@ -564,7 +575,7 @@ export const bodyFront = (p: Pen, o: Outfit, opts: FrontOpts) => {
   const torsoBot = mode === "sit" ? sole - 0.2 * HH : sole - Bd.legs * HH + bob;
   const hipY = torsoBot - 0.12 * HH;
   // waist bend: upper body squashes toward the hip pivot (head/shoulders lower), hips shift back against the lean
-  const squash = Math.cos(rad(bendK)), cx0 = 300 - bendSin * 20 * u;
+  const squash = Math.cos(rad(bendEff)), cx0 = 300 - bendSin * (20 * (1 - bowK) + 4 * bowK) * u;
   const chin = hipY + (torsoBot - Bd.torso * HH - hipY) * squash;
   const hc = chin - H.b * (0.35 + 0.65 * squash), crown = hc - H.b;
   const thick = thickAngle(light), ow = 5 * u;
@@ -596,7 +607,14 @@ export const bodyFront = (p: Pen, o: Outfit, opts: FrontOpts) => {
   };
   // ---- legs + feet (not rotated; feet stay planted while the hips shift with bend) ----
   p.rot = null;
-  if (mode === "sit") {
+  // v7 fix2 B (f1246): rideK (gallop) par card ki standing legs/feet
+  // draw hi nahi — pehle cloak hem (cast y872) ke neeche sole (975) tak
+  // shins/joote ghore ke pait ke neeche latakte thay. Asal tangen env
+  // ki 3D rider legs hain; card par sirf cloak drape rehta hai.
+  const rideK = clamp(opts.rideK ?? 0, 0, 1);
+  if (rideK > 0.5) {
+    // mounted: no card legs/feet (cloak hem in cast.ts covers the hip line)
+  } else if (mode === "sit") {
     for (const side of [-1, 1]) {
       const h: P2 = [cx0 + side * 15 * u, hipY], k: P2 = [300 + side * 36 * u, hipY + 0.2 * HH], f: P2 = [300 + side * 44 * u, sole - 8 * u];
       limb(p, [h, k, f], legW, legCol, light, 0.8);
@@ -659,7 +677,7 @@ export const bodyFront = (p: Pen, o: Outfit, opts: FrontOpts) => {
   // ---- upper body: rotates about the hips (tilt + bend lean + a small weight-shift sway on every step) ----
   const sway = mode === "march" ? 1.6 * Math.sin(two * phase) : mode === "stroll" ? 1.0 * Math.sin(two * phase)
     : mode === "stand" ? stanceK * 1.1 * Math.sin(two * phase) : 0;
-  const A = tilt + sway + bendK * 0.16;
+  const A = tilt + sway + bendK * 0.16 * (1 - bowK); // v7 agent07 3b: bow mein bend-roll band (mirror cast)
   p.rot = A ? [rad(A), cx0, hipY] : null;
   const dress = !!o.dress && mode !== "sit" && mode !== "fall";
   const T: Blob = { a: (((Bd.tw / 2) * W) / 1.06) * (1 + 0.38 * fatK) * viewerK, b: 0.5 * (torsoBot - (chin - 0.25 * HH)), nTop: 2.2, nBot: 2.6,
@@ -741,6 +759,11 @@ export const bodyFront = (p: Pen, o: Outfit, opts: FrontOpts) => {
     };
     arms.push(solveArm(-1), solveArm(1));
   }
+  // v6.1 fix09: haath skin hai, kala dot nahi — ink rim + skin fill.
+  const handSkin = mul(skin, [0.88, 0.78, 0.74]); // v8 agent06: shaded skin (cast hands() mirror)
+  const drawHand = (hx: number, hy: number) => {
+    p.dot(hx, hy, handR + 1.6 * u, INK); p.dot(hx, hy, handR, handSkin);
+  };
   const drawArm = (a: Arm) => {
     const depth = a.kind === "hang" ? clamp(a.fwd, -1, 1) : a.front ? 0.55 : 0;
     const col = mix(o.jacket, INK, 0.5 - 0.14 * depth);
@@ -750,10 +773,11 @@ export const bodyFront = (p: Pen, o: Outfit, opts: FrontOpts) => {
       const ang = (Math.atan2(hy - ey, hx - ex) * 180) / Math.PI;
       p.ell(hx - (hx - ex) * 0.14, hy - (hy - ey) * 0.14, armW * (a.kind === "carry" ? 1.55 : 1.1), armW * 0.8, shade(o.jacket, 0.92), 2 * u, 0, 360, ang);
     }
-    p.dot(hx, hy, handR);
+    drawHand(hx, hy);
     // thumb bump: toward the body's centre when carrying/reaching, inward when hanging
     const tx = a.kind === "carry" ? -a.side * handR * 0.85 : -a.side * handR * 0.55;
-    p.dot(hx + tx, hy - handR * 0.35, handR * 0.52);
+    p.dot(hx + tx, hy - handR * 0.35, handR * 0.52 + 1.2 * u, INK);
+    p.dot(hx + tx, hy - handR * 0.35, handR * 0.52, handSkin);
     if (a.kind === "carry") // finger ticks curling over the load's near edge
       for (const k of [-0.45, 0.05, 0.55])
         p.stroke([[hx - a.side * handR * 0.2, hy + k * handR], [hx - a.side * handR * 1.05, hy + k * handR - handR * 0.28]], 2.1 * u);
@@ -830,20 +854,20 @@ export const bodyFront = (p: Pen, o: Outfit, opts: FrontOpts) => {
     if (a === arms[1] && prop === "icecream" && holdRK === 0 && reachK === 0 && wave === undefined) {
       p.poly([[hx - 8 * u, hy - 12 * u], [hx + 8 * u, hy - 12 * u], [hx, hy + 7 * u]], "#e0a35a", 1.8 * u);
       p.ell(hx, hy - 19 * u, 11 * u, 10 * u, "#f7c6d9", 2.2 * u);
-      p.dot(hx, hy, handR);
+      drawHand(hx, hy);
     } else if (a === arms[1] && Array.isArray(prop) && holdRK === 0 && reachK === 0 && wave === undefined) {
       const ang = rad(-70 + 105 * clamp(prop[1], 0, 1) + clamp(propTiltR, -75, 75));
       const Rh = (pts: P2[]) => rotPts(pts, ang, hx, hy);
       p.band(Rh([[hx, hy + 12 * u], [hx, hy - 44 * u]]), "#8a5a34", 5 * u, 1.5 * u, "round");
       p.poly(Rh([[hx - 12 * u, hy - 58 * u], [hx + 20 * u, hy - 58 * u], [hx + 20 * u, hy - 42 * u], [hx - 12 * u, hy - 42 * u]]), "#7d848c", 2.2 * u);
-      p.dot(hx, hy, handR);
+      drawHand(hx, hy);
     }
   }
   if (prop === "shako" && holdLK === 0 && reachLK === 0 && waveL === undefined) { // carried by the left hand
     const [hx, hy] = arms[0].pts[2];
     p.poly([[hx - 14 * u, hy + 3 * u], [hx + 14 * u, hy + 3 * u], [hx + 16 * u, hy + 30 * u], [hx - 16 * u, hy + 30 * u]], "#3a3d47", 2.2 * u);
     p.ell(hx, hy + 31 * u, 3.5 * u, 3.5 * u, "#2b7a4b", 1.5 * u);
-    p.dot(hx, hy, handR);
+    drawHand(hx, hy);
   }
   // ---- head: pivots at the neck base (below the chin, inside the torso top); neckYaw turns the face,
   // neckPitch nods it (features drop/tuck or lift, blob foreshortens), headTilt rolls it ----
@@ -866,7 +890,7 @@ export const bodyFront = (p: Pen, o: Outfit, opts: FrontOpts) => {
     p.stroke([[topX - ldx * nw * 0.55, topY + 0.04 * HH], [cx0 - ldx * nw * 0.8, chin + 0.22 * HH]], 2.4 * u, "rgba(36,23,38,0.28)");
   }
   const neckBase: P2 = [cx0, chin + 0.08 * HH];
-  const Ah = A + headTilt + pitch * 0.3, [cpx, cpy] = rotAbout(neckBase, rad(A), [cx0, hipY]);
+  const Ah = A + headTilt + pitch * (0.04 + 0.02 * bowK), [cpx, cpy] = rotAbout(neckBase, rad(A), [cx0, hipY]); // v7 agent07 3b: neckPitch in-plane roll nahi, face-drop hai (mirror cast)
   p.rot = Ah || A ? [rad(Ah), neckBase[0], neckBase[1], cpx - neckBase[0], cpy - neckBase[1]] : null;
   hatBehind(p, o, Hh, headCx, hcEff, light, thick, ow, false, yaw);
   const hp = blobPts(headCx, hcEff, Hh);
@@ -885,7 +909,7 @@ export const bodyFront = (p: Pen, o: Outfit, opts: FrontOpts) => {
   hatOn(p, o, hp, Hh, headCx, hcEff, light, seed, facing, false, yaw);
   const brim = !!o.hat && o.hat !== "hair" && o.hat !== "bonnet" && o.hat !== "cap";
   const yawFace = clamp(facing + yaw, -1, 1);
-  faceFront(p, headCx + yaw * 12 * u, hcEff + pitchSin * 0.17 * HH, W * (1 - 0.1 * Math.abs(yaw)), expr, yawFace,
+  faceFront(p, headCx + yaw * 12 * u, hcEff + pitchSin * (0.17 + 0.23 * bowK) * HH, W * (1 - 0.1 * Math.abs(yaw)), expr, yawFace,
     clamp(look + yaw * 0.7, -1, 1), lid, brim, skin, o.moustache, o.build === "stout" || fatK > 0.5, yaw, pitchSin);
   p.rot = null;
 };

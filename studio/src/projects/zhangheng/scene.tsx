@@ -43,7 +43,7 @@ const clamp = (x: number, a: number, b: number) => Math.max(a, Math.min(b, x));
 // Caption band (captions.tsx: centreY 1450/1920, card ~1320-1580).
 // Scene is band mein koi prop/face nahi rakhta; framing camera
 // gates ki hai, scene camAt pose ko chherta nahi.
-export const CAPTION_BAND = { top: 0.775, bottom: 0.845, centre: 0.817 } as const;
+export const CAPTION_BAND = { top: 0.79, bottom: 0.85, centre: 0.829 } as const;
 
 // ---------------- ball drop beat (frame-exact) ----------------
 // Contract: shot1 tremble (flash-forward, fall nahi), release
@@ -130,8 +130,8 @@ export type CorrectedPlacement = {
 };
 
 const CAST_SCALE: Partial<Record<CastId, number>> = {
-  zhangHeng: 1.02, scribeWoman: 0.98, emperor: 1.14, courtOfficial: 1.04,
-  bronzeFounder: 1.08, apprenticeBoy: 0.88, servantGirl: 0.92, guard: 1.1,
+  zhangHeng: 1.02, scribeWoman: 0.98, emperor: 1.32, courtOfficial: 1.04, // v6.1 fix12 sync characters3d SPECS
+  bronzeFounder: 1.08, apprenticeBoy: 0.94, servantGirl: 0.92, guard: 1.1, // v6 agent02 boy +6% (solver scale; card scale neeche placement mein)
   teaSeller: 0.96, marketWoman: 0.98, messenger: 1.05, farmerWitness: 1.03,
 };
 const SIGNATURE_ACTIVITY: Partial<Record<CastId, string>> = {
@@ -193,6 +193,7 @@ export const activityFor = (shot: ShotDef, id: CastId, activity: string): string
   if (id === "courtOfficial" && shot.id === 20) return "bow-fan-lower";
   if (id === "courtOfficial" && shot.id === 22) return "bow-background";
   const a = activity.toLowerCase();
+  if (id === "scribeWoman" && /cross/.test(a)) return keepFg("cross-carry-scroll"); // v7 agent10: asal walk hai, write nahi
   if (id === "scribeWoman" && /unroll|draw/.test(a)) return "write-unroll-scroll";
   if (id === "scribeWoman" && /brush-stops|stop-writing/.test(a) && !/shock|halt/.test(a)) {
     return "write-brush-look-up";
@@ -200,6 +201,10 @@ export const activityFor = (shot: ShotDef, id: CastId, activity: string): string
   if (id === "guard" && /quiet|terrace-door|door-watch/.test(a)) return "march-scan-watch";
   if (id === "servantGirl" && /hop/.test(a)) return "shock-hop-tray";
   if (id === "servantGirl" && /quiet/.test(a)) return "balance-tray-quiet";
+  // v6 agent02/04: shot7/8 workshop mein founder HAMMER chalata hai
+  // (pehle seat-dragon-tongs gentle placement tha, hammer film mein
+  // kahin tha hi nahi). Baqi shots mein tongs placement barqarar.
+  if (id === "bronzeFounder" && (shot.id === 7 || shot.id === 8)) return "hammer-forge";
   if (id === "bronzeFounder" && /seat.*tongs|tongs/.test(a)) return "seat-tongs-work";
   if (id === "bronzeFounder" && /step-back|watch/.test(a)) return "hammer-forge-watch";
   if (id === "apprenticeBoy" && /step-back|watch/.test(a)) return "bellows-watch";
@@ -643,23 +648,31 @@ export const ZhangHengWorld: React.FC = () => {
   // drift +0.05) dono copies mein hai; env copy integrator sync kare
   // warna rider ghore se ~0.5m alag ho jayega. Seat: saddle centre,
   // near side, horse bob se 2.5f lag + 60% compression (chipka nahi),
-  // 16f gallop cycle, shot17 settle 1->0.35 (gallop-in-place khatam).
+  // 16f gallop cycle, shot17 settle 1->0.12 (v7 agent05 E).
   if ((shot.id===16||shot.id===17) && corrected.messenger) {
     const sm=(a:number,b:number,x:number)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t);};
     const shift = sm(1176,1236,f); // nose right-edge se door, cut par pop nahi
     const hx = (shot.id===16 ? -1.90+1.85*sm(1131,1206,f) : -0.05+0.05*sm(1206,1287,f)) - 0.50*shift;
     const hz = (shot.id===16 ? -1.80+0.25*sm(1131,1206,f) : -1.60-0.05*sm(1206,1287,f)) - 0.80*shift;
-    const settle = f < 1206 ? 1 : 1 - 0.65*sm(1206,1287,f);
-    const ph = 2*Math.PI*(f-2.5)/16; // seat horse se 2.5 frame peeche
+    const settle = f < 1206 ? 1 : 1 - 0.88*sm(1206,1287,f); // v7 agent05 E floor 0.12 (env/rig copies sync)
+    const ph = 2*Math.PI*((f-2.5)/16 - 0.47); // v7 agent05 C: horse peak suspension frac0.47 + 2.5f seat lag
     corrected.messenger = {...corrected.messenger,
       x: hx - 0.02 + 0.03*Math.sin(ph-0.9)*settle, // saddle centre + fore-aft surge
-      z: hz - 0.01, // near side (pehle hz-0.04 far side tha)
-      y: 0.50 + 0.055*Math.pow(0.5-0.5*Math.cos(ph-0.9),1.3)*settle};
+      // v6 agent07: seat ooncha (0.50->0.60, hip barrel ke andar
+      // dhansa tha) + near side (hz+0.05) taake taangein barrel
+      // kinare par parhi jayein, card poora sticker na bane.
+      // Seat bob hi ab wahid vertical motion hai (rig bobY constant).
+      z: hz + 0.05,
+      y: 0.60 + 0.042*Math.pow(0.5-0.5*Math.cos(ph),1.3)*settle}; // amp seat compression (agent05 C)
   }
   for (const [id, obj] of Object.entries(cast.byId) as [CastId, THREE.Group][]) {
     const p = corrected[id];
     if (p) {
       obj.visible = true;
+      // v6 agent02 boy scale +6%: asal card scale characters3d spec
+      // (0.93) hai; scene se 0.99 pakka karo taake workshop mein boy
+      // tiny na rahe (spec sync ho jaye to bhi yahi value hai).
+      if (id === "apprenticeBoy") obj.scale.setScalar(0.99);
       obj.position.set(placeX + p.x, p.y, p.z);
       placements[id] = { x: placeX + p.x, y: p.y, z: p.z, visible: true, activity: p.activity };
       activities[id] = p.activity;

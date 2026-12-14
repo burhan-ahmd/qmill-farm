@@ -17,13 +17,13 @@ import * as THREE from 'three';
 /** Fractions of the frame that must stay free: platform UI at the bottom, captions, rounded screen corners. */
 export const SAFE = {left: 0.06, right: 0.06, top: 0.08, bottom: 0.15};
 /**
- * Caption band (v5 agent11 sync with captions.tsx / camera.ts): word captions
- * are 112 px centred at centreY 1568 = 81.7 % of frame height, real ink
- * ~y 0.791-0.834, widest word x 0.155-0.845. top 0.775 is the guard line
- * ~30 px above worst-case ink (rise + pop included): faces and readable
- * props must end above it. checkCaptionClear() enforces it on stills.
+ * Caption band (v8 agent08 sync with captions.tsx / camera.ts): word captions
+ * are 100 px centred at centreY 1592 = 82.9 % of frame height, real ink
+ * ~y 0.806-0.845, widest word x 0.209-0.791 (pop peak 0.197-0.803). top 0.79
+ * is the guard line ~0.015 above worst-case ink: faces and readable props
+ * must end above it. checkCaptionClear() enforces it on stills.
  */
-export const CAPTION_BAND = {top: 0.775, bottom: 0.845, left: 0.15, right: 0.85};
+export const CAPTION_BAND = {top: 0.79, bottom: 0.85, left: 0.15, right: 0.85};
 export const MAX_HEAD_HEIGHT = 0.3; // fraction of frame height (one-shot reaction gags may use 0.4 via Item.maxHead)
 export const MIN_HEAD_HEIGHT = 0.015; // below this a declared head is unreadable, not 'wide-shot atmosphere'
 export const MAX_FOREGROUND_AREA = 0.25; // fraction of frame area for a cut-off foreground prop

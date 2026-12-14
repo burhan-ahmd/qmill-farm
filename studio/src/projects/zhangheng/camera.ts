@@ -45,9 +45,9 @@ export const HERO = {height: 1.78, headH: 0.51, headW: 0.49, width: 0.64, depth:
 export const HERO_HEIGHT = 1.83; // Zhang Heng himself, taller than the cast
 export const SAFE = {left: 0.06, right: 0.06, top: 0.08, bottom: 0.15};
 export const MAX_HEAD = 0.5; // face CU head may reach ~35-48% (crop allowed), never more
-// v5 agent11 sync: captions.tsx 112px @ centreY 1568 (81.7%), ink ~0.791-0.834;
-// top 0.775 is the guard line above worst-case ink. Same value in framing.ts.
-export const CAPTION_BAND = {top: 0.775, bottom: 0.845, left: 0.15, right: 0.85};
+// v8 agent08 sync: captions.tsx 100px @ centreY 1592 (82.9%), ink ~0.806-0.845;
+// top 0.79 is the guard line above worst-case ink. Same value in framing.ts.
+export const CAPTION_BAND = {top: 0.79, bottom: 0.85, left: 0.15, right: 0.85};
 export const MIN_SIGN_H = 0.06;
 export const MIN_HERO_H = 0.053; // EWS hero ~5-8% is deliberate contrast now
 export const MAX_AZIMUTH = 75; // orbits/OTS allowed; card faces turn toward lens
@@ -69,8 +69,8 @@ export type Station = PlaceId;
  *  signs are no longer framing law — one readable sign per place at most). */
 export const SIGN_BOXES: Record<string, {text: string; center: [number, number, number]; size: [number, number]}> = {
   LUOYANG: {text: 'LUOYANG', center: [PLACE_X.palace, 3.6, -6.5], size: [4.6, 1.3]},
-  // v5 agent04 sync: board moved to the beam plaque (env sign 0.1, 4.02, -5.28, 4.6x1.25)
-  WORKSHOP: {text: 'BRONZE WORKSHOP', center: [PLACE_X.workshop + 0.1, 4.02, -5.28], size: [4.6, 1.25]},
+  // v6.1 fix02 sync: board chhota+east (env sign 0.55, 3.98, -5.28, 3.7x1.18)
+  WORKSHOP: {text: 'BRONZE WORKSHOP', center: [PLACE_X.workshop + 0.55, 3.98, -5.28], size: [3.7, 1.18]},
   LINGTAI: {text: 'LINGTAI', center: [PLACE_X.jarHall, 3.6, -6.5], size: [4.6, 1.3]},
   MARKET: {text: 'MARKET', center: [PLACE_X.market, 3.6, -6.5], size: [4.6, 1.3]},
   WESTGATE: {text: 'WEST GATE', center: [PLACE_X.westGate, 3.8, -6.5], size: [4.6, 1.3]},
@@ -189,7 +189,7 @@ export function messengerX(u: number): number {
   const {shot} = shotAt(clamp01(u) * TOTAL_FRAMES);
   return PLACE_X[shot.place] + (shot.cast.messenger?.x ?? 0);
 }
-export const MESSENGER = {height: 2.42, width: 2.33, depth: 0.74, z: -0.3, headY: 2.07} as const; // horse + rider, +6%
+export const MESSENGER = {height: 2.42, width: 2.80, depth: 0.74, z: -0.3, headY: 2.07} as const; // horse + rider; width v8 agent05: asal ghora 2.80m (nose +1.65, tail -1.15), purana 2.33 crop chhupa raha tha
 
 /** Legacy shot list shape derived from SHOTS24 (prefer SHOTS24 / shotAt). */
 export type Shot = {u0: number; u1: number; name: string; move: string; station: Station; size: string; fg: boolean};
@@ -228,13 +228,14 @@ export function camAt(u: number, frame: number): Pose {
   ];
   let fovOverride: number | undefined;
   if (shot.id === 24) {
-    // Hero ECU hold to f1740 (= f1-30, pull-back only last 1.0s), v5 agent03
-    // re-point: hold pose cam[-2.95,0.62,2.30] look[0.42,1.24,-0.45] fov43;
-    // piecewise fov 44->43 during the slow push-in hold, 43->46 on pull-back
-    // (table fov0/fov1 alone would widen through the hold).
+    // Whole-jar hero hold to f1740 (= f1-30, pull-back only last 1.0s),
+    // v8 agent11 hero hold: hold pose cam[-2.66,1.92,3.86]
+    // look[0.42,1.34,-0.52] fov46 (shots24 cam/look ke saath sync,
+    // warna hold par jump); piecewise fov 45.5->46 during the crane-up
+    // hold, 46->47 on the capped final pull-back.
     const mid = 1740;
-    const holdCam: V3 = [-2.95, 0.62, 2.30];
-    const holdLook: V3 = [0.42, 1.24, -0.45];
+    const holdCam: V3 = [-2.66, 1.92, 3.86];
+    const holdLook: V3 = [0.42, 1.34, -0.52];
     if (f <= mid) {
       const kk = smoother((f - shot.f0) / (mid - shot.f0));
       pos[0] = px + lerp(shot.cam0[0], holdCam[0], kk);
@@ -243,7 +244,7 @@ export function camAt(u: number, frame: number): Pose {
       look[0] = px + lerp(shot.look0[0], holdLook[0], kk);
       look[1] = lerp(shot.look0[1], holdLook[1], kk);
       look[2] = lerp(shot.look0[2], holdLook[2], kk);
-      fovOverride = lerp(44, 43, kk);
+      fovOverride = lerp(45.5, 46, kk);
     } else {
       const kk = smoother((f - mid) / (shot.f1 - mid));
       pos[0] = px + lerp(holdCam[0], shot.cam1[0], kk);
@@ -252,7 +253,7 @@ export function camAt(u: number, frame: number): Pose {
       look[0] = px + lerp(holdLook[0], shot.look1[0], kk);
       look[1] = lerp(holdLook[1], shot.look1[1], kk);
       look[2] = lerp(holdLook[2], shot.look1[2], kk);
-      fovOverride = lerp(43, 46, kk);
+      fovOverride = lerp(46, 47, kk);
     }
   }
   if (shot.id === 11) {
@@ -317,7 +318,12 @@ export function camAt(u: number, frame: number): Pose {
   }
   if (pos[2] < CAM_MIN_Z + 0.06) pos[2] = CAM_MIN_Z + 0.06;
   const focus = Math.hypot(pos[0] - look[0], pos[1] - look[1], pos[2] - look[2]);
-  return {pos, look, fov: fovOverride ?? lerp(shot.fov0, shot.fov1, k), cInf: CINF[shot.scale] ?? 6, focus};
+  // v6 agent08: shot 23 west-column ECU gets CU-depth DOF (cInf 14) so the
+  // background dragon arc softens behind the hero column. v8 agent09:
+  // ECU 10/11/15 cInf 8->12 (bg dragon row soft), 19 ko 8 rakha taake
+  // floor light line saaf rahe.
+  return {pos, look, fov: fovOverride ?? lerp(shot.fov0, shot.fov1, k),
+    cInf: shot.id === 23 ? 14 : [10, 11, 15].includes(shot.id) ? 12 : CINF[shot.scale] ?? 6, focus};
 }
 
 // ------------------------------------------------------- projection checks

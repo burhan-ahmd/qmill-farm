@@ -492,16 +492,16 @@ function activityProblems(label: string, activity: string,
 const HERO_SIGNS: Record<string, StrictSign & {envLiteral: string}> = {
   palace: {name: 'LUOYANG PALACE', center: [0, 5.3, -7.7], size: [3.2, 1.1],
     envLiteral: 'sign(g, "洛陽宮", "LUOYANG PALACE", 0, 5.3, -7.7, 3.2, 1.1'},
-  workshop: {name: 'BRONZE WORKSHOP', center: [16.1, 4.02, -5.28], size: [4.6, 1.25],
-    envLiteral: 'sign(g, "青銅作坊", "BRONZE WORKSHOP", 0.1, 4.02, -5.28, 4.6, 1.25'},
+  workshop: {name: 'BRONZE WORKSHOP', center: [16.55, 3.98, -5.28], size: [3.7, 1.18],
+    envLiteral: 'sign(g, "青銅作坊", "BRONZE WORKSHOP", 0.55, 3.98, -5.28, 3.7, 1.18'},
   jarHall: {name: 'LINGTAI · JAR HALL', center: [32, 5.5, -6.45], size: [4.2, 1.0],
     envLiteral: 'sign(g, "靈臺", "LINGTAI · JAR HALL", 0, 5.5, -6.45, 4.2, 1.0'},
-  market: {name: 'EAST MARKET', center: [48, 4.6, -8.6], size: [5.5, 1.2],
-    envLiteral: 'sign(g, "東市", "EAST MARKET", 0, 4.6, -8.6, 5.5, 1.2'},
+  market: {name: 'EAST MARKET', center: [48, 6.05, -8.2], size: [5.5, 1.2],
+    envLiteral: 'sign(g, "東市", "EAST MARKET", 0, 6.05, -8.2, 5.5, 1.2'},
   westGate: {name: 'WEST GATE', center: [64, 9.85, -7.5], size: [5.3, 1.5],
     envLiteral: 'sign(g, "雍門", "WEST GATE", 0, 9.85, -7.5, 5.3, 1.5'},
-  terrace: {name: 'LINGTAI · OBSERVATORY', center: [78.8, 3.6, -7.9], size: [3.1, 1.15],
-    envLiteral: 'sign(g, "靈臺", "LINGTAI · OBSERVATORY", -1.2, 3.6, -7.9, 3.1, 1.15'},
+  terrace: {name: 'LINGTAI · OBSERVATORY', center: [78.0, 4.45, -10.5], size: [3.6, 1.15],
+    envLiteral: 'sign(g, "靈臺", "LINGTAI · OBSERVATORY", -2.0, 4.45, -10.5, 3.6, 1.15'},
 };
 {
   const problems: string[] = [];
@@ -514,6 +514,29 @@ const HERO_SIGNS: Record<string, StrictSign & {envLiteral: string}> = {
     if (!envSrc.includes(s.envLiteral))
       problems.push(`SIGN drift guard: ${place} hero sign "${s.name}" literal not found in ` +
         `environment.ts — env moved the board, update HERO_SIGNS in qa-selftest.ts`);
+
+  // Dragon/ball contract drift guard (v7 agent11): koi gate rendered dragon
+  // geometry measure nahi karta — saare insert/ball gates camera.ts anchors
+  // par chalte hain. environment.ts ke ye literals badlein aur anchors sync
+  // na hon to gates khamosh PASS denge lekin ECU galat column frame karega
+  // (false PASS). Literal na mile -> problem, silent skip nahi. Redesign
+  // contract jaan-boojh kar badle to literal + camera.ts JAR_ANCHORS/JAR +
+  // shots.ts ECU looks usi change mein sync karo; threshold weaken nahi.
+  const DRAGON_CONTRACT_LITERALS = [
+    'export const JAR_BALL_RADIAL = 0.9007',
+    'export const JAR_BALL_SEATED_Y = 1.72',
+    'export const JAR_BALL_LANDED_Y = 0.62',
+    'export const JAR_ROTATION_Y = Math.PI / 6',
+    'export const DROP_DIRECTION_INDEX = 6',
+    'palette === "background" ? 0.078 : 0.125', // bg r0.078 (v8 agent09) / hero r0.125 = camera JAR.ballR (hero unchanged)
+    'i === 6 ? "hero" : "background"', // finished-state hero palette assignment
+    'grp(g, 0, 1.88, 0.78)', // dragon head pivot
+    'grp(head, 0, -0.07, 0.02)', // jaw pivot
+  ];
+  for (const lit of DRAGON_CONTRACT_LITERALS)
+    if (!envSrc.includes(lit))
+      problems.push(`DRAGON drift guard: literal "${lit}" not found in environment.ts — ` +
+        `dragon/ball contract drifted, sync camera.ts anchors + this literal in the same change`);
 
   const isFg = (a: string) => /foreground|shoulder/.test(a);
   const strictAllowlisted: string[] = [];

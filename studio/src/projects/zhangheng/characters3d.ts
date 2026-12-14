@@ -87,7 +87,7 @@ type Spec = { id: CastId; scale: number; /** blink/shake desync seed */ phase: n
 const SPECS: Spec[] = [
   { id: "zhangHeng", scale: 1.03, phase: 0 },
   { id: "scribeWoman", scale: 1.0, phase: 17 },
-  { id: "emperor", scale: 1.14, phase: 31 },
+  { id: "emperor", scale: 1.32, phase: 31 }, // v6.1 fix12: scene CAST_SCALE se sync
   { id: "courtOfficial", scale: 1.05, phase: 43 },
   { id: "bronzeFounder", scale: 1.09, phase: 7 },
   { id: "apprenticeBoy", scale: 0.93, phase: 23 },
@@ -130,7 +130,7 @@ const SNAP: Partial<Record<keyof FrontOpts, number>> = {
   phase: 1 / 36, look: 0.12, tilt: 0.8, headTilt: 0.8, wave: 0.12, waveL: 0.12,
   bend: 1.0, neckYaw: 0.08, neckPitch: 1.5, carry: 0.06, reach: 0.06, reachL: 0.06,
   holdL: 0.06, holdR: 0.06, propTiltL: 2, propTiltR: 2, stance: 0.04, swing: 0.06,
-  teaStream: 0.1, hoeRest: 0.1,
+  teaStream: 0.1, hoeRest: 0.1, bowK: 0.06, rideK: 0.06, // bow/ride channel: warna cache galat texture dega
   fat: 0.02, armSwing: 0.1, stride: 0.04, lift: 4, light: 0.05, seed: 1,
 };
 
