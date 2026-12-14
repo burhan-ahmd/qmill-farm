@@ -45,7 +45,9 @@ export const HERO = {height: 1.78, headH: 0.51, headW: 0.49, width: 0.64, depth:
 export const HERO_HEIGHT = 1.83; // Zhang Heng himself, taller than the cast
 export const SAFE = {left: 0.06, right: 0.06, top: 0.08, bottom: 0.15};
 export const MAX_HEAD = 0.5; // face CU head may reach ~35-48% (crop allowed), never more
-export const CAPTION_BAND = {top: 0.74, bottom: 0.839, left: 0.09, right: 0.91};
+// v5 agent11 sync: captions.tsx 112px @ centreY 1568 (81.7%), ink ~0.791-0.834;
+// top 0.775 is the guard line above worst-case ink. Same value in framing.ts.
+export const CAPTION_BAND = {top: 0.775, bottom: 0.845, left: 0.15, right: 0.85};
 export const MIN_SIGN_H = 0.06;
 export const MIN_HERO_H = 0.053; // EWS hero ~5-8% is deliberate contrast now
 export const MAX_AZIMUTH = 75; // orbits/OTS allowed; card faces turn toward lens
@@ -67,7 +69,8 @@ export type Station = PlaceId;
  *  signs are no longer framing law — one readable sign per place at most). */
 export const SIGN_BOXES: Record<string, {text: string; center: [number, number, number]; size: [number, number]}> = {
   LUOYANG: {text: 'LUOYANG', center: [PLACE_X.palace, 3.6, -6.5], size: [4.6, 1.3]},
-  WORKSHOP: {text: 'BRONZE WORKSHOP', center: [PLACE_X.workshop, 3.6, -6.5], size: [5.2, 1.3]},
+  // v5 agent04 sync: board moved to the beam plaque (env sign 0.1, 4.02, -5.28, 4.6x1.25)
+  WORKSHOP: {text: 'BRONZE WORKSHOP', center: [PLACE_X.workshop + 0.1, 4.02, -5.28], size: [4.6, 1.25]},
   LINGTAI: {text: 'LINGTAI', center: [PLACE_X.jarHall, 3.6, -6.5], size: [4.6, 1.3]},
   MARKET: {text: 'MARKET', center: [PLACE_X.market, 3.6, -6.5], size: [4.6, 1.3]},
   WESTGATE: {text: 'WEST GATE', center: [PLACE_X.westGate, 3.8, -6.5], size: [4.6, 1.3]},
@@ -138,7 +141,7 @@ export const JAR = {
   height: 2.15, width: 1.55, depth: 1.55,
   dragonY: JAR_ANCHORS.jarHall.ballSeated[1],
   toadY: JAR_ANCHORS.jarHall.ballLanded[1],
-  ballDX: JAR_ANCHORS.jarHall.ballSeated[0], ballR: 0.11,
+  ballDX: JAR_ANCHORS.jarHall.ballSeated[0], ballR: 0.125, // v5 agent02 sync with env ball r0.125
 } as const;
 export const SET_PIECES = {
   jar: 'contract anchor every jar place: centre local [0,0,-0.6], west ball seated [-0.78,1.72,-0.15], landed [-0.78,0.62,-0.15]; env must move v2 jars here',
@@ -223,25 +226,33 @@ export function camAt(u: number, frame: number): Pose {
     lerp(shot.look0[1], shot.look1[1], k),
     lerp(shot.look0[2], shot.look1[2], k),
   ];
+  let fovOverride: number | undefined;
   if (shot.id === 24) {
-    // Hero ECU hold to f1740, pull-back only last 1s (agent05)
+    // Hero ECU hold to f1740 (= f1-30, pull-back only last 1.0s), v5 agent03
+    // re-point: hold pose cam[-2.95,0.62,2.30] look[0.42,1.24,-0.45] fov43;
+    // piecewise fov 44->43 during the slow push-in hold, 43->46 on pull-back
+    // (table fov0/fov1 alone would widen through the hold).
     const mid = 1740;
+    const holdCam: V3 = [-2.95, 0.62, 2.30];
+    const holdLook: V3 = [0.42, 1.24, -0.45];
     if (f <= mid) {
       const kk = smoother((f - shot.f0) / (mid - shot.f0));
-      pos[0] = px + lerp(shot.cam0[0], -2.75, kk);
-      pos[1] = lerp(shot.cam0[1], 0.95, kk);
-      pos[2] = lerp(shot.cam0[2], 3.95, kk);
-      look[0] = px + lerp(shot.look0[0], 0.25, kk);
-      look[1] = lerp(shot.look0[1], 0.90, kk);
-      look[2] = lerp(shot.look0[2], -0.4, kk);
+      pos[0] = px + lerp(shot.cam0[0], holdCam[0], kk);
+      pos[1] = lerp(shot.cam0[1], holdCam[1], kk);
+      pos[2] = lerp(shot.cam0[2], holdCam[2], kk);
+      look[0] = px + lerp(shot.look0[0], holdLook[0], kk);
+      look[1] = lerp(shot.look0[1], holdLook[1], kk);
+      look[2] = lerp(shot.look0[2], holdLook[2], kk);
+      fovOverride = lerp(44, 43, kk);
     } else {
       const kk = smoother((f - mid) / (shot.f1 - mid));
-      pos[0] = px + lerp(-2.75, shot.cam1[0], kk);
-      pos[1] = lerp(0.95, shot.cam1[1], kk);
-      pos[2] = lerp(3.95, shot.cam1[2], kk);
-      look[0] = px + lerp(0.25, shot.look1[0], kk);
-      look[1] = lerp(0.90, shot.look1[1], kk);
-      look[2] = lerp(-0.4, shot.look1[2], kk);
+      pos[0] = px + lerp(holdCam[0], shot.cam1[0], kk);
+      pos[1] = lerp(holdCam[1], shot.cam1[1], kk);
+      pos[2] = lerp(holdCam[2], shot.cam1[2], kk);
+      look[0] = px + lerp(holdLook[0], shot.look1[0], kk);
+      look[1] = lerp(holdLook[1], shot.look1[1], kk);
+      look[2] = lerp(holdLook[2], shot.look1[2], kk);
+      fovOverride = lerp(43, 46, kk);
     }
   }
   if (shot.id === 11) {
@@ -267,10 +278,13 @@ export function camAt(u: number, frame: number): Pose {
   const isJarInsert = (shot.scale === 'ECU' || shot.scale === 'overhead') &&
     shot.place !== 'market' && shot.place !== 'westGate';
   if (isJarInsert) {
-    // Floor/slab only: look never below toad height, never in the
-    // foreground floor lane (z>0.6). xz is the table's subject choice
+    // Floor/slab only: look never below the toad mouth (y0.62), never in
+    // the foreground floor lane (z>0.6). xz is the table's subject choice
     // (contract vs env anchor is an integration decision, see above).
-    if (shot.id !== 11 && look[1] < 0.8) look[1] = 0.8;
+    // v5 agent11: floor 0.8 -> 0.6 so shot 5's caption-clearance look
+    // y0.62 (tilt down, plaque/toads rise above the caption ink) is not
+    // clamped away; 0.6 still keeps the aim off the slab.
+    if (shot.id !== 11 && look[1] < 0.6) look[1] = 0.6;
     if (look[2] > 0.6) look[2] = 0.6;
   } else if (look[1] < 1.05) {
     look[1] = 1.05;
@@ -303,7 +317,7 @@ export function camAt(u: number, frame: number): Pose {
   }
   if (pos[2] < CAM_MIN_Z + 0.06) pos[2] = CAM_MIN_Z + 0.06;
   const focus = Math.hypot(pos[0] - look[0], pos[1] - look[1], pos[2] - look[2]);
-  return {pos, look, fov: lerp(shot.fov0, shot.fov1, k), cInf: CINF[shot.scale] ?? 6, focus};
+  return {pos, look, fov: fovOverride ?? lerp(shot.fov0, shot.fov1, k), cInf: CINF[shot.scale] ?? 6, focus};
 }
 
 // ------------------------------------------------------- projection checks
@@ -503,7 +517,7 @@ export function assertCameraStops(): void {
         `${samples.map((x) => pct(x.frac)).join('/')} never in band ${pct(band[0])}-${pct(band[1])}`);
     } else {
       const pick = inBand.reduce((a, b) => (Math.abs(b.t - 0.5) < Math.abs(a.t - 0.5) ? b : a));
-      // Head centre must stay above the caption band top (0.70) — the real
+      // Head centre must stay above the caption band top (0.775) — the real
       // law; foreground shoulders no longer count as the principal here.
       if (pick.cy > CAPTION_BAND.top || pick.cx < 0.12 || pick.cx > 0.88) {
         bad.push(`shot ${s.id}: subject centre x${pct(pick.cx)} y${pct(pick.cy)} not upper-frame`);
@@ -589,7 +603,7 @@ export function assertCameraStops(): void {
             break;
           }
         }
-        if (p.look[2] > 0.6 || (s.id !== 11 && p.look[1] < 0.8)) {
+        if (p.look[2] > 0.6 || (s.id !== 11 && p.look[1] < 0.6)) {
           bad.push(`shot ${s.id} t=${t}: look (${(p.look[0] - PLACE_X[s.place]).toFixed(2)},${p.look[1].toFixed(2)},${p.look[2].toFixed(2)}) floor drift`);
         }
         // Centre-ray floor hit: tFloor = camY/(camY-lookY) along cam->look.
@@ -761,7 +775,7 @@ export function assertCameraStops(): void {
     const {shot} = shotAt(frame);
     const localX = p.pos[0] - PLACE_X[shot.place];
     if (p.pos[2] <= CAM_MIN_Z) bad.push(`sweep f${frame}: cam z ${p.pos[2].toFixed(2)} collision margin`);
-    if (shot.id !== 11 && p.look[1] < 0.8) bad.push(`sweep f${frame}: look y ${p.look[1].toFixed(2)} floor drift`);
+    if (shot.id !== 11 && p.look[1] < 0.6) bad.push(`sweep f${frame}: look y ${p.look[1].toFixed(2)} floor drift`);
     if (shot.scale !== 'ECU' && shot.scale !== 'overhead' && p.look[1] < 1.05) {
       bad.push(`sweep f${frame}: non-insert look y ${p.look[1].toFixed(2)} below chest height`);
     }

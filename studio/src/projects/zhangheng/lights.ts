@@ -113,16 +113,16 @@ export const LIGHTS: Record<MomentId, LightPreset> = {
   // gentle flicker so faces breathe without strobing.
   workshopForge: {
     az: -108, el: 30,
-    lit: [1.56, 1.28, 0.94], shade: [0.56, 0.48, 0.44], lift: [0.07, 0.06, 0.052],
+    lit: [1.40, 1.23, 1.00], shade: [0.58, 0.54, 0.52], lift: [0.075, 0.07, 0.065],
     lambert: 0.3, sideK: 0.92, term: 0.15, sat: 1.0,
     skyHor: "#b6beb8", skyMid: "#7d8f96", skyTop: "#526672",
     fog: "#7d6c58", fogNear: 56, fogFar: 260,
     sunDisc: "#ffd9a0", sunGlow: 0.3, starK: 0,
     cloudLit: "#d8cbb2", cloudShade: "#8a847c", cloudK: 0.45,
-    sunCol: "#ffb877", sunI: 3.10, hemiSky: "#a8b2b2", hemiGround: "#7a5c3e", hemiI: 1.15,
-    fillCol: "#c3d2dc", fillI: 0.85, ambI: 0.38, rimI: 0.85, shadowK: 0.36,
-    practical: { col: "#ff7a26", i: 58, dist: 16, dx: -4.15, dy: 1.7, dz: -7.4 },
-    flicker: 0.07,
+    sunCol: "#ffc79a", sunI: 2.85, hemiSky: "#a8b2b2", hemiGround: "#7a5c3e", hemiI: 1.25,
+    fillCol: "#c3d2dc", fillI: 0.95, ambI: 0.38, rimI: 0.85, shadowK: 0.36,
+    practical: { col: "#ff8a3c", i: 22, dist: 11, dx: -2.35, dy: 1.05, dz: -5.05 },
+    flicker: 0.04,
     blob: "#382c3a", blobK: 0.4, bias: -0.0004, normalBias: 0.025,
   },
   // Jar hall at dusk (shot 9, into 10): last ember through terrace

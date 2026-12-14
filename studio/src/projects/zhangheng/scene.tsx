@@ -43,7 +43,7 @@ const clamp = (x: number, a: number, b: number) => Math.max(a, Math.min(b, x));
 // Caption band (captions.tsx: centreY 1450/1920, card ~1320-1580).
 // Scene is band mein koi prop/face nahi rakhta; framing camera
 // gates ki hai, scene camAt pose ko chherta nahi.
-export const CAPTION_BAND = { top: 0.740, bottom: 0.839, centre: 0.792 } as const;
+export const CAPTION_BAND = { top: 0.775, bottom: 0.845, centre: 0.817 } as const;
 
 // ---------------- ball drop beat (frame-exact) ----------------
 // Contract: shot1 tremble (flash-forward, fall nahi), release
@@ -167,7 +167,7 @@ const HERO_ACTIVITY: Record<number, string> = {
   21: "stargaze-by-jar",
   22: "hand-on-jar-calm",
   23: "hand-on-jar-calm",
-  24: "point-west-road",
+  24: "hand-on-jar-calm", // v5 agent03 R5: ECU hold mein point arm face/jar cross karta; calm hand-on-jar (22/23 jaisa)
 };
 
 /** Activity actually passed to the cast: messenger gallop/kneel and
@@ -637,12 +637,24 @@ export const ZhangHengWorld: React.FC = () => {
   const placements: SceneCastState["placements"] = {};
   const activities: SceneCastState["activities"] = {};
   const visible: SceneCastState["visible"] = {};
-  // messenger mounted on horse track shots16-17 (agent06)
+  // messenger mounted on horse track shots16-17 (agent06; v5 agent08 C/D/E)
+  // TRACK COPY: environment.ts messengerHorseAt ke saath IDENTICAL rehna
+  // chahiye — v5 shift (ramp f1176-1236, x-0.50/z-0.80, shot17 forward
+  // drift +0.05) dono copies mein hai; env copy integrator sync kare
+  // warna rider ghore se ~0.5m alag ho jayega. Seat: saddle centre,
+  // near side, horse bob se 2.5f lag + 60% compression (chipka nahi),
+  // 16f gallop cycle, shot17 settle 1->0.35 (gallop-in-place khatam).
   if ((shot.id===16||shot.id===17) && corrected.messenger) {
     const sm=(a:number,b:number,x:number)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t);};
-    const hx = shot.id===16 ? -1.90+1.85*sm(1131,1206,f) : -0.05-0.20*sm(1206,1287,f);
-    const hz = shot.id===16 ? -1.80+0.25*sm(1131,1206,f) : -1.60-0.05*sm(1206,1287,f);
-    corrected.messenger = {...corrected.messenger, x:hx-0.05, z:hz-0.04, y:0.47+Math.abs(Math.sin(f/18*Math.PI))*0.09};
+    const shift = sm(1176,1236,f); // nose right-edge se door, cut par pop nahi
+    const hx = (shot.id===16 ? -1.90+1.85*sm(1131,1206,f) : -0.05+0.05*sm(1206,1287,f)) - 0.50*shift;
+    const hz = (shot.id===16 ? -1.80+0.25*sm(1131,1206,f) : -1.60-0.05*sm(1206,1287,f)) - 0.80*shift;
+    const settle = f < 1206 ? 1 : 1 - 0.65*sm(1206,1287,f);
+    const ph = 2*Math.PI*(f-2.5)/16; // seat horse se 2.5 frame peeche
+    corrected.messenger = {...corrected.messenger,
+      x: hx - 0.02 + 0.03*Math.sin(ph-0.9)*settle, // saddle centre + fore-aft surge
+      z: hz - 0.01, // near side (pehle hz-0.04 far side tha)
+      y: 0.50 + 0.055*Math.pow(0.5-0.5*Math.cos(ph-0.9),1.3)*settle};
   }
   for (const [id, obj] of Object.entries(cast.byId) as [CastId, THREE.Group][]) {
     const p = corrected[id];

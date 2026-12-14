@@ -92,7 +92,11 @@ export type RigOpts = FrontOpts & {
 /** A complete pose: pass straight to CAST[id](pen, pose) / bodyFront, then
  *  apply bobY/swayZ to the card transform. All numeric fields are always
  *  present (except `wave`, omitted = arm down) so poses blend cleanly. */
-export type Pose = RigOpts & { bobY: number; swayZ: number };
+export type Pose = RigOpts & { bobY: number; swayZ: number;
+  /** internal: 0..1 held-beat amount — activityPose micro-life overlay
+   *  is damped x(1-0.65*holdK) inside holds (v5 agent10 §1), then the
+   *  field is stripped before return so renderers never see it. */
+  holdK?: number };
 
 export const DEFAULT_FAT = 0.35;
 
@@ -126,6 +130,42 @@ export const holdSine = (x: number) => {
 };
 /** 0..1 work cycle with a hold at both ends: anticipation -> effort -> hold */
 export const cycle01 = (x: number) => 0.5 + 0.5 * holdSine(x);
+
+/** keyframe track over SHOT-LOCAL frames (no wrap, ends clamp): shared
+ *  adjacent values = plateau/hold. v5 agent10 §1 beat contract. */
+export const kff = (lf: number, pts: [number, number][]): number => {
+  if (lf <= pts[0][0]) return pts[0][1];
+  for (let i = 0; i < pts.length - 1; i++) {
+    const [x0, v0] = pts[i], [x1, v1] = pts[i + 1];
+    if (lf >= x0 && lf <= x1) return lerp(v0, v1, easeInOut((lf - x0) / ((x1 - x0) || 1)));
+  }
+  return pts[pts.length - 1][1];
+};
+
+/** Shot-local beat clock (v5 agent10 §1, priority 1). characters3d
+ *  activityPose ko sirf global frame deta hai, shot nahi — is liye
+ *  shot boundaries yahan mirror hain (shots.ts SHOTS24 f0/f1; agar
+ *  shots retime hon to ye table bhi update karo). Beat poses
+ *  anticipation -> action -> HOLD -> recover shot ke andar design
+ *  hain; global-cycle poses (bellows env-sync, hammer, gallop) is
+ *  clock ko nahi chhoote. */
+export const SHOT_BOUNDS: [number, number][] = [
+  [0, 51], [51, 132], [132, 192], [192, 249], [249, 327], [327, 396],
+  [396, 477], [477, 561], [561, 639], [639, 738], [738, 792], [792, 873],
+  [873, 948], [948, 1032], [1032, 1131], [1131, 1206], [1206, 1287],
+  [1287, 1365], [1365, 1428], [1428, 1491], [1491, 1560], [1560, 1617],
+  [1617, 1686], [1686, 1770],
+];
+export type ShotLocal = { shotId: number; lf: number; dur: number; p: number };
+export function shotLocalAt(frame: number): ShotLocal {
+  for (let i = 0; i < SHOT_BOUNDS.length; i++) {
+    const [f0, f1] = SHOT_BOUNDS[i];
+    if (frame >= f0 && frame < f1)
+      return { shotId: i + 1, lf: frame - f0, dur: f1 - f0, p: (frame - f0) / (f1 - f0) };
+  }
+  const last = SHOT_BOUNDS[SHOT_BOUNDS.length - 1];
+  return { shotId: 24, lf: Math.max(0, frame - last[0]), dur: last[1] - last[0], p: 1 };
+}
 
 const TAU = Math.PI * 2;
 /** deterministic per-seed phase offset in radians */
@@ -166,7 +206,9 @@ function finalize(p: PartialPose): Pose {
     fat: clamp01(p.fat ?? DEFAULT_FAT),
     armSwing: clamp(p.armSwing ?? p.swing ?? 0, -1, 1),
     stride: clamp(p.stride ?? 0, 0, 1.5),
-    bobY: clamp(p.bobY ?? 0, -0.075, 0.13),
+    // lower bound -0.30: kneel exception (v5 agent10 §4) — pehle -0.075
+    // clamp kneel drop ko micro-overlay finalize mein kha jata tha
+    bobY: clamp(p.bobY ?? 0, -0.3, 0.13),
     swayZ: clamp(p.swayZ ?? 0, -0.095, 0.095),
     reachL: clamp(p.reachL ?? 0, -1, 1),
     propTiltL: clamp(p.propTiltL ?? 0, -75, 75),
@@ -185,6 +227,7 @@ function finalize(p: PartialPose): Pose {
   if (p.apprenticeProp !== undefined) pose.apprenticeProp = p.apprenticeProp;
   if (p.teaStream !== undefined) pose.teaStream = clamp01(p.teaStream);
   if (p.hoeRest !== undefined) pose.hoeRest = clamp01(p.hoeRest);
+  if (p.holdK !== undefined) pose.holdK = clamp01(p.holdK);
   return pose;
 }
 
@@ -243,6 +286,8 @@ export function lerpPose(a: Pose, b: Pose, k: number): Pose {
     out.hoeRest = n(a.hoeRest, b.hoeRest, 1);
   if (a.lift !== undefined || b.lift !== undefined)
     out.lift = n(a.lift, b.lift, 60);
+  if (a.holdK !== undefined || b.holdK !== undefined)
+    out.holdK = n(a.holdK, b.holdK);
   return finalize(out);
 }
 
@@ -286,24 +331,26 @@ export function walkPose(phase: number, speed = 1): Pose {
 /** Stiff, upright march-in-place / parade step: high knees, big counter-
  *  swing, chin up, almost no roll. phase = cycles 0..1. */
 export function marchPose(phase: number): Pose {
+  // v5 agent10 §7: stride 1.42, lift 96, bend 0.10, bob 0.055 — march
+  // silhouette bara; free-arm delta marchScanPose reachL deta hai
   const ph = frac(phase);
   const swing = Math.sin(TAU * ph);
   return finalize({
     phase: ph,
     mode: "march",
     expr: "stern",
-    bend: 0.03 + 0.025 * Math.sin(2 * TAU * ph),
-    neckYaw: -0.16 * swing,
-    neckPitch: -0.16, // chin up
+    bend: 0.1 + 0.04 * Math.sin(2 * TAU * ph),
+    neckYaw: -0.2 * swing,
+    neckPitch: -0.22, // chin up
     reach: 0.14,
     armSwing: swing * 1.2,
     swing: swing * 1.2,
-    stride: 1.28,
-    lift: 86, // high knees
-    tilt: 1.2 * swing,
-    headTilt: -1.6 * swing,
-    bobY: 0.04 * Math.abs(Math.cos(TAU * ph)),
-    swayZ: 0.02 * swing,
+    stride: 1.42,
+    lift: 96, // high knees
+    tilt: 2.2 * swing,
+    headTilt: -2.6 * swing,
+    bobY: 0.055 * Math.abs(Math.cos(TAU * ph)),
+    swayZ: 0.034 * swing,
     stance: 0,
   });
 }
@@ -370,26 +417,33 @@ export function bendPose(amount: number, t = 0): Pose {
  *  armSwing is damped out; body leans back slightly under the weight and
  *  the gaze drops to the load. Blend with walkPose to carry while walking. */
 export function carryPose(amount: number, t = 0): Pose {
+  // v5 agent09 §4a: pure sine ki jagah 2.4s heave beat plateau ke saath;
+  // explicit holdL=holdR=carry + reach 0 — pehle reach 0.25a right arm
+  // ko carry se override kar ke load ek-haath bana deta tha
   const a = clamp01(amount);
-  const sway = Math.sin(t * 1.25);
-  const heave = Math.sin(t * 2.6); // load rises/falls with each step-shift
+  const k = a / 0.85; // table a=0.85 par hai
+  const p = frac(t / 2.4);
+  const heave = kff(p * 72, [[0, 0], [13, 0], [27, 1], [42, 1], [59, 0], [72, 0]]);
+  const carry = lerp(0.78, 0.96, heave) * Math.min(1, k);
   return finalize({
     mode: "stand",
     expr: a > 0.8 ? "pained" : "smile_closed",
     phase: frac(t * 0.45),
-    stance: 0.65,
-    bend: 0.18 * a + 0.05 * heave,
-    neckPitch: 0.35 * a + 0.14 * Math.sin(t * 0.9), // load -> path -> load
-    neckYaw: 0.35 * Math.sin(t * 0.7),
-    carry: a,
-    reach: 0.25 * a,
-    armSwing: (1 - a) * 0.14 * Math.sin(t * 1.4),
-    stride: 0.7,
-    tilt: 2.7 * sway * Math.max(a, 0.4),
-    headTilt: -2.7 * sway * Math.max(a, 0.4), // head stays level over the load
-    bobY: -0.018 * a + 0.011 * heave,
-    swayZ: 0.036 * sway * Math.max(a, 0.4),
-    shake: 0.14 * a,
+    stance: 0.45,
+    bend: lerp(0.1, 0.34, heave) * k,
+    neckPitch: lerp(0.22, 0.58, heave), // gaze load par girti hai heave par
+    neckYaw: 0.2 * Math.sin(t * 0.7),
+    carry,
+    holdL: carry, holdR: carry,
+    reach: 0, reachL: 0,
+    armSwing: 0,
+    stride: 0.78,
+    tilt: lerp(0, 4.5, heave),
+    headTilt: lerp(0, -4.5, heave), // head stays level over the load
+    bobY: lerp(-0.008, -0.042, heave),
+    swayZ: 0.03 * Math.sin(t * 1.25),
+    shake: lerp(0.06, 0.28, heave),
+    holdK: heave,
   });
 }
 
@@ -495,25 +549,30 @@ export function liftPose(t: number): Pose {
 /** Writing on a tablet/scroll: stooped, gaze down, pen hand sweeps line by
  *  line with small letter-teeth jitter and a nod at each line end. */
 export function writePose(t: number): Pose {
-  const stroke = cycle01(t * 4.6); // one written line, hold at each end
-  const teeth = Math.sin(t * 18);
+  // v5 agent10 §2: ek line = ek beat. Bend delta 0.12 -> 0.42 (0.30
+  // anticipation -> 0.72 line-end), reach 0.18->0.86, neckYaw -0.65->
+  // 0.75, holdL bhi travel karta hai; teeth jitter quantization se
+  // neeche tha, hata diya. Signature cycle 2.0s (shot beat alag hai).
+  const lf = frac(t / 2) * 60;
   return finalize({
     mode: "stand",
     expr: "smile_closed",
     phase: frac(t * 0.45),
-    stance: 0.55,
-    bend: 0.42 + 0.12 * stroke + 0.03 * teeth, // leans further along the line
-    neckPitch: 0.82 + 0.08 * Math.sin(t * 2.3),
-    neckYaw: lerp(-0.42, 0.58, stroke), // eyes follow the pen across
-    holdL: 0.68, // slips arm (explicit hold; right arm stays free to write)
-    reach: 0.32 + 0.5 * stroke + 0.05 * teeth, // pen arm travels the full line
-    propTiltR: 24 * Math.max(0, Math.sin(t * 4.6)) ** 2 - 8, // brush flick/dip
-    armSwing: 0.18 * Math.sin(t * 4.6) + 0.05 * teeth,
-    stride: 0.72,
-    tilt: 2 + 2.2 * stroke,
-    headTilt: lerp(-4.5, 5.5, stroke) + 0.8 * teeth,
-    bobY: -0.015 + 0.015 * Math.abs(Math.sin(t * 4.6)),
+    stance: 0.38,
+    bend: kff(lf, [[0, 0.3], [9, 0.3], [36, 0.72], [47, 0.72], [60, 0.42]]),
+    neckPitch: kff(lf, [[0, 0.55], [9, 0.55], [36, 0.95], [47, 0.95], [60, 0.7]]),
+    neckYaw: kff(lf, [[0, -0.65], [9, -0.65], [36, 0.75], [47, 0.75], [60, -0.55]]),
+    holdL: kff(lf, [[0, 0.62], [36, 0.78], [47, 0.78], [60, 0.7]]),
+    reach: kff(lf, [[0, 0.18], [9, 0.18], [20, 0.45], [23, 0.45], [36, 0.86], [47, 0.86], [60, 0.3]]),
+    propTiltR: kff(lf, [[0, -18], [36, 26], [47, 26], [54, -28], [60, -18]]), // dip return par
+    armSwing: 0.18 * Math.sin(t * 3.1),
+    stride: 0.62,
+    tilt: kff(lf, [[0, -2], [36, 4.5], [47, 4.5], [60, 0]]),
+    headTilt: kff(lf, [[0, -6], [36, 7], [47, 7], [60, -2]]),
+    bobY: kff(lf, [[0, -0.008], [36, -0.038], [47, -0.038], [60, -0.016]]),
     swayZ: 0.02 * Math.sin(t * 2.3),
+    shake: 0.06,
+    holdK: kff(lf, [[0, 0], [36, 0], [40, 1], [47, 1], [52, 0], [60, 0]]),
   });
 }
 
@@ -545,28 +604,30 @@ export function countPose(t: number): Pose {
 /** Balancing a jar on the head while stepping carefully: small steps, arms
  *  correcting, torso sways but the head stays level (counter-roll). */
 export function balancePose(t: number): Pose {
+  // v5 agent09 §4c: correction tempo 3.7s -> 2.6s, wave 0.85, holdL
+  // 0.72 (fist toad ke neeche), bend correction mein jhukta hai
   const stepPhase = frac(t * 0.55);
   const sway = Math.sin(t * 2.2);
-  const correct = holdSine(t * 1.7);
+  const correct = holdSine(t * 2.4);
   return finalize({
     phase: stepPhase,
     mode: "stroll",
     expr: "smile_closed",
     stance: 0,
-    bend: 0.05 + 0.04 * Math.sin(t * 2.2),
+    bend: 0.12 + 0.08 * Math.abs(correct),
     neckYaw: 0.45 * Math.sin(t * 0.8), // watch the path, check the jar
-    neckPitch: -0.12 + 0.18 * Math.sin(t * 1.1),
-    holdL: 0.6, // one hand steadies the load
-    reach: 0.35 + 0.25 * correct,
-    wave: 0.7 * correct, // raised free hand corrects the balance
+    neckPitch: 0.42,
+    holdL: 0.72, // one hand steadies the load
+    reach: 0.4 + 0.3 * correct,
+    wave: 0.85 * correct, // raised free hand corrects the balance
     armSwing: 0.5 * Math.sin(TAU * stepPhase),
     swing: 0.5 * Math.sin(TAU * stepPhase),
-    stride: 0.88, // careful but clearly stepping
+    stride: 0.96, // careful but clearly stepping
     lift: 66,
-    tilt: 4.6 * sway,
-    headTilt: -4.6 * sway, // counter-roll: jar stays level
+    tilt: 5.5 * sway,
+    headTilt: -5.5 * sway, // counter-roll: jar stays level
     bobY: 0.026 * (0.5 - 0.5 * Math.cos(2 * TAU * stepPhase)),
-    swayZ: 0.062 * sway,
+    swayZ: 0.072 * sway,
     shake: 0.1,
   });
 }
@@ -640,24 +701,30 @@ const kf = (p: number, pts: [number, number][]): number => {
 /** Bronze founder hammering: wind-up -> strike -> recover, 0.9 s cycle,
  *  pattern light/light/heavy. Tongs holdL, hammer reachR + propTiltR. */
 export function hammerPose(t: number, power = 1): Pose {
+  // v5 agent09 §1: plateaus 0.147s -> wind-up 0.189s + strike 0.21s,
+  // har channel ek hi key times par; extremes clamp se neeche taake
+  // light/heavy still mein alag parhen (bend 0.92/1.0, tilt 58/64)
   const cyc = Math.floor(t / 1.05), p = frac(t / 1.05);
-  const heavy = cyc % 3 === 2 ? 1.4 : 1;
-  const k = power * heavy;
-  const inspect = cyc % 4 === 3 && p > 0.55; // turn workpiece with tongs, check it
+  const heavy = cyc % 3 === 2;
+  const strikeBend = (heavy ? 1.0 : 0.92) * Math.min(1, power);
+  const strikeTilt = heavy ? 64 : 58;
+  const inspect = cyc % 4 === 3 && p > 0.8 && p < 0.95; // sirf recover mein, strike par kabhi nahi
   return finalize({
-    mode: "stand", expr: p > 0.35 && p < 0.55 && heavy > 1 ? "pained" : "focused",
-    phase: frac(t * 0.55), stance: 0.85,
-    bend: kf(p, [[0, 0.28], [0.28, -0.40], [0.42, -0.40], [0.52, 1.0 * k], [0.66, 1.0 * k], [0.82, 0.42], [1, 0.28]]),
-    neckPitch: kf(p, [[0, 0.4], [0.35, -0.38], [0.48, 0.78], [1, 0.4]]),
-    neckYaw: inspect ? -0.55 : -0.28 + 0.16 * Math.sin(t * 2),
-    holdL: inspect ? 0.88 : 0.55, reach: kf(p, [[0, 0.75], [0.35, 1], [0.48, 0.32], [1, 0.75]]),
-    propTiltR: kf(p, [[0, -28], [0.28, -64], [0.42, -64], [0.52, 60 * k], [0.66, 60 * k], [0.82, -8], [1, -28]]),
+    mode: "stand", expr: p > 0.56 && p < 0.76 && heavy ? "pained" : "focused",
+    phase: frac(t * 0.55), stance: 0.35, // planted wide base, feet stepping nahi
+    bend: kf(p, [[0, 0.3], [0.3, -0.4], [0.48, -0.4], [0.56, strikeBend], [0.76, strikeBend], [0.88, 0.42], [1, 0.3]]),
+    neckPitch: kf(p, [[0, 0.42], [0.3, -0.45], [0.48, -0.45], [0.56, 0.85], [0.76, 0.85], [0.88, 0.55], [1, 0.42]]),
+    neckYaw: inspect ? -0.55 : -0.3, // gaze workpiece par locked, plateaus mein wander nahi
+    holdL: inspect ? 0.88 : 0.78, // tongs grip (pehle 0.55 aadha latka hua)
+    reach: kf(p, [[0, 0.72], [0.3, 1], [0.48, 1], [0.56, 0.25], [0.76, 0.25], [0.88, 0.6], [1, 0.72]]),
+    propTiltR: kf(p, [[0, -24], [0.3, -58], [0.48, -58], [0.56, strikeTilt], [0.76, strikeTilt], [0.88, -6], [1, -24]]),
     propTiltL: inspect ? 32 * Math.sin(t * 9) : 7 * Math.sin(t * 3),
-    shake: p > 0.44 && p < 0.56 ? 0.8 * k : 0.12,
-    stride: 0.98, tilt: kf(p, [[0, 1.5], [0.35, -3.5], [0.48, 5], [1, 1.5]]),
+    shake: p > 0.56 && p < 0.62 ? 0.85 : p > 0.62 && p < 0.76 ? 0.15 : 0.12, // impact ring, phir sharp still
+    stride: 0.72, tilt: kf(p, [[0, 1.5], [0.3, -4], [0.48, -4], [0.56, 5.5], [0.76, 5.5], [0.88, 2.5], [1, 1.5]]),
     headTilt: -3 + 3 * Math.sin(t * 2.2),
-    bobY: kf(p, [[0, 0], [0.35, 0.038], [0.48, -0.052], [0.7, 0.01], [1, 0]]),
-    swayZ: kf(p, [[0, 0.016], [0.48, 0.072], [1, 0.016]]),
+    bobY: kf(p, [[0, 0], [0.3, 0.045], [0.48, 0.045], [0.56, -0.06], [0.76, -0.06], [0.88, -0.01], [1, 0]]),
+    swayZ: kf(p, [[0, 0.016], [0.56, 0.06], [0.76, 0.06], [1, 0.016]]),
+    holdK: kf(p, [[0, 0], [0.3, 0], [0.34, 1], [0.48, 1], [0.52, 0], [0.6, 1], [0.76, 1], [0.8, 0], [1, 0]]),
     founderTool: "hammer",
   });
 }
@@ -665,21 +732,27 @@ export function hammerPose(t: number, power = 1): Pose {
 /** Founder pouring molten bronze: both hands on crucible, 4 s cycle,
  *  held pour with weight tremor (max held beat ~1.8 s). */
 export function pourPose(t: number): Pose {
+  // v5 agent09 §2: 20deg creep khatam — propTilt 42 plateau 2.0s
+  // (rendered 49.6deg, cast stream counter-rotate -49.6), symmetric
+  // grip 0.82/0.82 (fists handle ends par, pot centre), gaze locked
   const p = frac(t / 4);
-  const tilt = kf(p, [[0, -18], [0.25, 48], [0.7, 68], [0.9, 6], [1, -18]]);
-  const pour = kf(p, [[0, 0], [0.25, 1], [0.7, 1], [0.9, 0], [1, 0]]);
+  const tilt = kf(p, [[0, -14], [0.22, 42], [0.72, 42], [0.88, -6], [1, -14]]);
+  const hold = kf(p, [[0, 0.7], [0.22, 0.82], [0.72, 0.82], [0.88, 0.72], [1, 0.7]]);
+  const plateau = p > 0.22 && p < 0.72;
   return finalize({
     mode: "stand", expr: p > 0.82 ? "relief" : "focused",
-    phase: frac(t * 0.4), stance: 0.72,
-    bend: kf(p, [[0, 0.12], [0.25, 0.68], [0.7, 0.78], [0.9, 0.72], [1, 0.12]]),
-    neckPitch: kf(p, [[0, 0.32], [0.25, 0.72], [0.7, 0.78], [1, 0.32]]),
-    neckYaw: 0.38 * Math.sin(t * 0.8), // crucible lip -> mould -> back
-    holdL: 0.80 + 0.15 * pour, holdR: 0.62 + 0.18 * pour,
+    phase: frac(t * 0.4), stance: 0.38,
+    bend: kf(p, [[0, 0.14], [0.22, 0.74], [0.72, 0.74], [0.88, 0.3], [1, 0.14]]),
+    neckPitch: kf(p, [[0, 0.3], [0.22, 0.8], [0.72, 0.8], [0.88, 0.45], [1, 0.3]]),
+    neckYaw: kf(p, [[0, 0], [0.22, 0.22], [0.72, 0.22], [0.88, 0], [1, 0]]),
+    holdL: hold, holdR: hold,
     propTiltL: tilt, propTiltR: tilt,
-    shake: p > 0.25 && p < 0.7 ? 0.38 : 0.14,
-    stride: 0.92, tilt: 2.5 * Math.sin(t * 1.1), headTilt: -2.5 * Math.sin(t * 1.1),
-    bobY: -0.022 + (p > 0.25 && p < 0.7 ? 0.004 * Math.sin(t * 7) : 0.009 * Math.sin(t * 2)),
+    shake: plateau ? 0.22 : 0.12,
+    stride: 0.78, tilt: 2.5 * Math.sin(t * 1.1), headTilt: -2.5 * Math.sin(t * 1.1),
+    bobY: kf(p, [[0, 0], [0.22, -0.03], [0.72, -0.03], [0.88, -0.008], [1, 0]])
+      + (plateau ? 0.004 * Math.sin(t * 7) : 0),
     swayZ: 0.026 * Math.sin(t * 1.1),
+    holdK: plateau ? 1 : 0,
     founderTool: "crucible",
   });
 }
@@ -688,19 +761,28 @@ export const pourMoltenPose = pourPose;
 /** Apprentice on the bellows: whole-body pump, 1.1 s cycle, basket down.
  *  Every 5th cycle he wipes his brow / glances at the basket. */
 export function bellowsPose(t: number): Pose {
-  const cyc = Math.floor(t / 1.1), p = frac(t / 1.1);
-  const push = kf(p, [[0, 0], [0.45, 1], [0.8, 0.05], [1, 0]]);
-  const wipe = cyc % 5 === 4 && p > 0.45 && p < 0.85;
+  // v5 agent09 §3: cycle 1.25s, push plateau p.38-.62 (0.30s) +
+  // release plateau; KEY haath travel karte hain hold 0.88->0.34
+  // (pull-back chest par, push handle tak extended). Env bellows
+  // board sync (pose side): push phase = frac((frame/30+4.3)/1.25)
+  // yani t yahan tt=frame/30+off(4.3) hai — env integrator isi
+  // phase se rotation.z=-0.16+0.20*push chalaye, sin(t*2.6) nahi.
+  const cyc = Math.floor(t / 1.25), p = frac(t / 1.25);
+  const push = kf(p, [[0, 0], [0.14, 0], [0.38, 1], [0.62, 1], [0.86, 0], [1, 0]]);
+  const wipe = cyc % 5 === 4 && p > 0.88; // release plateau mein, push par kabhi nahi
+  const hold = lerp(0.88, 0.34, push);
   const base: PartialPose = {
     mode: "stand", expr: push > 0.8 ? "pained" : "grin",
-    phase: frac(t * 0.7), stance: 0.92,
-    bend: lerp(0.02, 0.95, push), neckPitch: lerp(-0.42, 0.85, push),
-    neckYaw: wipe ? 0.58 : 0.24 * Math.sin(t * 1.6),
-    holdL: 0.78, holdR: 0.78, propTiltL: -32 * push, propTiltR: -32 * push,
-    shake: 0.5 * push, stride: 1.02,
-    tilt: 3.2 * Math.sin(t * 2.8), headTilt: -3.5 * push + 1.5 * Math.sin(t * 2.8),
-    bobY: -0.058 * push + 0.016 * Math.abs(Math.sin(t * 2.8)),
-    swayZ: 0.034 * Math.sin(t * 2.8),
+    phase: frac(t * 0.7), stance: 0.4,
+    bend: lerp(-0.06, 1.0, push), neckPitch: lerp(-0.5, 0.9, push),
+    neckYaw: wipe ? 0.58 : 0.18, // gaze furnace/bellows par, wander nahi
+    holdL: hold, holdR: hold,
+    propTiltL: lerp(18, -38, push), propTiltR: lerp(18, -38, push),
+    shake: 0.3 * push, stride: 0.8,
+    tilt: 1.6 * Math.sin(TAU * p), headTilt: -3.5 * push + 1.5 * Math.sin(TAU * p),
+    bobY: lerp(0.02, -0.062, push),
+    swayZ: 0.034 * Math.sin(TAU * p),
+    holdK: push,
     apprenticeProp: "none",
   };
   if (wipe) { delete base.holdR; base.reach = -0.88; base.propTiltR = -48; base.expr = "relief"; }
@@ -731,41 +813,70 @@ export function hoePose(t: number): Pose {
 
 /** Messenger gallop (run, not march): lean, tube clutched holdR, left arm
  *  pumps, airborne bob. phase = cycles (18 frames @30fps in activityPose). */
-export function gallopPose(phase: number, speed = 1.5): Pose {
+export function gallopPose(phase: number, _speed = 1.5): Pose {
+  // v5 agent08 D: runner nahi RIDER — stride 1.5->0.55 (legs astride,
+  // barrel par cycle nahi), lift 64->38, swing +-0.35, sway +-0.030,
+  // bend 0.38+-0.05, bobY chhota + phase-shifted taake seat bob par
+  // stack na ho. Cycle 16f (callers frame/16; env legs bhi 16f sync).
   const ph = frac(phase), swing = Math.sin(TAU * ph);
   return finalize({
     phase: ph, mode: "march", expr: "nervous",
-    bend: 0.44 + 0.09 * Math.sin(2 * TAU * ph), // torso surges with each stride
+    bend: 0.38 + 0.05 * Math.sin(2 * TAU * ph), // torso surges with each stride
     neckPitch: -0.4 + 0.12 * Math.sin(2 * TAU * ph),
     neckYaw: -0.2 * swing,
-    holdR: 0.78, reachL: 0.35 + 0.68 * swing, // only the free arm pumps, full travel
+    holdR: 0.78, reachL: 0.35 + 0.4 * swing, // tube clutch + reins arm halka pump
     propTiltR: 12 * swing, // report tube bounces in the clutch
-    swing: swing * 0.78, armSwing: swing * 0.78,
-    stride: clamp(1.05 + 0.3 * speed, 0, 1.5), lift: 64,
+    swing: swing * 0.35, armSwing: swing * 0.35,
+    stride: 0.55, lift: 38,
     shake: 0.32, stance: 0,
-    tilt: 4.6 * swing, headTilt: -4.6 * swing,
-    bobY: 0.072 * (0.5 - 0.5 * Math.cos(2 * TAU * ph)) + 0.016, // airborne phase
-    swayZ: 0.068 * swing,
+    tilt: 2.6 * swing, headTilt: -2.6 * swing,
+    bobY: 0.028 * (0.5 - 0.5 * Math.cos(2 * TAU * ph - 0.55)) + 0.008,
+    swayZ: 0.03 * swing,
   });
 }
 
 /** Bow by envelope amount 0..1 (depth per character; emperor only nods).
  *  The one planted beat: stance ~0.1, but breath keeps it alive. */
-export function bowPose(amount: number, t = 0, depth = 0.75): Pose {
+export type BowStyle = "generic" | "official" | "emperor" | "zhang" | "kneel";
+export function bowPose(amount: number, t = 0, depth = 0.75, style: BowStyle = "generic"): Pose {
+  // v5 agent10 §4: bow oscillation nahi WAQIA hai — amount shot-local
+  // envelope se aata hai (poseForActivity), yahan depth/style table:
+  // official bend0.92 fan lower, emperor sirf sar (0.28/0.42), zhang
+  // jawab-bow 0.55, kneel bobY kul -0.23 (card drop ~-0.26, floor clamp)
   const a = easeInOut(amount);
-  const breathe = 0.038 * Math.sin(t * 1.6) * a;
-  return finalize({
+  const breathe = 0.02 * Math.sin(t * 1.6) * a;
+  const neckPeak = style === "emperor" ? 0.42 : clamp(depth * 1.05, 0.42, 0.92);
+  const base: PartialPose = {
     mode: "stand", expr: a > 0.4 ? "earnest" : "neutral",
-    phase: frac(t * 0.35), stance: 0.24, // planted beat, but feet still shift
+    phase: frac(t * 0.35),
+    stance: style === "kneel" ? 0.08 : clamp(0.34 - 0.22 * depth, 0.12, 0.3),
     bend: depth * a + breathe,
-    neckPitch: Math.max(0, 0.78 * a - 0.18 * (1 - a)) + 0.07 * Math.sin(t * 1.6),
-    neckYaw: 0.16 * Math.sin(t * 0.7),
-    holdL: 0.85, holdR: 0.85, shake: 0.12 * a,
-    stride: 0.58, tilt: 2.2 * Math.sin(t * 0.9), headTilt: 2.8 * Math.sin(t * 0.9),
-    bobY: -0.042 * a + 0.008 * Math.sin(t * 1.6),
-    swayZ: 0.017 * Math.sin(t * 0.9),
-  });
+    neckPitch: Math.max(0, neckPeak * a - 0.18 * (1 - a)) + 0.04 * Math.sin(t * 1.6),
+    neckYaw: 0.1 * Math.sin(t * 0.7),
+    holdL: 0.85, holdR: 0.85, shake: 0.08 * a,
+    stride: style === "kneel" ? 0.34 : 0.58,
+    tilt: (style === "official" ? 3 * a : 0) + 1.4 * Math.sin(t * 0.9),
+    headTilt: 1.8 * Math.sin(t * 0.9),
+    bobY: style === "kneel" ? -0.23 * a + 0.004 * Math.sin(t * 1.6)
+      : -0.06 * depth * a + 0.006 * Math.sin(t * 1.6),
+    swayZ: 0.012 * Math.sin(t * 0.9),
+    holdK: a,
+  };
+  if (style === "official") { // fan lower bow ke saath, haath travel
+    base.holdL = lerp(0.55, 0.8, a); base.holdR = 0.78;
+    base.propTiltL = lerp(38, -6, a);
+  } else if (style === "zhang") {
+    base.holdL = 0.66; delete base.holdR; base.reach = 0.3;
+  } else if (style === "kneel") {
+    base.holdL = 0.92; base.holdR = 0.92; base.shake = 0.06; // tube pesh
+  }
+  return finalize(base);
 }
+
+/** Shot-local bow envelope: anticipation -> bow -> HOLD >=0.7s -> recover. */
+export const bowEnvelope = (local: ShotLocal, delayF = 0): number =>
+  kff(local.lf - delayF, [[0, 0], [0.16 * local.dur, 0], [0.42 * local.dur, 1],
+    [0.78 * local.dur, 1], [local.dur, 0.12]]);
 
 /** Shock reaction to the clang: snap -> hold (blink suppressed, breath held)
  *  -> recover. pulse 1 at impact decaying to 0; dir = jar side (+1 right). */
@@ -787,103 +898,306 @@ export function shockPose(pulse: number, t = 0, dir = 1, hop = 0.05): Pose {
 /** Court official: point + taunt -> belly laugh -> fan himself, 2.2 s.
  *  Fan holdL, point reachR — both arms render. */
 export function laughPointPose(t: number, power = 1): Pose {
+  // v5 agent10 §3 (signature cycle): neckYaw laugh peak par 0.25
+  // (chehra camera ki taraf, pehle -0.38 profile mein chhupta tha),
+  // flutter 11rad/s -> 3Hz, shake 0.58->0.18, reach cap 0.86
   const p = frac(t / 2.2);
   const laugh = kf(p, [[0, 0], [0.3, 0.15], [0.42, 1], [0.78, 1], [0.9, 0.4], [1, 0]]);
-  const heave = Math.abs(Math.sin(t * 11));
+  const heave = Math.abs(Math.sin(t * TAU * 2.2));
   return finalize({
-    mode: "stand", expr: laugh > 0.40 ? "laugh" : "grin",
-    phase: frac(t * 0.45), stance: 0.68,
-    bend: lerp(0.38, -0.38, laugh) * power + 0.07 * Math.sin(t * 5.5) * laugh,
-    neckPitch: lerp(0.32, -0.95, laugh) + 0.12 * Math.sin(t * 11) * laugh,
-    neckYaw: kf(p, [[0, 0.68], [0.4, 0.6], [0.75, -0.38], [1, 0.68]]) + (p > 0.8 ? 0.35 * Math.sin(t * 7) : 0),
-    holdL: lerp(0.42, 0.8, laugh), // fan, then clutching his belly
-    reach: lerp(1, 0.42, laugh) * power, // point -> slap belly
-    propTiltL: laugh > 0.4 ? 14 * Math.sin(t * 6) : 30 * Math.sin(t * 11), // fan flutter
-    propTiltR: 16 * Math.sin(t * 5.5) * laugh,
-    shake: 0.58 * laugh, stride: 0.88,
-    tilt: -4 * laugh + 2.4 * Math.sin(t * 3.2), headTilt: -6.5 * laugh + 3 * Math.sin(t * 3.2),
-    bobY: 0.045 * laugh * heave + 0.012 * Math.sin(t * 2),
-    swayZ: 0.048 * Math.sin(t * 3.2),
+    mode: "stand", expr: laugh > 0.4 ? "laugh" : "grin",
+    phase: frac(t * 0.45), stance: 0.45,
+    bend: lerp(0.42, -0.36, laugh) * power + 0.07 * Math.sin(t * TAU * 2.2) * laugh,
+    neckPitch: lerp(0.38, -0.92, laugh) + 0.08 * Math.sin(t * TAU * 2.2) * laugh,
+    neckYaw: kf(p, [[0, 0.78], [0.4, 0.7], [0.75, 0.25], [1, 0.78]]),
+    holdL: lerp(0.35, 0.86, laugh), // fan, then clutching his belly
+    reach: lerp(0.86, 0.18, laugh) * power, // point -> slap belly
+    propTiltL: laugh > 0.4 ? -18 + 10 * Math.sin(t * TAU * 3) : 42,
+    propTiltR: 14 * Math.max(0, Math.sin(t * TAU * 2.2)) * laugh, // belly slap heave par
+    shake: 0.18 * laugh, stride: 0.8,
+    tilt: -5 * laugh + 1.6 * Math.sin(t * 3.2), headTilt: -8 * laugh + 2 * Math.sin(t * 3.2),
+    bobY: lerp(-0.01, 0.055, laugh) + 0.02 * laugh * (heave - 0.5),
+    swayZ: 0.045 * Math.sin(t * TAU * 2.2) * laugh,
+    holdK: laugh,
+  });
+}
+
+/** Shot 14 principal: ek hi laugh poore shot mein (agent10 §3 table,
+ *  local frames; shot 84f). Taunt hold -> crouch -> throw back ->
+ *  belly-laugh hold 3 heaves -> recover fan. */
+export function laughBeatPose(local: ShotLocal, t: number): Pose {
+  const lf = local.lf;
+  const heave = Math.sin(t * TAU * 2.2);
+  const inHold = lf >= 32 && lf <= 62;
+  return finalize({
+    mode: "stand", expr: lf >= 23 && lf < 68 ? "laugh" : "grin",
+    phase: frac(t * 0.45), stance: 0.45,
+    bend: kff(lf, [[0, 0.42], [15, 0.42], [23, 0.58], [32, -0.36], [62, -0.36], [80, 0.1], [99, 0.1]])
+      + (inHold ? 0.07 * heave : 0),
+    neckPitch: kff(lf, [[0, 0.38], [15, 0.38], [23, 0.55], [32, -0.92], [62, -0.92], [80, -0.1], [99, -0.1]])
+      + (inHold ? 0.08 * heave : 0),
+    neckYaw: kff(lf, [[0, 0.78], [23, 0.7], [32, 0.25], [62, 0.25], [80, 0.55], [99, 0.55]]),
+    holdL: kff(lf, [[0, 0.35], [23, 0.45], [32, 0.86], [62, 0.86], [80, 0.55], [99, 0.55]]),
+    reach: kff(lf, [[0, 0.86], [15, 0.86], [23, 0.8], [32, 0.18], [62, 0.18], [80, 0.45], [99, 0.45]]),
+    propTiltL: kff(lf, [[0, 42], [23, 30], [32, -18], [62, -18], [80, 0], [99, 0]])
+      + (inHold ? 10 * Math.sin(t * TAU * 3) : lf > 62 ? 16 * Math.sin(t * TAU * 3.5) : 0),
+    propTiltR: inHold ? 14 * Math.max(0, heave) : 0,
+    shake: 0.18, stride: 0.8,
+    tilt: kff(lf, [[0, 0], [32, -5], [62, -5], [80, 0], [99, 0]]),
+    headTilt: kff(lf, [[0, 0], [32, -8], [62, -8], [80, 0], [99, 0]]),
+    bobY: kff(lf, [[0, -0.01], [23, -0.035], [32, 0.055], [62, 0.055], [80, 0.01], [99, 0.01]])
+      + (inHold ? 0.02 * heave : 0),
+    swayZ: inHold ? 0.045 * heave : 0.02 * Math.sin(t * 3.2),
+    holdK: kff(lf, [[0, 1], [15, 1], [20, 0], [36, 1], [62, 1], [68, 0], [99, 0]]),
+  });
+}
+
+/** Sceptical official: laugh envelope NAHI — shak ka beat sukoon hai.
+ *  Fan slow open-close 1.6s, point hold, expr stern (agent10 §3). */
+export function scepticalPose(t: number, local?: ShotLocal, browSnap = false): Pose {
+  const fan = 21 + 13 * Math.sin(t * TAU / 1.6); // 8..34
+  const snap = browSnap && local
+    ? kff(local.lf, [[0, 0], [8, 0], [18, 1], [38, 1], [52, 0.4], [99, 0.4]]) : 0;
+  return finalize({
+    mode: "stand", expr: "stern",
+    phase: frac(t * 0.4), stance: 0.4,
+    bend: 0.48 - 0.18 * snap + 0.03 * Math.sin(t * 1.8),
+    neckYaw: 0.8, neckPitch: 0.34 - 0.29 * snap,
+    holdL: 0.4, reach: 0.86,
+    propTiltL: fan, stride: 0.8,
+    tilt: 2 * Math.sin(t * 1.4), headTilt: 3 * Math.sin(t * 1.4),
+    bobY: -0.02 + 0.006 * Math.sin(t * 1.8),
+    swayZ: 0.018 * Math.sin(t * 1.4),
+    holdK: 0.7,
   });
 }
 
 /** Tea seller: tray holdL level, teapot reachR pours (stream on), then
  *  checks the customer; every other cycle beckons with a wave instead. */
-export function teaPourPose(t: number): Pose {
+export function teaPourPose(t: number, beckonOk = true): Pose {
+  // v5 agent10 §5: stream tilt ke PEECHE (propTiltR>35 par hi behti
+  // hai), tray haath counter-balance (holdL/propTiltL travel), reach
+  // cap 0.86, beckon delete-pop ki jagah 8f lerpPose crossfade
   const cyc = Math.floor(t / 3.2), p = frac(t / 3.2);
   const pour = kf(p, [[0, 0], [0.15, 1], [0.55, 1], [0.72, 0], [1, 0]]);
-  const beckon = cyc % 2 === 1 && p > 0.74;
-  const base: PartialPose = {
-    mode: "stand", expr: beckon ? "laugh" : p > 0.55 && p < 0.74 ? "grin" : "smile_closed",
-    phase: frac(t * 0.4), stance: 0.56,
-    bend: 0.3 + 0.28 * pour, // permanent stoop + pour lean
-    neckPitch: lerp(0.28, 0.78, pour), neckYaw: lerp(0.68, -0.5, pour),
-    holdL: 0.72, reach: lerp(0.45, 0.92, pour),
-    propTiltR: 60 * pour, teaStream: pour,
-    shake: 0.1, stride: 0.72,
-    tilt: 2.4 * Math.sin(t * 1.3), headTilt: -2.4 * Math.sin(t * 1.3), // tray stays level
-    bobY: -0.014 + 0.01 * Math.sin(t * 2.1) + (beckon ? 0.03 * Math.abs(Math.sin(t * 6)) : 0),
+  const tiltR = lerp(-12, 58, pour);
+  const pourPosePart = finalize({
+    mode: "stand", expr: p > 0.55 && p < 0.74 ? "grin" : "smile_closed",
+    phase: frac(t * 0.4), stance: 0.42,
+    bend: lerp(0.22, 0.64, pour),
+    neckPitch: lerp(0.3, 0.88, pour), neckYaw: lerp(0.72, -0.62, pour),
+    holdL: lerp(0.66, 0.82, pour), reach: lerp(0.38, 0.86, pour),
+    propTiltL: lerp(0, -10, pour), // tray counter-balance
+    propTiltR: tiltR,
+    teaStream: smoothstep(35, 50, tiltR), // chaaye jhukne ke baad behti hai
+    shake: 0.08, stride: 0.66,
+    tilt: 3 * pour * Math.sin(t * 1.3), headTilt: -3 * pour * Math.sin(t * 1.3),
+    bobY: lerp(-0.008, -0.04, pour) + 0.006 * Math.sin(t * 2.1),
     swayZ: 0.026 * Math.sin(t * 1.3),
-  };
-  if (beckon) { delete base.reach; base.wave = holdSine(t * 7); base.bend = 0.22; base.neckYaw = 0.62; }
-  return finalize(base);
+    holdK: pour,
+  });
+  if (!beckonOk || cyc % 2 === 0) return pourPosePart;
+  const beckonPose = finalize({
+    mode: "stand", expr: "laugh", phase: frac(t * 0.4), stance: 0.45,
+    bend: -0.18, neckPitch: -0.1, neckYaw: 0.78,
+    holdL: 0.82, wave: 0.88 * holdSine(t * TAU * 1.1),
+    propTiltL: -10, teaStream: 0, shake: 0.08, stride: 0.66,
+    tilt: -2.4, headTilt: 4,
+    bobY: 0.03 + 0.02 * Math.abs(Math.sin(t * 6)),
+    swayZ: -0.03,
+  });
+  const k = smoothstep(0.72, 0.72 + 8 / 96, p) * (1 - smoothstep(0.97, 1, p));
+  const out = lerpPose(pourPosePart, beckonPose, k);
+  if (k < 0.02) delete out.wave;
+  return out;
+}
+
+/** Shot-local tea beat (agent10 §5 table, 78f). background=true shot14:
+ *  pour hold barqarar, beckon nahi (laugh principal hai). */
+export function teaBeatPose(local: ShotLocal, t: number, background = false): Pose {
+  if (background) return finalize({
+    mode: "stand", expr: "grin", phase: frac(t * 0.4), stance: 0.42,
+    bend: 0.64 + 0.03 * Math.sin(t * 1.6), neckPitch: 0.88, neckYaw: -0.62,
+    holdL: 0.82, reach: 0.86, propTiltL: -10 + 6 * Math.sin(t * 1.6),
+    propTiltR: 58, teaStream: 1, shake: 0.08, stride: 0.66,
+    tilt: 3 * Math.sin(t * 1.3), headTilt: -3 * Math.sin(t * 1.3),
+    bobY: -0.04 + 0.008 * Math.sin(t * 2.1), swayZ: 0.026 * Math.sin(t * 1.3),
+    holdK: 1,
+  });
+  const lf = local.lf;
+  const tiltR = kff(lf, [[0, -12], [10, -12], [22, 58], [52, 58], [64, 6], [78, 0], [99, 0]]);
+  return finalize({
+    mode: "stand", expr: lf >= 64 ? "grin" : "smile_closed",
+    phase: frac(t * 0.4), stance: 0.42,
+    bend: kff(lf, [[0, 0.22], [10, 0.22], [22, 0.64], [52, 0.64], [64, 0.34], [78, 0.28], [99, 0.28]]),
+    neckPitch: kff(lf, [[0, 0.3], [22, 0.88], [52, 0.88], [64, 0.45], [78, 0.2], [99, 0.2]]),
+    neckYaw: kff(lf, [[0, 0.72], [22, -0.62], [52, -0.62], [64, 0.3], [78, 0.78], [99, 0.78]]),
+    holdL: kff(lf, [[0, 0.66], [22, 0.82], [52, 0.82], [64, 0.74], [78, 0.7], [99, 0.7]]),
+    reach: kff(lf, [[0, 0.38], [10, 0.58], [22, 0.86], [52, 0.86], [64, 0.55], [78, 0.5], [99, 0.5]]),
+    propTiltL: kff(lf, [[0, 0], [22, -10], [52, -10], [64, -4], [78, 0], [99, 0]]),
+    propTiltR: tiltR,
+    // stream band tilt seedha honay se pehle, shuru tilt>35 ke baad
+    teaStream: lf < 52 ? smoothstep(35, 50, tiltR) : kff(lf, [[52, 1], [56, 0], [99, 0]]),
+    shake: 0.08, stride: 0.66,
+    tilt: 3 * Math.sin(t * 1.3), headTilt: -3 * Math.sin(t * 1.3),
+    bobY: kff(lf, [[0, -0.008], [22, -0.04], [52, -0.04], [78, -0.01], [99, -0.01]]),
+    swayZ: 0.026 * Math.sin(t * 1.3),
+    holdK: kff(lf, [[0, 0], [22, 0], [26, 1], [52, 1], [56, 0], [68, 1], [99, 1]]),
+  });
 }
 
 /** Market woman: silk bolt holdL, right arm presents / beckons / counts. */
 export function presentPose(t: number): Pose {
+  // v5 agent10 §6: presenting arm hi hero hai — sweep reach -0.18->
+  // -0.86 + holdL uthao + seena kholo; beckon/count delete-pop ki
+  // jagah 8f lerpPose crossfade. Cycle 2.6s signature.
   const cyc = Math.floor(t / 2.6), p = frac(t / 2.6);
-  if (p > 0.72 && cyc % 2 === 1) { // coin-count beat, bolt still on left arm
-    const c = countPose(t);
-    c.holdL = 0.76; c.stance = 0.62; c.phase = frac(t * 0.45);
-    return finalize(c);
-  }
-  const beckon = p > 0.4 && p <= 0.72;
-  const base: PartialPose = {
-    mode: "stand", expr: beckon ? "laugh" : "grin",
-    phase: frac(t * 0.45), stance: 0.62,
-    bend: beckon ? -0.12 : 0.16 + 0.09 * Math.sin(t * 2.4),
-    neckPitch: beckon ? -0.22 : 0.18,
-    neckYaw: 0.78 * holdSine(t * 1.5), // sweeping the crowd
-    holdL: 0.76, reach: -0.68, // presenting the bolt across her body
-    propTiltL: 12 * Math.sin(t * 2.4),
-    stride: 0.78, tilt: 3.2 * Math.sin(t * 2.4), headTilt: beckon ? 6 : 3.2 * Math.sin(t * 2.4),
-    bobY: 0.028 * Math.abs(Math.sin(t * 4.8)),
+  const sweep = kf(p, [[0, 0], [0.23, 1], [0.46, 1], [0.62, 0.4], [1, 0]]);
+  const present = finalize({
+    mode: "stand", expr: "grin",
+    phase: frac(t * 0.45), stance: 0.5,
+    bend: lerp(0.16, -0.18, sweep),
+    neckPitch: lerp(0.18, -0.22, sweep),
+    neckYaw: lerp(-0.75, 0.85, sweep),
+    holdL: lerp(0.58, 0.88, sweep), reach: lerp(-0.18, -0.86, sweep),
+    propTiltL: lerp(-16, 18, sweep),
+    stride: 0.84, tilt: 4 * sweep * Math.sin(t * 2.4), headTilt: 4 * sweep,
+    bobY: lerp(0.005, 0.045, sweep),
     swayZ: 0.04 * Math.sin(t * 2.4),
-  };
-  if (beckon) { delete base.reach; base.wave = holdSine(t * 6); }
-  return finalize(base);
+    holdK: kf(p, [[0, 0], [0.23, 0], [0.28, 1], [0.46, 1], [0.52, 0], [1, 0]]),
+  });
+  const beckonPose = finalize({
+    mode: "stand", expr: "laugh", phase: frac(t * 0.45), stance: 0.5,
+    bend: -0.22, neckPitch: -0.22, neckYaw: 0.85,
+    holdL: 0.88, wave: 0.88 * holdSine(t * TAU * 1.1), propTiltL: 18,
+    stride: 0.84, tilt: -3, headTilt: 6,
+    bobY: 0.05 + 0.02 * Math.abs(Math.sin(t * 6)), swayZ: -0.04,
+  });
+  const kBeckon = smoothstep(0.46, 0.46 + 8 / 78, p) * (1 - smoothstep(0.7, 0.74, p));
+  let pose = lerpPose(present, beckonPose, kBeckon);
+  if (kBeckon < 0.02) delete pose.wave; // wave:0 bhi arm utha deta hai toon mein
+  if (cyc % 2 === 1) { // coin-count beat, bolt still on left arm
+    const c = countPose(t);
+    c.holdL = 0.88; c.stance = 0.5; c.phase = frac(t * 0.45);
+    pose = lerpPose(pose, finalize(c), smoothstep(0.72, 0.72 + 8 / 78, p));
+  }
+  return pose;
+}
+
+/** Shot-local market present (agent10 §6): shot13 sweep+hold+beckon;
+ *  background=true shot14 present hold amp x0.6 (laugh se muqabla nahi). */
+export function presentBeatPose(local: ShotLocal, t: number, background = false): Pose {
+  if (background) return finalize({
+    mode: "stand", expr: "grin", phase: frac(t * 0.45), stance: 0.45,
+    bend: -0.1 + 0.04 * Math.sin(t * 2), neckPitch: -0.13,
+    neckYaw: 0.5 + 0.2 * Math.sin(t * 1.2),
+    holdL: 0.8, reach: -0.55, wave: 0.45 * holdSine(t * TAU * 1.1),
+    propTiltL: 12, stride: 0.8,
+    tilt: 2.4 * Math.sin(t * 2), headTilt: 3.6,
+    bobY: 0.028 + 0.014 * Math.abs(Math.sin(t * 4.8)),
+    swayZ: 0.028 * Math.sin(t * 2), holdK: 0.6,
+  });
+  const lf = local.lf;
+  const present = finalize({
+    mode: "stand", expr: "grin", phase: frac(t * 0.45), stance: 0.5,
+    bend: kff(lf, [[0, 0.16], [18, -0.18], [36, -0.18], [99, -0.18]]),
+    neckPitch: kff(lf, [[0, 0.18], [18, -0.22], [99, -0.22]]),
+    neckYaw: kff(lf, [[0, -0.75], [18, 0.85], [36, 0.85], [99, 0.85]]),
+    holdL: kff(lf, [[0, 0.58], [18, 0.88], [99, 0.88]]),
+    reach: kff(lf, [[0, -0.18], [18, -0.86], [36, -0.86], [99, -0.86]]),
+    propTiltL: kff(lf, [[0, -16], [18, 18], [99, 18]]),
+    stride: 0.84, tilt: 3 * Math.sin(t * 2.4), headTilt: 4,
+    bobY: kff(lf, [[0, 0.005], [18, 0.045], [36, 0.045], [99, 0.045]]),
+    swayZ: 0.04 * Math.sin(t * 2.4),
+    holdK: kff(lf, [[0, 0], [18, 0], [22, 1], [36, 1], [42, 0], [99, 0]]),
+  });
+  const beckonPose = finalize({
+    mode: "stand", expr: "laugh", phase: frac(t * 0.45), stance: 0.5,
+    bend: -0.22, neckPitch: -0.22, neckYaw: 0.85,
+    holdL: 0.88, wave: 0.88 * holdSine(t * TAU * 1.1), propTiltL: 18,
+    stride: 0.84, tilt: -3, headTilt: 6,
+    bobY: 0.05 + 0.02 * Math.abs(Math.sin(t * 6)), swayZ: -0.04,
+  });
+  const kB = smoothstep(36, 44, lf); // 8f crossfade
+  const out = lerpPose(present, beckonPose, kB);
+  if (kB < 0.02) delete out.wave;
+  return out;
 }
 export const beckonPresentPose = presentPose;
 
 /** Guard: march 5 s (halberd grip holdR, shield arm swings), halt + scan 3 s. */
 export function marchScanPose(t: number): Pose {
+  // v5 agent10 §7: phase rate 1.05 cycle/s (2.1 qadam/s), free arm
+  // reachL 0.82 sin (march ka sab se bara silhouette delta; pehle
+  // 0.48 + holdR dono arms lock kar dete thay), halberd holdR 0.68
   const cyc = frac(t / 8);
   const halt = smoothstep(0.6, 0.68, cyc) * (1 - smoothstep(0.94, 1, cyc));
-  const march = marchPose(t * 0.8);
-  march.holdR = 0.6; march.propTiltR = 6 * Math.sin(TAU * frac(t * 0.8)); // halberd bobs, stays near-vertical
-  march.reachL = 0.48 * Math.sin(TAU * frac(t * 0.8));
+  const march = marchPose(t * 1.05);
+  march.holdR = 0.68; march.propTiltR = 10 * Math.sin(TAU * frac(t * 1.05));
+  march.reachL = 0.82 * Math.sin(TAU * frac(t * 1.05));
+  march.shake = 0.05;
   const scan = finalize({
-    mode: "stand", expr: "stern", phase: frac(t * 0.4), stance: 0.66,
-    bend: 0.04 + 0.04 * Math.sin(t * 1.5), neckYaw: 0.96 * holdSine(t * 1.5), neckPitch: 0.08,
-    holdR: 0.68, reachL: 0.42, stride: 0.82,
+    mode: "stand", expr: "stern", phase: frac(t * 0.4), stance: 0.5,
+    bend: 0.06 + 0.03 * Math.sin(t * 1.5), neckYaw: 0.92 * holdSine(t * 1.5), neckPitch: 0.08,
+    holdR: 0.68, reachL: 0.62, stride: 0.82,
     tilt: 2 * Math.sin(t * 1.5), headTilt: 3.4 * holdSine(t * 1.5),
     bobY: 0.01 * Math.sin(t * 2), swayZ: 0.02 * Math.sin(t * 1.5),
+    holdK: 0.6,
   });
   return lerpPose(march, scan, halt);
 }
 
+/** Shot-local guard beat (agent10 §7): shot9 march->halt->scan-left
+ *  hold; shot21 scan-right hold -> march (duty par wapas). Dono shots
+ *  ka beat alag aur saaf; 8s global cycle misalignment khatam. */
+export function marchBeatPose(local: ShotLocal, t: number): Pose {
+  const lf = local.lf;
+  const march = marchPose(t * 1.05);
+  march.holdR = 0.68; march.propTiltR = 10 * Math.sin(TAU * frac(t * 1.05));
+  march.reachL = 0.82 * Math.sin(TAU * frac(t * 1.05));
+  march.shake = 0.05;
+  const scanAt = (yaw: number) => finalize({
+    mode: "stand", expr: "stern", phase: frac(t * 0.4), stance: 0.5,
+    bend: 0.06, neckYaw: yaw, neckPitch: 0.08,
+    holdR: 0.68, reachL: 0.62, stride: 0.55,
+    tilt: 1.6 * Math.sign(yaw), headTilt: 3 * Math.sign(yaw),
+    bobY: 0.006 * Math.sin(t * 2), swayZ: 0.016 * Math.sign(yaw),
+    holdK: 1,
+  });
+  if (local.shotId === 21) { // scan-right hold 0-20 -> march 20-end
+    return lerpPose(scanAt(0.92), march, smoothstep(20, 30, lf));
+  }
+  // shot 9 (aur generic): march -> halt anticipation -> scan-left hold
+  const haltK = smoothstep(36, 46, lf);
+  const scan = scanAt(kff(lf, [[46, -0.3], [58, -0.92], [99, -0.92]]));
+  return lerpPose(march, scan, haltK);
+}
+
 /** Scribe: slips holdL, brush reachR with ink-dip flicks; glance-up to
  *  listen every ~4.8 s, brush hovering. */
-export function writeBrushPose(t: number): Pose {
+export function writeBrushPose(t: number, local?: ShotLocal): Pose {
+  // v5 agent10 §2: shot mein glance periodic NAHI — line beat shot-
+  // local (writePose 60f beat local frame se), glance sirf designated
+  // brush-halt beat (poseForActivity). Signature mein glance rehta hai.
+  if (local) {
+    const w = writePose(Math.min(local.lf, 59) / 30); // beat 60f, phir return-pose hold
+    w.phase = frac(t * 0.4);
+    if (local.lf >= 60) { // shot lamba ho to hover micro-life, beat repeat nahi
+      w.reach = 0.3 + 0.06 * Math.sin(t * 1.7);
+      w.neckYaw = -0.55 + 0.12 * Math.sin(t * 0.9);
+      w.holdK = 0.7;
+    }
+    return finalize(w);
+  }
   const glance = smoothstep(0.8, 0.88, frac(t / 4.8)) * (1 - smoothstep(0.96, 1, frac(t / 4.8)));
   const w = writePose(t);
-  w.propTiltR = 32 * Math.max(0, Math.sin(t * 4.6)) ** 3 - 6; // dip at line ends
-  w.stance = 0.56; w.phase = frac(t * 0.4);
+  w.phase = frac(t * 0.4);
   const up = finalize({
-    mode: "stand", expr: "earnest", phase: frac(t * 0.4), stance: 0.56,
-    bend: 0.02, neckYaw: 0.68, neckPitch: -0.48,
-    holdL: 0.68, reach: 0.68, propTiltR: -24, stride: 0.68,
-    tilt: 2.6, headTilt: 5, bobY: 0.014 * Math.sin(t * 2), swayZ: 0.02 * Math.sin(t * 1.4),
+    mode: "stand", expr: "alarmed", phase: frac(t * 0.4), stance: 0.42,
+    bend: 0.08, neckYaw: 0.85, neckPitch: -0.55,
+    holdL: 0.7, reach: 0.62, propTiltR: -30, stride: 0.62,
+    tilt: 2.6, headTilt: 5, bobY: 0.02 + 0.006 * Math.sin(t * 2), swayZ: 0.02 * Math.sin(t * 1.4),
+    holdK: 1,
   });
   return lerpPose(w, up, glance);
 }
@@ -894,9 +1208,10 @@ export function presentListenPose(t: number): Pose {
   const p = frac(t / 5);
   // present: jar cradled left, right arm sweeps the audience (never a static hold)
   const present = carryPose(0.85, t);
-  present.expr = "earnest"; present.stance = 0.62; present.phase = frac(t * 0.4);
+  present.expr = "earnest"; present.stance = 0.45; present.phase = frac(t * 0.4);
   present.stride = 0.78; present.holdL = 0.68;
-  present.reach = 0.45 + 0.42 * Math.sin(t * 1.7);
+  delete present.holdR; // explicit hold reach ko override karta hai (v5 carry fix)
+  present.reach = 0.44 + 0.42 * Math.sin(t * 1.7); // cap 0.86
   present.bend = 0.14 + 0.1 * Math.sin(t * 1.7 + 0.8);
   present.neckYaw = 0.55 * Math.sin(t * 0.85);
   present.neckPitch = 0.12 + 0.16 * Math.sin(t * 1.7);
@@ -933,18 +1248,24 @@ export function solemnScanPose(t: number): Pose {
 }
 
 /** Careful jar/toad carry-walk: small steps, load level, eyes on load/path. */
-export function carryJarWalkPose(t: number, strideK = 0.7): Pose {
-  const w = walkPose(frac(t * 0.72), 0.62);
-  const sway = Math.sin(TAU * frac(t * 0.72));
-  const stride = clamp(strideK * 1.38, 0.6, 1.28); // callers' relative sizes kept, knees now read
+export function carryJarWalkPose(t: number, strideK = 0.82, grip = 0.86): Pose {
+  // v5 agent09 §4b: load haath-se-haath shift per step, bend step-
+  // locked dip, neckYaw wander aadha, counter-roll bara, bob x1.35.
+  // grip: default 0.86; apprentice basket 0.80 (fists rim par).
+  const phase = frac(t * 0.72);
+  const w = walkPose(phase, 0.62);
+  const sway = Math.sin(TAU * phase);
+  const stride = clamp(strideK * 1.38, 0.6, 1.42);
   return finalize({
-    ...w, expr: "earnest", bend: 0.18 + 0.05 * Math.sin(2 * TAU * frac(t * 0.72)),
-    neckPitch: 0.36 + 0.12 * Math.sin(t * 0.9), neckYaw: 0.58 * Math.sin(t * 0.9),
-    holdL: 0.9, holdR: 0.9, reach: 0, reachL: 0,
+    ...w, expr: "earnest",
+    bend: 0.2 + 0.1 * cycle01(2 * phase * TAU),
+    neckPitch: 0.48 + 0.08 * Math.sin(2 * TAU * phase), // eyes on load/path
+    neckYaw: 0.28 * Math.sin(t * 0.9),
+    holdL: grip + 0.05 * sway, holdR: grip - 0.05 * sway, reach: 0, reachL: 0,
     swing: (w.swing ?? 0) * 0.2, armSwing: (w.armSwing ?? 0) * 0.2,
     stride, lift: 38 + 36 * stride, stance: 0,
-    tilt: 3.5 * sway, headTilt: -3.5 * sway, // counter-roll: load stays level
-    bobY: (w.bobY ?? 0) * 1.2 + 0.006, swayZ: 0.056 * sway,
+    tilt: 4.5 * sway, headTilt: -4.5 * sway, // counter-roll: load stays level
+    bobY: (w.bobY ?? 0) * 1.35 + 0.006, swayZ: 0.07 * sway,
     shake: 0.08,
   });
 }
@@ -1018,7 +1339,7 @@ function standingActivity(id: ActivityId, t: number): Pose {
       if (p < 5.5) return lerpPose(bellowsPose(t), liftPose(t), smoothstep(5.2, 5.5, p));
       if (p < 6.4) { const l = liftPose(t); l.apprenticeProp = "basket"; return l; }
       if (p < 8.2) {
-        const w = carryJarWalkPose(t, 0.85);
+        const w = carryJarWalkPose(t, 0.85, 0.8);
         w.expr = "grin"; w.apprenticeProp = "basket"; w.neckPitch = 0.1;
         return w;
       }
@@ -1033,7 +1354,7 @@ function standingActivity(id: ActivityId, t: number): Pose {
     case "messenger": {
       // stagger -> bow+present tube -> point west, ~7 s
       const p = frac(t / 7);
-      const bow = bowPose(0.9, t, 0.9); bow.expr = "earnest";
+      const bow = bowPose(0.9, t, 0.88, "kneel"); bow.expr = "earnest";
       const point = pointPose(t); point.holdL = 0.76; point.expr = "earnest"; point.stance = 0.66; point.phase = frac(t * 0.4);
       if (p < 0.34) return lerpPose(staggerPose(t), bow, smoothstep(0.26, 0.34, p));
       if (p < 0.68) return lerpPose(bow, point, smoothstep(0.6, 0.68, p));
@@ -1056,7 +1377,7 @@ function standingActivity(id: ActivityId, t: number): Pose {
       // careful toad balance, occasional startled hop + recover grin
       const p = frac(t / 4.5);
       const bal = balancePose(t);
-      bal.phase = frac(t * 0.55); bal.holdL = 0.66; bal.expr = "earnest"; bal.neckPitch = 0.42;
+      bal.phase = frac(t * 0.55); bal.holdL = 0.72; bal.expr = "earnest"; bal.neckPitch = 0.42;
       const hop = hopPose(t); hop.holdL = 0.66; hop.holdR = 0.66; hop.expr = "shock"; hop.shake = 0.52;
       const k = smoothstep(0.78, 0.86, p) * (1 - smoothstep(0.94, 1, p));
       return lerpPose(bal, hop, k);
@@ -1078,8 +1399,11 @@ export type ActivityOpts = {
 };
 
 const BOW_DEPTH: Record<string, number> = {
-  messenger: 0.9, courtOfficial: 0.75, farmerWitness: 0.6, zhangHeng: 0.5, emperor: 0.18,
+  messenger: 0.88, courtOfficial: 0.92, farmerWitness: 0.6, zhangHeng: 0.55, emperor: 0.28,
 };
+const bowStyleFor = (id: string): BowStyle =>
+  id === "courtOfficial" ? "official" : id === "emperor" ? "emperor"
+  : id === "zhangHeng" ? "zhang" : "generic";
 const SHOCK_DIR: Record<string, number> = { guard: -1, farmerWitness: -1 };
 const SHOCK_HOP: Record<string, number> = { servantGirl: 0.09, guard: 0.02, emperor: 0.01 };
 
@@ -1095,6 +1419,13 @@ const SHOCK_HOP: Record<string, number> = { servantGirl: 0.09, guard: 0.02, empe
 function heroGesturePose(a: string, t: number, frame: number): Pose | null {
   const has = (...keys: string[]) => keys.some((k) => a.includes(k));
   const base = { mode: "stand" as const, expr: "earnest" as const, phase: frac(t * 0.45) };
+  const local = shotLocalAt(frame);
+  if (has("bow")) { // v5 agent10 §4: bow-watch asal bow hai, shoulder-turn nahi;
+    // official se 10f peeche shuru — jawab mein jhukna parhay
+    const b = bowPose(bowEnvelope(local, 10), t, 0.55, "zhang");
+    b.phase = frac(t * 0.4);
+    return b;
+  }
   if (has("certain", "west", "direction")) { // point WEST with the left arm, jar clutched right
     const pt = pointPose(t);
     return finalize({ ...pt, expr: "earnest", stance: 0.7, stride: 0.95,
@@ -1164,7 +1495,22 @@ function heroGesturePose(a: string, t: number, frame: number): Pose | null {
       tilt: -4 + 2.6 * sweep, headTilt: -6.5 + 3.2 * sweep,
       bobY: 0.038 + 0.013 * Math.sin(t * 1.9), swayZ: -0.036 + 0.02 * sweep });
   }
-  if (has("handonjar", "handrests", "withdraw", "calm")) { // press -> lift -> withdraw, relief
+  if (has("calm")) { // v5 agent03/10: hand-on-jar calm HOLD (shots 22/23/24)
+    // press hold -> halki lift -> settle; aakhri hissa saakin (breath sirf,
+    // micro-overlay holdK se damped). QA amplitude ke liye bend/reach
+    // delta rakha hai — bilkul frozen pose gate fail karta.
+    const lf = local.lf, dur = local.dur;
+    const lift = kff(lf, [[0, 0], [0.35 * dur, 0], [0.62 * dur, 1], [0.8 * dur, 1], [dur, 0.55]]);
+    return finalize({ ...base, expr: lift > 0.5 ? "relief" : "earnest", stance: 0.32,
+      bend: lerp(0.44, 0.26, lift), neckPitch: lerp(0.62, 0.3, lift),
+      neckYaw: lerp(-0.2, 0.35, lift), holdL: 0.52,
+      reach: lerp(0.58, 0.8, lift), propTiltR: lerp(4, 22, lift),
+      shake: 0.08 * (1 - lift), stride: 0.72,
+      tilt: lerp(3, -1.5, lift), headTilt: lerp(4.5, -2, lift),
+      bobY: lerp(-0.028, -0.004, lift), swayZ: lerp(0.026, -0.012, lift),
+      holdK: kff(lf, [[0, 1], [0.35 * dur, 1], [0.45 * dur, 0], [0.66 * dur, 1], [dur, 1]]) });
+  }
+  if (has("handonjar", "handrests", "withdraw")) { // press -> lift -> withdraw, relief
     const p = frac(t / 3 + (has("withdraw") ? 0.45 : has("rests") ? 0.18 : 0));
     const amp = has("rests") ? 0.55 : 1; // resting hand lifts only halfway
     const lift = amp * kf(p, [[0, 0], [0.4, 0.1], [0.62, 1], [0.85, 0.85], [1, 0]]);
@@ -1198,19 +1544,25 @@ function heroGesturePose(a: string, t: number, frame: number): Pose | null {
       bobY: kf(p, [[0, 0.008], [0.58, -0.034], [0.85, 0.02], [1, 0.008]]),
       swayZ: 0.03 * Math.sin(t * 1.2) });
   }
-  if (has("present")) { // present-sweep: cradle -> sweep arm to court -> point at jar
-    const p = frac(t / 3.2);
-    const gest = has("gesture"); // open explaining arm vs cradling the covered jar
-    const sweep = kf(p, [[0, 0], [0.32, 1], [0.58, 1], [0.8, 0.25], [1, 0]]);
-    return finalize({ ...base, stance: 0.64,
-      bend: kf(p, [[0, 0.24], [0.32, -0.14], [0.58, -0.08], [0.8, 0.42], [1, 0.24]]),
-      neckYaw: kf(p, [[0, -0.15], [0.32, 0.72], [0.58, 0.55], [0.8, -0.3], [1, -0.15]]),
-      neckPitch: kf(p, [[0, 0.3], [0.32, -0.28], [0.8, 0.62], [1, 0.3]]),
-      carry: lerp(gest ? 0.45 : 0.88, gest ? 0.12 : 0.32, sweep), holdL: gest ? 0.42 : 0.7,
-      reach: lerp(0.3, 1, sweep), reachL: gest ? 0.55 * sweep : 0, propTiltR: (gest ? 38 : 22) * sweep, stride: 0.84,
-      tilt: lerp(2, -3.8, sweep), headTilt: lerp(3, -5, sweep),
-      bobY: kf(p, [[0, -0.01], [0.32, 0.03], [0.8, -0.026], [1, -0.01]]),
-      swayZ: lerp(0.02, -0.042, sweep) });
+  if (has("present")) { // present-sweep shot-local (v5 agent10 §6, shot2 81f):
+    // cradle 0-12 -> sweep 12-34 -> sweep hold 34-50 -> point jar 50-68 -> hold
+    const lf = local.lf;
+    const gest = has("gesture");
+    return finalize({ ...base, stance: 0.45,
+      bend: kff(lf, [[0, 0.34], [12, 0.34], [34, -0.22], [50, -0.22], [68, 0.48], [99, 0.48]]),
+      neckYaw: kff(lf, [[0, -0.55], [12, -0.55], [34, 0.85], [50, 0.85], [68, -0.3], [99, -0.3]]),
+      neckPitch: kff(lf, [[0, 0.48], [12, 0.48], [34, -0.34], [50, -0.34], [68, 0.72], [99, 0.72]]),
+      carry: kff(lf, [[0, gest ? 0.45 : 0.88], [12, gest ? 0.45 : 0.88], [34, 0.25], [99, 0.25]]),
+      holdL: gest ? 0.42 : 0.72,
+      reach: kff(lf, [[0, 0.22], [12, 0.22], [34, 0.86], [99, 0.86]]),
+      reachL: gest ? kff(lf, [[0, 0], [34, 0.55], [68, 0.2], [99, 0.2]]) : 0,
+      propTiltR: kff(lf, [[0, 0], [34, 38], [50, 38], [68, 12], [99, 12]]),
+      stride: 0.84,
+      tilt: kff(lf, [[0, 2], [34, -3.8], [68, 3], [99, 3]]),
+      headTilt: kff(lf, [[0, 3], [34, -5], [68, 4.5], [99, 4.5]]),
+      bobY: kff(lf, [[0, -0.01], [34, 0.035], [50, 0.035], [68, -0.026], [99, -0.026]]),
+      swayZ: kff(lf, [[0, 0.02], [34, -0.042], [68, 0.03], [99, 0.03]]),
+      holdK: kff(lf, [[0, 0], [34, 0], [38, 1], [50, 1], [56, 0], [72, 1], [99, 1]]) });
   }
   if (has("listen", "ear")) { // ear to the jar, free hand cupped to the other ear
     const nod = Math.sin(t * 1.9);
@@ -1272,12 +1624,26 @@ function poseForActivity(id: string, activity: string, t: number, frame: number,
   const a = activity.toLowerCase().replace(/[^a-z]/g, "");
   if (!a || a === "signature" || a === "default" || a === "activity") return null;
   const has = (...keys: string[]) => keys.some((k) => a.includes(k));
+  const local = shotLocalAt(frame); // v5 shot-local beat clock
   if (id === "zhangHeng") { const h = heroGesturePose(a, t, frame); if (h) return h; }
-  if (has("gallop", "ride", "horse", "run")) return gallopPose(frame / 18);
-  if (has("sceptical", "skeptical", "brow")) { // official leans in, fan half-open, not laughing yet
-    const p = laughPointPose(t, 0.35); p.expr = "stern"; p.bend = 0.42 + 0.08 * Math.sin(t * 1.8);
-    p.neckYaw = 0.72; p.neckPitch = 0.34; p.reach = 0.78; p.stance = 0.62; p.stride = 0.84;
-    p.propTiltL = 18 * Math.sin(t * 5); return finalize(p);
+  if (has("gallop", "ride", "horse", "run")) return gallopPose(frame / 16); // 16f cycle sync (agent08 F)
+  if (has("brushhalt", "brushstops", "stopwriting")) {
+    // v5 dead-routing fix: brush-halt-shock pehle shock branch mein
+    // girta tha. Ab: glance hold (brush hawa mein) -> shock snap -> hold.
+    const glance = finalize({ mode: "stand", expr: "alarmed", phase: frac(t * 0.4), stance: 0.42,
+      bend: 0.08, neckPitch: -0.55, neckYaw: 0.85, holdL: 0.7, reach: 0.62,
+      propTiltR: -30, shake: 0.22, stride: 0.62, tilt: 2.6, headTilt: 5,
+      bobY: 0.02, swayZ: 0.02, holdK: 1 });
+    const write = writeBrushPose(t, local);
+    const haltK = smoothstep(10, 20, local.lf);
+    const shockK = has("shock")
+      ? smoothstep(38, 46, local.lf) * (1 - 0.7 * smoothstep(68, 80, local.lf)) : 0;
+    const held = lerpPose(write, glance, haltK);
+    return shockK > 0 ? lerpPose(held, shockPose(0.85, t, 1, 0.04), shockK) : held;
+  }
+  if (has("sceptical", "skeptical", "brow")) {
+    // v5: alag sceptical pose (laugh envelope reuse nahi); brow = snap beat
+    return scepticalPose(t, local, has("brow") && !has("sceptical", "skeptical"));
   }
   if (has("freeze")) { // servant freezes with tray: held, trembling, not hopping
     const b = balancePose(t); b.phase = frac(t * 0.55); b.holdL = 0.65; b.holdR = 0.65;
@@ -1292,7 +1658,8 @@ function poseForActivity(id: string, activity: string, t: number, frame: number,
     p.propTiltR = 26 * Math.max(0, Math.sin(t * 5.2)) ** 3 - 6; p.bobY = -0.02 + 0.016 * Math.abs(Math.sin(t * 5.2));
     return finalize(p);
   }
-  if (has("silk", "bolt")) return presentPose(t);
+  if (has("silk", "bolt")) return id === "marketWoman"
+    ? presentBeatPose(local, t, local.shotId === 14) : presentPose(t);
   if (has("shield")) { // farmer shields eyes, watching the road, hoe on shoulder
     return finalize({ mode: "stand", expr: "alarmed", phase: frac(t * 0.4), stance: 0.62, bend: 0.1 + 0.07 * Math.sin(t * 1.4),
       neckYaw: 0.85 * holdSine(t * 0.9), neckPitch: -0.32, holdR: 0.62, reachL: -0.78, hoeRest: 1,
@@ -1334,22 +1701,39 @@ function poseForActivity(id: string, activity: string, t: number, frame: number,
   if (has("rise")) { const p = solemnScanPose(t); p.bend = -0.14 + 0.05 * Math.sin(t * 1.4);
     p.neckPitch = -0.34; p.expr = "solemn"; p.stance = 0.52; p.stride = 0.72;
     p.reach = 0.72; delete p.holdR; p.bobY = 0.028 + 0.01 * Math.sin(t * 1.4); return finalize(p); }
-  if (has("kneel")) { const b = bowPose(0.92, t, BOW_DEPTH[id] ?? 0.85); b.expr = "earnest"; b.bobY = (b.bobY ?? 0) - 0.34; b.stride = 0.25; b.stance = 0.08; return b; }
+  if (has("kneel")) {
+    // v5 agent10 §4: kneel envelope shot-local, hold >=30f, uthna shot
+    // ke aakhir mein nahi (agla shot cut); bobY kul -0.23 pose ke andar
+    // (pehle finalize ke baad -0.34 = sink, phir overlay clamp kha jata tha)
+    const amt = kff(local.lf, [[0, 0], [0.14 * local.dur, 0], [0.42 * local.dur, 1], [local.dur, 1]]);
+    const b = bowPose(amt, t, 0.88, "kneel"); b.expr = "earnest"; b.phase = frac(t * 0.4);
+    return b;
+  }
   if (has("shock", "startle", "react", "freeze", "clang")) {
     const pulse = drop > 0.02 ? drop : Math.exp(-2.6 * frac(t / 1.7));
     return shockPose(pulse, t, SHOCK_DIR[id] ?? 1, SHOCK_HOP[id] ?? 0.05);
   }
   if (has("laughpoint", "laugh", "chuckle", "grin")) {
-    if (id === "teaSeller") { const p = teaPourPose(t); p.expr = "laugh"; return p; }
-    if (id === "marketWoman") { const p = presentPose(t); p.expr = "laugh"; return p; }
+    // v5: market grin-laugh = present hold background (jism laugh nahi,
+    // expr grin), tea chuckle-pour = pour hold background; official
+    // shot14 ek hi laugh beat shot ke andar
+    if (id === "teaSeller") { const p = teaBeatPose(local, t, true); p.expr = "grin"; return p; }
+    if (id === "marketWoman") return presentBeatPose(local, t, true);
+    if (id === "courtOfficial" && local.shotId === 14) return laughBeatPose(local, t);
     return laughPointPose(t);
   }
-  if (has("teapour", "tea")) return teaPourPose(t);
-  if (has("pourmolten", "molten", "crucible")) return pourPose(t);
+  if (has("teapour", "tea")) return id === "teaSeller" && (local.shotId === 13 || local.shotId === 14)
+    ? teaBeatPose(local, t, local.shotId === 14) : teaPourPose(t);
+  if (has("pourmolten", "molten", "crucible")) {
+    // v5 agent09 §2 phase-align: shot6 plateau lf0-60 cover kare
+    // (pourPose plateau t0.88-2.88); offset nahi badla, sirf branch
+    return local.shotId === 6 ? pourPose(local.lf / 30 + 0.88) : pourPose(t);
+  }
   if (has("hammer", "forge", "strike")) return hammerPose(t);
   if (has("bellows")) return bellowsPose(t);
   if (has("hoe", "farm", "dig")) return hoePose(t);
-  if (has("marchscan", "patrol", "march")) return marchScanPose(t);
+  if (has("marchscan", "patrol", "march")) return id === "guard" && (local.shotId === 9 || local.shotId === 21)
+    ? marchBeatPose(local, t) : marchScanPose(t);
   if (has("hop")) { const h = hopPose(t); if (id === "servantGirl") { h.holdL = 0.62; h.holdR = 0.62; h.expr = "shock"; h.shake = 0.45; } return finalize(h); }
   if (has("unroll", "drawline")) { // unrolls the scroll, draws the west line
     const draw = cycle01(t * 2.2);
@@ -1359,12 +1743,22 @@ function poseForActivity(id: string, activity: string, t: number, frame: number,
       stride: 0.82, tilt: 2.6 * Math.sin(t * 2.2), headTilt: lerp(-4, 5, draw),
       bobY: -0.018 + 0.014 * Math.abs(Math.sin(t * 4.4)), swayZ: 0.026 * Math.sin(t * 2.2) });
   }
-  if (has("brushstops", "stopwriting", "lookup")) { // brush halted mid-air, head up listening
-    return finalize({ mode: "stand", expr: "alarmed", phase: frac(t * 0.4), stance: 0.58,
-      bend: 0.08 + 0.06 * Math.sin(t * 1.7), neckPitch: -0.5, neckYaw: 0.78 * holdSine(t * 1.2),
-      holdL: 0.7, reach: 0.74, propTiltR: -28, shake: 0.22, stride: 0.74,
-      tilt: 2.6 * Math.sin(t * 1.2), headTilt: 5 * Math.sin(t * 1.2),
-      bobY: 0.016 + 0.008 * Math.sin(t * 1.7), swayZ: 0.026 * Math.sin(t * 1.2) });
+  if (has("lookup")) { // brush halted mid-air, head up listening (glance values)
+    return finalize({ mode: "stand", expr: "alarmed", phase: frac(t * 0.4), stance: 0.42,
+      bend: 0.08, neckPitch: -0.55, neckYaw: 0.85,
+      holdL: 0.7, reach: 0.62, propTiltR: -30, shake: 0.22, stride: 0.62,
+      tilt: 2.6, headTilt: 5, bobY: 0.02, swayZ: 0.02, holdK: 1 });
+  }
+  if (has("cross") && has("write", "scroll") && id === "scribeWoman") {
+    // v5 dead-routing fix: cross-write-scroll asal walk hai (pehle
+    // write branch jeet-ta tha, khari likhti "cross" kehlati thi)
+    const w = walkPose(frame / 30, 0.8);
+    const sweep = cycle01(t * 3.2);
+    return finalize({ ...w, expr: "earnest", stance: 0, stride: 0.95,
+      bend: 0.34 + 0.14 * sweep, neckPitch: 0.72, neckYaw: lerp(-0.5, 0.6, sweep),
+      holdL: 0.78, reach: lerp(0.3, 0.62, sweep), propTiltR: lerp(-14, 20, sweep),
+      swing: (w.swing ?? 0) * 0.25, armSwing: (w.armSwing ?? 0) * 0.25,
+      bobY: (w.bobY ?? 0) * 1.1, shake: 0.06 });
   }
   if (has("writebrush", "write", "record", "note", "brush")) {
     if (has("close")) { // scribe closes record, slips raised
@@ -1372,13 +1766,19 @@ function poseForActivity(id: string, activity: string, t: number, frame: number,
         neckYaw: 0.5 * Math.sin(t * 1.2), neckPitch: -0.3, holdL: 0.82, holdR: 0.82, stride: 0.74,
         tilt: 2.6 * Math.sin(t * 1.4), headTilt: 3.5, bobY: 0.026 * Math.abs(Math.sin(t * 2.4)), swayZ: 0.028 * Math.sin(t * 1.4) });
     }
-    return writeBrushPose(t);
+    return writeBrushPose(t, local); // shot-local line beat
   }
   if (has("solemn", "throne", "court")) return solemnScanPose(t);
   if (has("scan")) return id === "emperor" ? solemnScanPose(t) : marchScanPose(t);
   if (has("count", "coin")) { const c = countPose(t); c.holdL = 0.76; c.stance = 0.62; c.phase = frac(t * 0.45); return finalize(c); }
   if (has("stagger", "exhaust", "gasp")) return staggerPose(t);
-  if (has("bow")) { const b = bowPose(0.82 + 0.18 * Math.sin(t * 1.1), t, BOW_DEPTH[id] ?? 0.65); if (id === "emperor") b.expr = "relief"; return b; }
+  if (has("bow")) {
+    // v5: generic sine-bow khatam — shot-local envelope, hold >=0.7s
+    const b = bowPose(bowEnvelope(local), t, BOW_DEPTH[id] ?? 0.65, bowStyleFor(id));
+    if (id === "emperor") b.expr = "relief";
+    b.phase = frac(t * 0.4);
+    return b;
+  }
   if (has("receive", "report", "accept")) {
     const take = kf(frac(t / 3), [[0, 0], [0.35, 0.15], [0.58, 1], [0.85, 1], [1, 0]]);
     return finalize({ mode: "stand", expr: "earnest", phase: frac(t * 0.4), stance: 0.56,
@@ -1397,22 +1797,23 @@ function poseForActivity(id: string, activity: string, t: number, frame: number,
         holdL: 0.82, holdR: 0.82, swing: (w.swing ?? 0) * 0.18, armSwing: (w.armSwing ?? 0) * 0.18, stance: 0,
         bobY: (w.bobY ?? 0) * 1.15 + 0.005, shake: 0.07 });
     }
-    const w = carryJarWalkPose(t, id === "servantGirl" ? 0.55 : 0.7);
+    const w = carryJarWalkPose(t, id === "servantGirl" ? 0.68 : id === "apprenticeBoy" ? 0.85 : 0.82,
+      id === "apprenticeBoy" ? 0.8 : 0.86);
     if (id === "apprenticeBoy") { w.apprenticeProp = "basket"; w.expr = "grin"; }
     return w;
   }
   if (has("balance", "tray", "carry")) {
     if (id === "servantGirl" || id === "zhangHeng") {
-      const b = balancePose(t); b.phase = frac(t * 0.55); b.holdL = 0.6; b.neckPitch = 0.3;
+      const b = balancePose(t); b.phase = frac(t * 0.55); b.holdL = 0.72; b.neckPitch = 0.42;
       return finalize(b);
     }
-    const c = carryPose(0.85, t); c.stance = 0.66; c.phase = frac(t * 0.45); return finalize(c);
+    const c = carryPose(0.85, t); c.phase = frac(t * 0.45); return finalize(c);
   }
   if (has("beckon", "present", "sell", "market", "wave", "fan")) {
-    if (id === "marketWoman") return presentPose(t);
-    if (id === "teaSeller") return teaPourPose(t);
+    if (id === "marketWoman") return presentBeatPose(local, t, local.shotId === 14);
+    if (id === "teaSeller") return teaBeatPose(local, t, local.shotId === 14);
     if (id === "zhangHeng") return presentListenPose(t);
-    if (id === "messenger") { const b = bowPose(0.9 + 0.1 * Math.sin(t * 1.6), t, 0.95); b.expr = "earnest"; return b; }
+    if (id === "messenger") { const b = bowPose(bowEnvelope(local), t, 0.88, "kneel"); b.expr = "earnest"; return b; }
     if (id === "courtOfficial") return laughPointPose(t, 0.7);
     return presentPose(t);
   }
@@ -1439,20 +1840,20 @@ function poseForActivity(id: string, activity: string, t: number, frame: number,
   if (has("listen", "inspect", "study", "watch", "hover", "peer", "vigil", "witness", "sober", "quiet", "presentlisten")) {
     // watching is still work: each character watches from inside their
     // signature activity (guard scans, scribe writes, farmer rests on hoe)
-    if (id === "scribeWoman") return writeBrushPose(t);
-    if (id === "guard") return marchScanPose(t);
+    if (id === "scribeWoman") return writeBrushPose(t, local);
+    if (id === "guard") return (local.shotId === 9 || local.shotId === 21) ? marchBeatPose(local, t) : marchScanPose(t);
     if (id === "emperor") return solemnScanPose(t);
-    if (id === "courtOfficial") { const p = laughPointPose(t, 0.45); p.expr = "neutral"; p.bend = 0.36; p.neckYaw = 0.66; return finalize(p); }
+    if (id === "courtOfficial") return scepticalPose(t, local);
     if (id === "farmerWitness") {
       return finalize({ mode: "stand", expr: "alarmed", phase: frac(t * 0.4), stance: 0.58, bend: 0.42,
         neckYaw: -0.64, neckPitch: 0.58, holdR: 0.62, reachL: 0.96, hoeRest: 1, shake: 0.32, stride: 0.84,
         tilt: 3.2 * Math.sin(t * 2), headTilt: 4.5, bobY: 0.014 * Math.sin(t * 15), swayZ: 0.032 * Math.sin(t * 2) });
     }
-    if (id === "servantGirl") { const b = balancePose(t); b.phase = frac(t * 0.55); b.holdL = 0.66; b.neckPitch = 0.42; return finalize(b); }
+    if (id === "servantGirl") { const b = balancePose(t); b.phase = frac(t * 0.55); b.holdL = 0.72; b.neckPitch = 0.42; return finalize(b); }
     if (id === "bronzeFounder") return hammerPose(t);
     if (id === "apprenticeBoy") return bellowsPose(t);
-    if (id === "marketWoman") return presentPose(t);
-    if (id === "teaSeller") return teaPourPose(t);
+    if (id === "marketWoman") return presentBeatPose(local, t, local.shotId === 14);
+    if (id === "teaSeller") return teaBeatPose(local, t, local.shotId === 14);
     if (id === "messenger") return staggerPose(t);
     return presentListenPose(t);
   }
@@ -1486,7 +1887,7 @@ export function activityPose(
   let pose: Pose;
   const override = opts.activity ? poseForActivity(id, opts.activity, tt, frame, drop) : null;
   if (override) pose = override;
-  else if (opts.running && id === "messenger") pose = gallopPose(frame / 18);
+  else if (opts.running && id === "messenger") pose = gallopPose(frame / 16);
   else if (spec) pose = standingActivity(id as ActivityId, tt);
   else { // unknown cast: stance-stepping signature substitute, never idle
     const p = presentPose(tt); p.expr = "neutral"; pose = p;
@@ -1496,7 +1897,7 @@ export function activityPose(
   // (holds/reach/wave/propTilt) stays — feet never freeze under a torso.
   const locomoting = pose.mode === "march" || pose.mode === "stroll";
   if (opts.walking && !locomoting) {
-    if (id === "zhangHeng" || id === "servantGirl") pose = carryJarWalkPose(tt, id === "servantGirl" ? 0.55 : 0.7);
+    if (id === "zhangHeng" || id === "servantGirl") pose = carryJarWalkPose(tt, id === "servantGirl" ? 0.68 : 0.82);
     else {
       const speed = spec?.speed ?? 0.9;
       const walk = id === "guard" ? marchPose(frame / 33) : walkPose(frame / (36 / speed), speed);
@@ -1510,7 +1911,7 @@ export function activityPose(
       });
     }
   }
-  if (opts.running && id !== "messenger" && !locomoting) pose = gallopPose(frame / 18);
+  if (opts.running && id !== "messenger" && !locomoting) pose = gallopPose(frame / 16);
 
   // clang shock overlay: witnesses snap, hold, then return to their work
   const actNorm = (opts.activity ?? "").toLowerCase();
@@ -1523,21 +1924,25 @@ export function activityPose(
   // characters3d's job: hidden cast never renders an off-screen bow)
   if (!opts.activity && (opts.u ?? 0) > 0.848 && id in BOW_DEPTH) {
     const k = smoothstep(0.848, 0.9, opts.u ?? 0) * 0.85;
-    pose = lerpPose(pose, bowPose(0.9, tt, BOW_DEPTH[id]), k);
+    pose = lerpPose(pose, bowPose(0.9, tt, BOW_DEPTH[id], bowStyleFor(id)), k);
   }
 
   // micro-life overlay: breath + gaze drift inside held beats (not idlePose
-  // as primary — the signature activity above is always the driver)
+  // as primary — the signature activity above is always the driver).
+  // v5 agent10 §1: hold window mein overlay x0.35 damped (holdK=1 par)
+  // taake held beat drift na kare; sirf breath bache.
   const ph = seedPhase(seed);
+  const damp = 1 - 0.65 * clamp01(pose.holdK ?? 0);
   pose = finalize({
     ...pose,
-    bobY: pose.bobY + 0.0065 * Math.sin(tt * 1.7 + ph),
-    swayZ: pose.swayZ + 0.009 * Math.sin(tt * 0.9 + ph),
-    neckYaw: clamp((pose.neckYaw ?? 0) + 0.075 * Math.sin(tt * 0.6 + ph * 2), -1, 1),
-    neckPitch: clamp((pose.neckPitch ?? 0) + 0.045 * Math.sin(tt * 0.85 + ph), -1, 1),
-    tilt: (pose.tilt ?? 0) + 0.9 * Math.sin(tt * 0.65 + ph),
-    headTilt: (pose.headTilt ?? 0) + 1.4 * Math.sin(tt * 0.8 + ph * 1.7),
+    bobY: pose.bobY + 0.0065 * damp * Math.sin(tt * 1.7 + ph),
+    swayZ: pose.swayZ + 0.009 * damp * Math.sin(tt * 0.9 + ph),
+    neckYaw: clamp((pose.neckYaw ?? 0) + 0.075 * damp * Math.sin(tt * 0.6 + ph * 2), -1, 1),
+    neckPitch: clamp((pose.neckPitch ?? 0) + 0.045 * damp * Math.sin(tt * 0.85 + ph), -1, 1),
+    tilt: (pose.tilt ?? 0) + 0.9 * damp * Math.sin(tt * 0.65 + ph),
+    headTilt: (pose.headTilt ?? 0) + 1.4 * damp * Math.sin(tt * 0.8 + ph * 1.7),
   });
+  delete pose.holdK; // internal field renderer tak nahi jata
   // stance stepping phase frame-locked so chunk machines agree exactly
   if (pose.mode === "stand" && (pose.stance ?? 0) > 0.03)
     pose.phase = frac(frame / 33 + (spec?.off ?? 0) * 0.13); // ~0.9 s stance-step cycle

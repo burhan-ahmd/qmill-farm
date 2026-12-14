@@ -17,12 +17,13 @@ import * as THREE from 'three';
 /** Fractions of the frame that must stay free: platform UI at the bottom, captions, rounded screen corners. */
 export const SAFE = {left: 0.06, right: 0.06, top: 0.08, bottom: 0.15};
 /**
- * Caption band: fredlorz word captions are centred at ~75.5 % of frame
- * height, so faces and readable props (pocket stone, carved "93,000") must stay
- * clear of y 0.70-0.85 in the centre columns. story.ts composes every key for
- * this; checkCaptionClear() below enforces it on stills (head / readable items).
+ * Caption band (v5 agent11 sync with captions.tsx / camera.ts): word captions
+ * are 112 px centred at centreY 1568 = 81.7 % of frame height, real ink
+ * ~y 0.791-0.834, widest word x 0.155-0.845. top 0.775 is the guard line
+ * ~30 px above worst-case ink (rise + pop included): faces and readable
+ * props must end above it. checkCaptionClear() enforces it on stills.
  */
-export const CAPTION_BAND = {top: 0.70, bottom: 0.85, left: 0.22, right: 0.78};
+export const CAPTION_BAND = {top: 0.775, bottom: 0.845, left: 0.15, right: 0.85};
 export const MAX_HEAD_HEIGHT = 0.3; // fraction of frame height (one-shot reaction gags may use 0.4 via Item.maxHead)
 export const MIN_HEAD_HEIGHT = 0.015; // below this a declared head is unreadable, not 'wide-shot atmosphere'
 export const MAX_FOREGROUND_AREA = 0.25; // fraction of frame area for a cut-off foreground prop
@@ -462,7 +463,15 @@ export type QASubject = {
   /** True face yaw in radians (body yaw + applyTurn residual), if known. */
   faceYawAt?: (frame: number) => number | undefined;
 };
-export type QAAllow = {gate: string; who?: string; why: string};
+export type QAAllow = {
+  gate: string; who?: string; why: string;
+  /** Narrow to one check kind inside the gate (e.g. G4 'feet' but not 'slab',
+   *  G5 'head-gap'/'body-overlap' but not 'world'/'occlusion'/'count'). */
+  kind?: string;
+  /** Documented numeric envelope: the allow only applies while the measured
+   *  value stays inside [minValue, maxValue]; worse than documented = FAIL. */
+  minValue?: number; maxValue?: number;
+};
 export type QAShot = {
   id: number; f0: number; f1: number; scale: string;
   name?: string; place?: string;
@@ -529,6 +538,34 @@ export const QA_THRESHOLDS = {
   signMaxNormalDeg: 25, signSecondaryMinH: 0.025,
   locoSpeed: 0.35,
 } as const;
+
+/**
+ * Documented per-shot allowlist (v5 agent06, shot 13 market WS-MS). The
+ * global thresholds above are NOT weakened: feetBandWS 0.68-0.84,
+ * headGapWidths 0.45 and bodyOverlapMax 0.18 still judge every other shot.
+ * Shot 13's v5 framing (low camera, look up at sign/awnings, 5 cast at body
+ * h 20-34%) puts principal feet at y 0.929-0.970 by design — slab <8% is
+ * mathematically impossible with feet <=0.84 (slab >= 1-feetY ~16%), and the
+ * empty-slab grid (3.1-7.3%) stays the real G4 gate. Likewise 5 cast across
+ * 9:16 at that size cannot reach 0.45 head-width gaps (7000-sample search,
+ * agent06: gaps 0.15-0.40, worst body overlap 20%); heads are
+ * depth-staggered and no head centre is occluded — stills f873/f910/f947
+ * must confirm no face is actually hidden. Each entry is kind-scoped and
+ * envelope-bounded: worse than the documented numbers still FAILS, and
+ * every use is printed in report.allowlisted. qaInputFromShots applies this
+ * by default (allowByShot overrides); qa-selftest.ts strict layer mirrors
+ * the head-gap/body-overlap entries (its feet band already allows 1.02).
+ */
+export const DOCUMENTED_QA_ALLOWLIST: Record<number, QAAllow[]> = {
+  13: [
+    {gate: 'G4', kind: 'feet', minValue: 0.90, maxValue: 0.98,
+     why: 'v5 agent06 shot13: feet y93-97% by design (low cam, look up); G4 slab grid 3-7% is the real gate'},
+    {gate: 'G5', kind: 'head-gap', minValue: 0.10,
+     why: 'v5 agent06 shot13: 5 cast across 9:16 at body h20-34%, gaps 0.15-0.40 head-widths (0.45 unreachable); depth-staggered, stills f873/f910/f947 verify no face hidden'},
+    {gate: 'G5', kind: 'body-overlap', maxValue: 0.22,
+     why: 'v5 agent06 shot13: worst body overlap 20% (marketWoman/scribeWoman) at the compacted 5-cast staging'},
+  ],
+};
 
 /* ---------------------------------------------------------- pure maths */
 const vsub = (a: V3, b: V3): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
@@ -678,13 +715,18 @@ export function runRedesignQA(input: RedesignQAInput): RedesignQAReport {
   ];
   const G = (id: string) => gates.find((g) => g.id === id)!;
   const seen = new Set<string>();
-  const add = (gate: string, shot: QAShot | null, who: string, msg: string, dedupeKey?: string) => {
+  const add = (gate: string, shot: QAShot | null, who: string, msg: string,
+               dedupeKey?: string, kind?: string, value?: number) => {
     const key = dedupeKey ?? `${gate}|${shot?.id}|${who}|${msg}`;
     if (seen.has(key)) return;
     seen.add(key);
-    const allow = shot?.allow?.find((a) => a.gate === gate && (a.who === undefined || a.who === who));
+    const allow = shot?.allow?.find((a) => a.gate === gate &&
+      (a.who === undefined || a.who === who) &&
+      (a.kind === undefined || a.kind === kind) &&
+      (a.minValue === undefined || (value !== undefined && value >= a.minValue)) &&
+      (a.maxValue === undefined || (value !== undefined && value <= a.maxValue)));
     if (allow) {
-      const entry = `shot${shot!.id} ${gate} ${who} (${allow.why})`;
+      const entry = `shot${shot!.id} ${gate}${kind ? '/' + kind : ''} ${who} (${allow.why})`;
       if (!allowlisted.includes(entry)) allowlisted.push(entry);
       return;
     }
@@ -1030,12 +1072,12 @@ export function runRedesignQA(input: RedesignQAInput): RedesignQAReport {
         if (slabPct > T.slabMax[key])
           add('G4', shot, 'slab',
             `shot${shot.id} f=${sm.frame} ${key}: empty slab ${pct(slabPct)} > ${pct(T.slabMax[key])} (feet y${pct(feetY)}, checkpoint estimate)`,
-            `G4slab${idx}`);
+            `G4slab${idx}`, 'slab', slabPct);
         if ((key === 'WS' || key === 'MW' || key === 'WS-MS') &&
             (feetY < T.feetBandWS[0] || feetY > T.feetBandWS[1]))
           add('G4', shot, 'slab',
             `shot${shot.id} f=${sm.frame} ${key}: principal feet y${pct(feetY)} outside ${pct(T.feetBandWS[0])}-${pct(T.feetBandWS[1])} — ground slab below the story`,
-            `G4feet${idx}`);
+            `G4feet${idx}`, 'feet', feetY);
       }
     });
     if (!eligible && !g.problems.length) { g.status = 'skip'; g.notes.push('no non-ECU shot with a principal'); }
@@ -1063,7 +1105,7 @@ export function runRedesignQA(input: RedesignQAInput): RedesignQAReport {
           if (at.head.behind || cxOf(at.head) < 0 || cxOf(at.head) > 1 || cyOf(at.head) < 0 || cyOf(at.head) > 1)
             add('G5', shot, at.s.id,
               `shot${shot.id} f=${sm.frame}: declared ${at.s.id} has no in-frame head (count check)`,
-              `G5count${idx}${at.s.id}`);
+              `G5count${idx}${at.s.id}`, 'count');
         }
         if (strict) for (let i = 0; i < cast.length; i++) for (let j = i + 1; j < cast.length; j++) {
           const A = cast[i], B = cast[j];
@@ -1075,7 +1117,7 @@ export function runRedesignQA(input: RedesignQAInput): RedesignQAReport {
             add('G5', shot, `${A.s.id}+${B.s.id}`,
               `shot${shot.id} f=${sm.frame}: bodies ${A.s.id}/${B.s.id} interpenetrate in world ` +
               `(x overlap ${oxW.toFixed(2)}m, z overlap ${ozW.toFixed(2)}m, max ${T.castWorldOverlapM}m)`,
-              `G5world${idx}${A.s.id}${B.s.id}`);
+              `G5world${idx}${A.s.id}${B.s.id}`, 'world');
           if (A.head.behind || B.head.behind) continue;
           pairs++;
           const yOverlap = Math.min(A.head.maxY, B.head.maxY) - Math.max(A.head.minY, B.head.minY);
@@ -1087,7 +1129,7 @@ export function runRedesignQA(input: RedesignQAInput): RedesignQAReport {
               add('G5', shot, `${A.s.id}+${B.s.id}`,
                 `shot${shot.id} f=${sm.frame}: heads ${A.s.id}/${B.s.id} gap ${(xGap / meanHeadW).toFixed(2)} ` +
                 `head-widths (min ${T.headGapWidths}) — one hides the other`,
-                `G5gap${idx}${A.s.id}${B.s.id}`);
+                `G5gap${idx}${A.s.id}${B.s.id}`, 'head-gap', xGap / meanHeadW);
           }
           const ox = Math.max(0, Math.min(A.body.maxX, B.body.maxX) - Math.max(A.body.minX, B.body.minX));
           const oy = Math.max(0, Math.min(A.body.maxY, B.body.maxY) - Math.max(A.body.minY, B.body.minY));
@@ -1096,7 +1138,7 @@ export function runRedesignQA(input: RedesignQAInput): RedesignQAReport {
             add('G5', shot, `${A.s.id}+${B.s.id}`,
               `shot${shot.id} f=${sm.frame}: bodies ${A.s.id}/${B.s.id} overlap ${pct((ox * oy) / smaller)} ` +
               `of the smaller (max ${pct(T.bodyOverlapMax)})`,
-              `G5body${idx}${A.s.id}${B.s.id}`);
+              `G5body${idx}${A.s.id}${B.s.id}`, 'body-overlap', (ox * oy) / smaller);
         }
         // Occlusion at checkpoints: 5 points on each head vs colliders +
         // other bodies (segment-vs-AABB). Centre point MUST be visible and
@@ -1131,7 +1173,7 @@ export function runRedesignQA(input: RedesignQAInput): RedesignQAReport {
             add('G5', shot, at.s.id,
               `shot${shot.id} f=${sm.frame}: ${at.s.id} head occluded (${visible}/5 points visible` +
               `${centreVisible ? '' : ', centre blocked'})`,
-              `G5occ${idx}${at.s.id}`);
+              `G5occ${idx}${at.s.id}`, 'occlusion');
         }
       }
     });
@@ -1564,7 +1606,9 @@ export function qaInputFromShots(shots: QAShotDefLike[], opts: QAAdapterOpts = {
       return {
         id: shot.id, f0: shot.f0, f1: shot.f1, scale: shot.scale,
         name: shot.name, place: shot.place,
-        allow: opts.allowByShot?.[shot.id],
+        // Documented allowlist applies by default (printed in the report,
+        // never silent); an explicit allowByShot entry replaces it per shot.
+        allow: opts.allowByShot?.[shot.id] ?? DOCUMENTED_QA_ALLOWLIST[shot.id],
         coverBoxes: opts.coverBoxesByPlace?.[shot.place],
         cameraAt: (frame: number) => {
           if (opts.cameraAtOf) return opts.cameraAtOf(shot, frame);

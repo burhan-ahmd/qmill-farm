@@ -379,7 +379,12 @@ export const CAST = {
         p.ell(300 - 0.82 * c.H.a, c.crown + 0.19 * c.HH, 9 * u, 9 * u, "#8a3327", 2 * u); // knot, screen-left
         for (const dx of [-6, 5]) p.poly([[300 - 0.82 * c.H.a + dx * u, c.crown + 0.25 * c.HH], [300 - 0.82 * c.H.a + (dx + 9) * u, c.crown + 0.25 * c.HH], [300 - 0.82 * c.H.a + (dx + 4) * u, c.hc + 0.42 * c.HH]], "#8a3327", 1.8 * u); });
       if (c.opts.founderTool === "crucible") {
-        // two-hand crucible pour (hands bone; propTiltL/R roll it, stream follows tilt)
+        // two-hand crucible pour (hands bone; propTiltL/R roll the POT).
+        // v5 agent09: stream pot ke saath NAHI ghoomti — gravity world-
+        // vertical hai. Bone rotation ka exact total angle (rendered
+        // propTilt ~49.6deg plateau + torso lean) counter-rotate karke
+        // stream lip ki final jagah se seedha neeche girti hai; pehle
+        // stream 67deg sideways apron par behti thi.
         const [gx, gy] = c.handsPt;
         const tiltK = Math.min(1, Math.abs(c.opts.propTiltR ?? 0) / 45);
         c.bone("hands", () => {
@@ -387,12 +392,17 @@ export const CAST = {
           p.ell(gx, gy - 34 * u, 34 * u, 9 * u, "#241c18", 2.2 * u);
           p.ell(gx, gy - 35 * u, 27 * u, 6 * u, "#ff8a2a", 0); // molten surface
           p.ell(gx - 8 * u, gy - 36 * u, 12 * u, 3.4 * u, "#ffd23a", 0);
-          for (const sd of [-1, 1]) p.band([[gx + sd * 30 * u, gy - 6 * u], [gx + sd * 52 * u, gy + 10 * u]], "#5a4a3a", 6 * u, 1.6 * u, "round"); // handles to fists
-          if (tiltK > 0.25) { // molten stream from the lip, length by tilt
+          for (const sd of [-1, 1]) p.band([[gx + sd * 30 * u, gy - 6 * u], [gx + sd * 52 * u, gy + 10 * u]], "#5a4a3a", 6 * u, 1.6 * u, "round"); // handles to fists (hold 0.82/0.82 grip)
+          if (tiltK > 0.25) { // molten stream: lip final pos se world-vertical
             const sx2 = gx + 36 * u, sy2 = gy - 30 * u, len = (30 + 70 * tiltK) * u;
-            p.stroke([[sx2, sy2], [sx2 + 14 * u, sy2 + len]], 5 * u, "#ff8a2a");
-            p.stroke([[sx2, sy2], [sx2 + 14 * u, sy2 + len]], 2 * u, "#ffd23a");
-            for (const [dx, dy] of [[18, 0.55], [8, 0.8], [22, 0.95]] as const) p.dot(sx2 + dx * u, sy2 + len * dy, 2.6 * u, "#ffb02a"); // sparks
+            const boneRot = p.rot; // [angle, cx, cy, dx, dy] hands bone ka total
+            const lip = boneRot ? rotPt2([sx2, sy2], boneRot[0], [boneRot[1], boneRot[2]]) : [sx2, sy2] as P2;
+            if (boneRot && boneRot.length > 4) { lip[0] += boneRot[3]; lip[1] += boneRot[4]; }
+            p.rot = null; // counter-rotation: stream gravity mein hai, bone mein nahi
+            p.stroke([[lip[0], lip[1]], [lip[0] + 8 * u, lip[1] + len]], 5 * u, "#ff8a2a");
+            p.stroke([[lip[0], lip[1]], [lip[0] + 8 * u, lip[1] + len]], 2 * u, "#ffd23a");
+            for (const [dx, dy] of [[13, 0.55], [4, 0.8], [16, 0.95]] as const) p.dot(lip[0] + dx * u, lip[1] + len * dy, 2.6 * u, "#ffb02a"); // sparks
+            p.rot = boneRot;
           }
         });
         hands(c); return;
@@ -626,9 +636,14 @@ export const CAST = {
         p.poly([[px - 40 * u, py - 34 * u], [px - 66 * u, py - 16 * u], [px - 58 * u, py - 8 * u], [px - 36 * u, py - 20 * u]], "#7fa08a", 2.2 * u); // spout
         p.arc(px + 8 * u, py - 28 * u, 14 * u, 16 * u, -80, 90, 5 * u, "#c9a86a"); // bamboo handle
         const stream = Math.max(0, Math.min(1, c.opts.teaStream ?? 1));
-        if (stream > 0.03) { // tea stream, length/presence follows pour cycle
-          p.stroke([[px - 62 * u, py - 12 * u], [px - 62 * u - 22 * u * stream, py - 12 * u + 34 * u * stream]], 3.4 * u, "#c98a3a");
-          p.stroke([[px - 62 * u, py - 12 * u], [px - 62 * u - 20 * u * stream, py - 12 * u + 32 * u * stream]], 1.4 * u, "#e8b96a");
+        if (stream > 0.03) { // tea stream world-vertical (v5: handR bone rotation counter)
+          const boneRot = p.rot;
+          const tip = boneRot ? rotPt2([px - 62 * u, py - 12 * u], boneRot[0], [boneRot[1], boneRot[2]]) : [px - 62 * u, py - 12 * u] as P2;
+          if (boneRot && boneRot.length > 4) { tip[0] += boneRot[3]; tip[1] += boneRot[4]; }
+          p.rot = null;
+          p.stroke([[tip[0], tip[1]], [tip[0] - 7 * u * stream, tip[1] + 36 * u * stream]], 3.4 * u, "#c98a3a");
+          p.stroke([[tip[0], tip[1]], [tip[0] - 6 * u * stream, tip[1] + 34 * u * stream]], 1.4 * u, "#e8b96a");
+          p.rot = boneRot;
         }
       });
       hands(c); }, { expr: "smile_closed", fat: 0.22, bend: 16, neckPitch: 14 }),
