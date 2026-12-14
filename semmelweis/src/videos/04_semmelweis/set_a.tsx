@@ -760,8 +760,8 @@ export const SetAExterior: React.FC<SetAProps> = ({f = 0, position, rotation, sc
       <Bx m={stoneD()} p={[0, 1.5, 0]} s={[0.58, 0.13, 0.58]} sh={false} />
       <Sp m={stone()} p={[0, 1.72, 0]} s={[0.19, 0.19, 0.19]} />
     </group>)}
-    <GateLeaf hingeX={-1.1} z={3.05} ry={-0.92} dir={1} />                               {/* swung toward camera */}
-    <GateLeaf hingeX={1.1} z={3.05} ry={0.34} dir={-1} />
+    <GateLeaf hingeX={-1.1} z={3.05} ry={0.95} dir={1} />                                {/* fix5: swung INWARD, behind cast (was toward camera = ghost band through torso) */}
+    <GateLeaf hingeX={1.1} z={3.05} ry={-0.55} dir={-1} />                              {/* fix5: inward, clear of Klein */}
     <Sg w={1.7} h={0.42} p={[1.28, 1.06, 3.34]}
       mat={signMat('gate-plaque', [['MATERNITY CLINIC', 1, '#3A2E1C']], '#C9A85A', '#6E5426', {w: 1024, h: 256})} />
     <group position={[-2.7, 0, 3.35]} rotation={[0, 0.1, 0]}>                            {/* notice board */}

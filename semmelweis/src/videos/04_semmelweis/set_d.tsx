@@ -670,7 +670,7 @@ export const BudapestStudy: React.FC<SetDProps> = ({f = 0, progress}) => {
     <Pl m={glass('#d8dce8', 0.35)} p={[-0.52, 2.5, -2.14]} s={[0.5, 2.2]} r={[0, 0, 0.04]} />
     {[-0.62, 0.62].map((x) => <Pl key={x} m={glass('#eaf2ff', 0.4)} p={[x, 1.35, -2.16]} s={[0.3, 0.42]} />)}
     {/* his own charts covering the walls (obsession, dignified) */}
-    <Sg mat={chartMat('CHILD-BED FEVER DEATHS', true)} p={[-2.35, 2.75, -2.2]} w={1.55} h={1.24} r={[0, 0, -0.015]} />
+    <Sg mat={chartMat('CLINIC RECORDS', true)} p={[-2.35, 2.75, -2.2]} w={1.55} h={1.24} r={[0, 0, -0.015]} />
     <Sg mat={chartMat('FIRST CLINIC 18.3% → 1.3%', true)} p={[2.4, 2.9, -2.2]} w={1.5} h={1.2} r={[0, 0, 0.02]} />
     <Sg mat={chartMat('MIDWIVES 2.7%', false)} p={[-2.5, 1.45, -2.21]} w={1.05} h={0.84} r={[0, 0, 0.03]} />
     <Sg mat={plaque([['WASH HANDS HERE', 1, '#f6e7b4'], ['Chlorinated Lime', 0.55, '#dde8d8']],
@@ -718,7 +718,7 @@ export const BudapestStudy: React.FC<SetDProps> = ({f = 0, progress}) => {
       {Array.from({length: letters}, (_, i) =>
         <Bx key={i} m={cream} p={[-0.78 + (i % 2) * 0.03, 0.985 + i * 0.022, 0.3]}
           s={[0.56, 0.02, 0.36]} r={[0, (i % 3 - 1) * 0.16, 0]} sh={false} />)}
-      <group position={[0.28, 1.06, 0.42]} rotation={[-0.5, 0.18, 0]}>
+      <group position={[0.02, 1.06, 0.42]} rotation={[-0.5, 0.18, 0]}>
         <Pl m={envelopeMat('To Professor Scanzoni —')} p={[0, 0, 0]} s={[0.66, 0.4]} />
       </group>
       <group position={[-0.55, 1.02, -0.42]} rotation={[-0.35, -0.3, 0]}>
@@ -749,12 +749,13 @@ export const BudapestStudy: React.FC<SetDProps> = ({f = 0, progress}) => {
         s={[0.46, 0.018, 0.62]} r={[0, i * 0.09, 0]} sh={false} />)}
     </group>
     {/* chair with coat (his), empty chair opposite, bed in corner */}
-    <group position={[0, 0, -0.35]} rotation={[0, Math.PI, 0]}>
+    {/* fix5: chair BEHIND the seated subject (was z=-0.35 in FRONT of him = brown slab occluding 46.2-47.6s) */}
+    <group position={[-0.39, 0, -1.22]} rotation={[0, Math.PI, 0]}>
       <Bx m={wood} p={[0, 0.48, 0]} s={[0.56, 0.07, 0.52]} />
-      <Bx m={wood} p={[0, 0.95, -0.24]} s={[0.56, 0.9, 0.06]} />
+      <Bx m={wood} p={[0, 0.82, -0.24]} s={[0.56, 0.62, 0.06]} />
       {[-0.23, 0.23].map((x) => [-0.2, 0.2].map((z) =>
         <Cy key={`${x}_${z}`} m={wood} p={[x, 0.24, z]} s={[0.028, 0.48, 0.028]} />))}
-      <Bx m={col('#2c3444')} p={[0.1, 0.98, -0.3]} s={[0.44, 0.95, 0.1]} r={[0.06, 0, 0.04]} />
+      <Bx m={col('#2c3444')} p={[0.1, 0.85, -0.3]} s={[0.44, 0.68, 0.1]} r={[0.06, 0, 0.04]} />
     </group>
     <group position={[1.7, 0, -0.5]} rotation={[0, -2.2, 0]}>
       <Bx m={wood} p={[0, 0.48, 0]} s={[0.54, 0.07, 0.5]} />
@@ -783,9 +784,7 @@ export const BudapestStudy: React.FC<SetDProps> = ({f = 0, progress}) => {
       <Tb a={[0, 0.66, 0.05]} b={[0, 0.86, 0.08]} r={0.02} m={wood} />
     </group>
     {/* foreground envelope pass (parallax) + dust in lamp light */}
-    <group position={[2.45, 0.55, 2.3]} rotation={[0.7, -0.5, 0.15]}>
-      <Pl m={envelopeMat('To the Mothers of Vienna —')} p={[0, 0, 0]} s={[0.95, 0.57]} />
-    </group>
+    {/* fix5: foreground envelope pass removed (camera-through-object slab risk) */}
     {dust(18, -0.6, 1.6, -1.1, [1.6, 1.4, 1.0], f, '#ffca7a')}
     <Bookcase p={[3.1, 0, -1.95]} w={1.05} h={2.6} wood="#33241a" titles={['FEVER', 'ANATOMY', 'SURGERY']} />
   </group>;
@@ -843,8 +842,9 @@ export const AsylumRoom: React.FC<SetDProps> = ({f = 0, progress}) => {
     <group position={[-0.55, 2.72, -2.2]} rotation={[0, 0, -0.01]}>
       <Bx m={wood} p={[0, 0.52, -0.03]} s={[0.94, 0.07, 0.05]} sh={false} />
       <Pl m={asylumCal(day)} p={[0, 0, 0]} s={[0.88, 1.1]} />
-      {p > 0.04 && p < 0.98 && <Pl m={glass('#eef0ea', 0.85)} p={[0.3, 0.28, 0.06]}
-        s={[0.5, 0.72]} r={[0, -0.7 - Math.sin(f * 0.55) * 0.35, 0.12]} />}
+      {/* fix5: page-flip strip in lower half only, never over AUGUST 1865 */}
+      {p > 0.04 && p < 0.98 && <Pl m={glass('#eef0ea', 0.7)} p={[0.3, -0.32, 0.06]}
+        s={[0.44, 0.42]} r={[0, -0.7 - Math.sin(f * 0.55) * 0.35, 0.12]} />}
       <Sp m={col('#a62b25')} p={[0, 0.56, 0.02]} s={[0.03, 0.03, 0.03]} sh={false} />
     </group>
     {/* plain door right, small sign only (silence is the point) + basin beside it */}
@@ -1395,11 +1395,11 @@ export const ModernHero: React.FC<SetDProps> = ({f = 0, progress}) => {
     {dust(14, 0, 2.4, -0.6, [3.4, 1.8, 1.6], f, '#ffffff')}
     {/* TITLE BAND — deliberate end-card, rises in front of counter base for the final hold.
         Final line is spoken over the hands above it, not over a face (spec D2). */}
-    <group position={[0, -0.62 + titleIn * 1.06, 2.05]}>
+    {titleIn > 0.02 && <group position={[0, -0.62 + titleIn * 1.06, 2.05]}>
       <Bx m={col('#0b3a44')} p={[0, 0, -0.03]} s={[3.3, 1.34, 0.06]} sh={false} />
       <Pl m={titleBandMat} p={[0, 0, 0.01]} s={[3.22, 1.29]} />
       <Bx m={coral} p={[0, 0.7, 0]} s={[3.3, 0.045, 0.07]} sh={false} />
-    </group>
+    </group>}
   </group>;
 };
 

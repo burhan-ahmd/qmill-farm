@@ -453,7 +453,7 @@ export const Character: React.FC<{c: PersonP; f: number; cam: THREE.Vector3; vel
                   <Part p={accTex(c.who)} z={0.002} />
                 </group>}
                 {hat && <Part p={hat} y={Math.max(-0.006, Math.min(0.01, p.hat))} x={side ? 0.01 : 0} z={0.006} />}   /* 03_piggly: hat lag clamped - brim never leaves the head */
-                {p.sweat > 0.5 && !back && <Part p={sweatTex()} x={rx * 0.92} y={ry * 0.45 - drip} z={0.008} />}
+                {p.sweat > 0.03 && !back && <Part p={sweatTex()} x={rx * 0.92} y={ry * 0.45 - drip * Math.min(1, p.sweat)} z={0.008} sx={0.35 + 0.65 * Math.min(1, p.sweat)} sy={0.35 + 0.65 * Math.min(1, p.sweat)} />}
               </group>
             </group>
           </group>

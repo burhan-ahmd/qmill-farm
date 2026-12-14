@@ -165,8 +165,8 @@ const Post: React.FC<{k: number; focus: number; cInf: number; tod: ReturnType<ty
 const Caption: React.FC<{f: number; width: number; height: number}> = ({f, width, height}) => {
   const t = f / 30; let ci = -1;
   for (let i = 0; i < CAPS.length; i++) if (WORDS[CAPS[i][0]][1] <= t) ci = i;
-  if (ci < 0) return null;
-  const [a, b] = CAPS[ci], start = WORDS[a][1];
+  // fix5: first caption shows from frame 0 (hook)
+  const [a, b] = CAPS[ci >= 0 ? ci : 0], start = WORDS[a][1];
   const hideFrom = (TL as any).CAP_HIDE_FROM as number | undefined;
   if (hideFrom !== undefined && a >= hideFrom) return null;
   const capY = ((TL as any).CAP_Y ?? []) as [number, number][];
@@ -176,9 +176,11 @@ const Caption: React.FC<{f: number; width: number; height: number}> = ({f, width
   const end = Math.min(Math.max(WORDS[b][2] + 0.25, start + 0.35), next, cut);
   if (t > end) return null;
   const proper = new Set<string>((TL as any).CAP_PROPER ?? []);
-  const txt = WORDS.slice(a, b + 1).map((w) => {
+  const sentStart = a === 0 || /[.!?]$/.test(WORDS[a - 1][0]);
+  const txt = WORDS.slice(a, b + 1).map((w, i) => {
     const bare = w[0].replace(/["\u201d\u201c]/g, '');
-    return proper.has(bare.replace(/[.,!?;:]+$/, '')) ? bare : bare.toLowerCase();
+    const low = proper.has(bare.replace(/[.,!?;:]+$/, '')) ? bare : bare.toLowerCase();
+    return i === 0 && sentStart ? low.charAt(0).toUpperCase() + low.slice(1) : low;
   }).join(' ');
   const k = width / 1080;
   const shrink = Math.min(1, 19 / Math.max(1, txt.length));

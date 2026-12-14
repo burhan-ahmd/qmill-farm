@@ -259,7 +259,7 @@ const tallyMat = (title: string, seed: number) => painted(`c:tally:${title}`, 38
 });
 const towelMat = painted('c:towel', 256, 384, (g) => {
   g.fillStyle = '#f2f0e6'; g.fillRect(0, 0, 256, 384);
-  g.fillStyle = '#3a6a9a'; g.fillRect(0, 300, 256, 20); g.fillRect(0, 336, 256, 12);
+  g.fillStyle = '#2e6a4a'; g.fillRect(0, 300, 256, 20); g.fillRect(0, 336, 256, 12);
   g.strokeStyle = 'rgba(120,125,115,.55)'; g.lineWidth = 4;
   for (const x of [64, 128, 192]) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, 384); g.stroke(); }
   const r = rng(71); g.fillStyle = 'rgba(150,170,165,.35)';
@@ -380,7 +380,7 @@ const NailBrush: React.FC<{p: V3; ry?: number; label?: boolean}> = ({p, ry = 0, 
 const FoldedTowels: React.FC<{p: V3; n?: number}> = ({p, n = 3}) => (<group position={p}>
   {Array.from({length: n}, (_, i) => <group key={i} position={[0, i * 0.085, 0]} rotation={[0, (i - 1) * 0.09, 0]}>
     <Bx m={col('#f2f0e6')} p={[0, 0.04, 0]} s={[0.46, 0.08, 0.34]} />
-    <Bx m={col('#3a6a9a')} p={[0, 0.082, 0.1]} s={[0.47, 0.012, 0.05]} sh={false} />
+    <Bx m={col('#2e6a4a')} p={[0, 0.082, 0.1]} s={[0.47, 0.012, 0.05]} sh={false} />
   </group>)}
 </group>);
 /** The thesis object. Local origin = floor under basin centre; rim y=1.04, ~1.7 wide. */
@@ -479,7 +479,7 @@ const LimeBucket: React.FC<{p: V3}> = ({p}) => (
       rotation={[-Math.PI / 2, 0, 0]} scale={[0.36, 0.36, 1]} />
     <Tor m={col('#2e2a33')} p={[0, 0.72, 0]} s={[0.38, 0.42, 1]} />
     <Bx m={col('#f2f0e6')} p={[0.12, 0.72, 0.3]} s={[0.3, 0.42, 0.07]} r={[0.25, 0.2, 0.1]} />
-    <Bx m={col('#3a6a9a')} p={[0.12, 0.56, 0.36]} s={[0.3, 0.05, 0.02]} r={[0.25, 0.2, 0.1]} sh={false} />
+    <Bx m={col('#2e6a4a')} p={[0.12, 0.56, 0.36]} s={[0.3, 0.05, 0.02]} r={[0.25, 0.2, 0.1]} sh={false} />
     <Pl m={plaque([['lime', 1, '#f6efdb', SERIF]], '#5d6a72', '#f6efdb', 384, 192)}
       p={[0, 0.34, 0.345]} s={[0.42, 0.21]} />
   </group>
@@ -609,7 +609,7 @@ export const AutopsyBasinSet: React.FC<SetCProps> = ({f = 0, wash = 0, doorOpen 
       <Pl m={towelMat} p={[0, -0.3, -0.045]} s={[0.46, 0.6]} r={[0, Math.PI, 0]} />
       <Cy m={col('#f2f0e6')} p={[0, 0, -0.01]} s={[0.045, 0.46, 0.045]} r={[0, 0, Math.PI / 2]} sh={false} />
     </group>)}
-    <Sg mat={plaque([['clean towels', 1, '#3a6a9a', SERIF]], '#f6efdb', '#3a6a9a', 640, 192)}
+    <Sg mat={plaque([['clean towels', 1, '#2e6a4a', SERIF]], '#f6efdb', '#2e6a4a', 640, 192)}
       p={[2.6, 1.42, -1.6]} w={0.85} h={0.26} />
     {/* bench: discarded gloves + ANATOMY book */}
     <group position={[2.6, 0, -1.15]}>
@@ -624,7 +624,7 @@ export const AutopsyBasinSet: React.FC<SetCProps> = ({f = 0, wash = 0, doorOpen 
       <Book p={[0.55, 0.65, 0]} s={[0.52, 0.16, 0.38]} c="#6e2430" title="ANATOMY" r={[0, -0.18, 0]} flat />
     </group>
     {/* ===== HERO basin foreground centre + foreground parallax dressing ===== */}
-    <HeroBasin f={f} wash={wash} sign={false} position={[0.15, 0, 0.95]} />
+    {/* fix5: original HeroBasin removed - duplicate wash-stand overlapped WashStation (garbled double text) */}
     <LimeSack p={[-1.85, 0, 1.75]} ry={0.18} />
     <LimeJug p={[-1.55, 0, 0.35]} ry={0.3} />
     <LimeBucket p={[1.95, 0, 1.8]} />

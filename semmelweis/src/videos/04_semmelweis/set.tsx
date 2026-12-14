@@ -79,9 +79,9 @@ const Apron: React.FC<{base: string; line: string; runner?: string; tile?: boole
     {tile && Array.from({length: 15}, (_, i) =>
       <Bx key={`v${i}`} m={M(line)} p={[-7.35 + i * 1.05, -0.013, 6.5]} s={[0.045, 0.006, 21]} sh={false} rcv={false} />)}
     {runner && <>
-      <Bx m={M(runner)} p={[0, 0.003, 5.2]} s={[1.55, 0.008, 15.5]} sh={false} rcv={false} />
+      <Bx m={M(runner)} p={[0, 0.003, 5.2]} s={[1.15, 0.008, 15.5]} sh={false} rcv={false} />
       {Array.from({length: 13}, (_, i) =>
-        <Bx key={`d${i}`} m={M('#f2e3c2')} p={[0, 0.01, 0.4 + i * 0.85]} s={[0.34, 0.006, 0.34]}
+        <Bx key={`d${i}`} m={M('#f2e3c2')} p={[0, 0.01, 0.4 + i * 0.85]} s={[0.2, 0.006, 0.2]}
           r={[0, Math.PI / 4, 0]} sh={false} />)}
     </>}
   </>;
@@ -119,10 +119,10 @@ const Corner: React.FC<{x: number; kind: 'crate' | 'bucket' | 'flowers' | 'books
   </group>;
 
 // ---------- ward bed with mother (doctors: fever/grey/bottles; midwives: sitting/baby/flowers) ----------
-const WardBed: React.FC<{x: number; kind: 'doctors' | 'midwives'; plate: string; flip?: boolean}> =
-  ({x, kind, plate, flip}) => {
+const WardBed: React.FC<{x: number; z?: number; kind: 'doctors' | 'midwives'; plate: string; flip?: boolean}> =
+  ({x, z = -2.05, kind, plate, flip}) => {
     const doc = kind === 'doctors', s = flip ? -1 : 1;
-    return <group position={[x, 0, -2.05]} rotation={[0, s * -0.22, 0]}>
+    return <group position={[x, 0, z]} rotation={[0, s * -0.22, 0]}>
       <Bx m={M(doc ? '#4a4238' : '#7a5a3a')} p={[s * -0.52, 0.52, 0]} s={[0.08, 1.04, 0.62]} />{/* headboard */}
       <Bx m={M(doc ? '#4a4238' : '#7a5a3a')} p={[s * 0.52, 0.34, 0]} s={[0.08, 0.68, 0.62]} />{/* footboard */}
       <Bx m={M('#e8e2d2')} p={[0, 0.42, 0]} s={[1.06, 0.16, 0.6]} />{/* mattress */}
@@ -194,9 +194,71 @@ const WashStation: React.FC<{f: number; scrub: number}> = ({f, scrub}) => {
     {/* lime jug + towel on the counter */}
     <LimeJug p={[0.42, 0.63, -0.05]} s={0.92} />
     <Bx m={M('#f7f1de')} p={[0.56, 0.44, 0.3]} s={[0.2, 0.4, 0.03]} r={[0.06, 0, 0.04]} />
-    <Bx m={M('#3a6a9a')} p={[0.53, 0.3, 0.32]} s={[0.24, 0.05, 0.02]} sh={false} />
+    <Bx m={M('#2e6a4a')} p={[0.53, 0.3, 0.32]} s={[0.24, 0.05, 0.02]} sh={false} />
   </group>;
 };
+
+
+// ---------- fix5 story-beat props: act the verbs ----------
+const AutopsyTable: React.FC<{f: number; nick?: boolean}> = ({f, nick}) => {
+  const pulse = 0.5 + 0.5 * Math.sin(f * 0.35);
+  return <group position={[-0.95, 0, 0.55]} rotation={[0, 0.5, 0]}>
+    <Bx m={M('#5a4632')} p={[0, 0.72, 0]} s={[1.7, 0.09, 0.72]} />
+    {[-0.75, 0.75].map((dx) => [-0.28, 0.28].map((dz) =>
+      <Bx key={`${dx}_${dz}`} m={M('#4a3826')} p={[dx, 0.36, dz]} s={[0.08, 0.72, 0.08]} />))}
+    {/* covered corpse: sheet mound + head + feet bumps, unmistakable silhouette */}
+    <Bx m={M('#d8d2c2')} g={SPH} p={[0.05, 0.82, 0]} s={[0.78, 0.2, 0.34]} />
+    <Bx m={M('#c9c2ae')} g={SPH} p={[-0.28, 0.9, 0]} s={[0.3, 0.16, 0.3]} sh={false} />
+    <Bx m={M('#e8e0cc')} g={SPH} p={[-0.72, 0.86, 0]} s={[0.17, 0.15, 0.16]} />{/* head */}
+    <Bx m={M('#4a3a34')} g={SPH} p={[-0.8, 0.94, 0]} s={[0.13, 0.1, 0.15]} sh={false} />{/* hair */}
+    <Bx m={M('#d8d2c2')} g={SPH} p={[0.78, 0.84, 0.1]} s={[0.12, 0.12, 0.1]} sh={false} />
+    <Bx m={M('#d8d2c2')} g={SPH} p={[0.78, 0.84, -0.12]} s={[0.12, 0.12, 0.1]} sh={false} />
+    <Bx m={M('#8a2a2a')} p={[0.1, 0.98, 0.2]} s={[0.5, 0.03, 0.12]} r={[0, 0.2, 0]} sh={false} />{/* incision cloth */}
+    {/* instrument tray with scalpels at the head end */}
+    <group position={[-0.55, 0.78, 0.48]} rotation={[0, -0.2, 0]}>
+      <Bx m={M('#c8ccd4', 0.9)} p={[0, 0, 0]} s={[0.52, 0.03, 0.3]} />
+      {[-0.14, 0, 0.14].map((dx, i) => <group key={dx} position={[dx, 0.03, 0]} rotation={[0, i * 0.25 - 0.2, 0]}>
+        <Tb a={[0, 0, -0.1]} b={[0, 0, 0.06]} r={0.014} m={M('#6e4a2c')} />
+        <Bx m={M('#e8ecec', 1.1)} p={[0, 0, 0.12]} s={[0.035, 0.008, 0.12]} sh={false} />
+      </group>)}
+    </group>
+    {nick && <Bx m={M('#d83a2a', 1.2)} g={SPH} p={[-0.35, 1.02 + pulse * 0.03, 0.42]}
+      s={[0.035 + pulse * 0.02, 0.035 + pulse * 0.02, 0.035]} sh={false} />}
+  </group>;
+};
+const Particles: React.FC<{f: number}> = ({f}) => <>
+  {Array.from({length: 34}, (_, i) => {
+    const a = i * 2.399, r = 0.12 + (i % 7) * 0.07, drift = ((f * 0.008 + i * 0.13) % 1);
+    const x = 0.95 + Math.cos(a + f * 0.02) * r - drift * 0.85;   // trail from Klein's hands toward mother
+    const y = 0.72 + Math.sin(a * 1.7 + f * 0.05) * 0.16 + drift * 0.18;
+    return <Bx key={i} m={M(i % 3 ? '#ffd76a' : '#ff9a5a', 1.3)} g={SPH} sh={false}
+      p={[x, y, 1.18 + Math.sin(a) * 0.12]} s={[0.011 + (i % 3) * 0.004, 0.011, 0.011]} />;
+  })}
+</>;
+const Splash: React.FC<{f: number; x: number; z: number; y?: number}> = ({f, x, z, y = 0.85}) => <>
+  {Array.from({length: 18}, (_, i) => {
+    const a = (i / 18) * Math.PI * 2, ph = (f * 0.06 + i * 0.37) % 1;
+    return <Bx key={i} m={M('#eaf8ff', 1.1)} g={SPH} sh={false}
+      p={[x + Math.cos(a) * (0.08 + ph * 0.3), y + Math.sin(ph * Math.PI) * 0.24, z + Math.sin(a) * (0.06 + ph * 0.2)]}
+      s={[0.022, 0.03, 0.022]} />;
+  })}
+  {Array.from({length: 10}, (_, i) =>
+    <Bx key={`foam${i}`} m={M('#ffffff', 0.9)} g={SPH} sh={false}
+      p={[x - 0.3 + (i % 5) * 0.15, y - 0.02 + Math.sin(f * 0.4 + i) * 0.015, z + (i > 4 ? 0.14 : -0.1)]}
+      s={[0.045, 0.035, 0.045]} />)}
+</>;
+const FlyingLetters: React.FC<{lf: number}> = ({lf}) => <>
+  {[0, 1, 2, 3].map((i) => {
+    const u = Math.min(1, Math.max(0, (lf - 58 - i * 9) / 42));
+    if (u <= 0) return null;
+    return <group key={i} position={[-0.3 + u * (0.9 + i * 0.35), 0.95 + Math.sin(u * Math.PI) * (0.7 + i * 0.18), -0.55 + u * 0.5]}
+      rotation={[-0.5 + u * 0.6, i * 0.5 - u, 0.2 * Math.sin(u * 9 + i)]}>
+      <Bx m={M('#f4ecd6')} p={[0, 0, 0]} s={[0.44, 0.012, 0.3]} sh={false} />
+      <Bx m={M('#a62b25')} g={SPH} p={[0.1, 0.012, 0]} s={[0.045, 0.012, 0.045]} sh={false} />
+      <Bx m={M('#8a7a5a')} p={[-0.08, 0.01, 0]} s={[0.2, 0.008, 0.035]} sh={false} />
+    </group>;
+  })}
+</>;
 
 export const SetBefore: React.FC<any> = ({f}) => {
   const s = shotAt(f);
@@ -239,21 +301,24 @@ export const SetBefore: React.FC<any> = ({f}) => {
   return <>{sets[bi]}<Apron {...aprons[bi]} />
     {/* ---- wards: beds/mothers/props in frame, doctors vs midwives ---- */}
     {(bi === 0 || bi === 1) && <>
-      <WardBed x={-1.2} kind="doctors" plate="BED 4" />
-      <WardBed x={1.2} kind="doctors" plate="BED 7" flip />
-      <Bx m={M('#5c665e')} p={[1.32, 1.25, -2.8]} s={[0.55, 2.5, 0.06]} sh={false} />{/* mask cut tally fragment */}
+      <WardBed x={-1.05} kind="doctors" plate="BED 4" />
+      <WardBed x={1.05} kind="doctors" plate="BED 7" flip />
+      <Bx m={M('#5c665e')} p={[1.32, 2.0, -2.8]} s={[0.55, 1.1, 0.06]} sh={false} />{/* mask cut tally fragment (fix5: upper only, no grey slab) */}
       <Corner x={-1.4} kind="bucket" /><Corner x={1.4} kind="crate" />
     </>}
     {bi === 2 && <>
-      <WardBed x={-1.2} kind="midwives" plate="BED 4" />
-      <WardBed x={1.2} kind="midwives" plate="BED 7" flip />
-      <Bx m={M('#e8d8b4')} p={[1.32, 1.25, -2.8]} s={[0.55, 2.5, 0.06]} sh={false} />
+      <WardBed x={-1.05} kind="midwives" plate="BED 4" />
+      <WardBed x={1.05} kind="midwives" plate="BED 7" flip />
+      <Bx m={M('#e8d8b4')} p={[1.32, 2.0, -2.8]} s={[0.55, 1.1, 0.06]} sh={false} />
       <Cradle x={-1.05} z={-0.55} />
       <Corner x={-1.4} kind="flowers" /><Corner x={1.4} kind="flowers" />
     </>}
     {/* ---- autopsy beats: open basin, complete signs ---- */}
     {isAutopsy && <>
+      {(bi === 3 || bi === 4) && <AutopsyTable f={lf} nick={bi === 4 && lf >= 80} />}
+      {bi === 6 && <Particles f={lf} />}
       <WashStation f={lf} scrub={bi === 7 ? clamp01(lf / 45) : 0.25} />
+      {bi === 7 && lf >= 78 && <Splash f={lf} x={0.35} z={1.05} />}
       {/* cover the right-edge-cut original WASH HANDS board (x=2.45 in set_c) */}
       <Bx m={M('#a99e86')} p={[1.72, 2.6, -1.42]} s={[1.75, 0.95, 0.06]} sh={false} />
       <AnatomyChart p={[1.68, 2.58, -1.36]} s={1.35} title="ANATOMY" />
@@ -272,12 +337,12 @@ export const SetBefore: React.FC<any> = ({f}) => {
       <Corner x={-1.4} kind="books" /><Corner x={1.4} kind="books" />
     </>}
     {bi === 5 && /* chalk cover over bars/summary/WASHING line — no spoiler before the order */
-      <SignBoard p={[0.05, 2.28, -1.98]} w={2.3} h={1.12} bg="#22332b" fg="#f4f1e6" border="#8a5a30"
+      <SignBoard p={[0.15, 2.05, -1.25]} w={1.65} h={0.92} bg="#22332b" fg="#f4f1e6" border="#8a5a30"
         frame="#5a3c22" lines={[{t: 'WHY?', font: 'sans', size: 1.5, color: '#e9b64a'},
-          {t: 'same hospital — two wards', size: 0.68}]} />}
+          {t: 'same hospital — two wards', size: 0.62}]} />}
     {bi === 8 && heroIn > 0.01 && <>
-      <Bx m={M('#22332b')} p={[0, 1.95, -0.62]} s={[2.4, 2.6, 0.05]} sh={false} />
-      <group position={[0, 1.95, -0.35]} scale={0.64 + heroIn * 0.28}>
+      <Bx m={M('#22332b')} p={[0.15, 1.95, -0.62]} s={[2.7, 2.6, 0.05]} sh={false} />
+      <group position={[0.42, 1.95, -0.35]} scale={0.58 + heroIn * 0.24}>
         {[-0.62, 0.62].map((dx) => <Bx key={dx} m={M('#5a3c22')} p={[dx, -1.25, -0.06]} s={[0.07, 0.7, 0.07]} r={[0.18, 0, dx < 0 ? 0.12 : -0.12]} />)}
         <SignBoard w={1.5} h={1.82} bg="#22332b" fg="#f4f1e6" border="#e9b64a" frame="#5a3c22"
           lines={[{t: 'CHILD-BED FEVER DEATHS', size: 0.5, gap: 1.02},
@@ -289,6 +354,7 @@ export const SetBefore: React.FC<any> = ({f}) => {
     {/* ---- office / Budapest / asylum / Pasteur dressing + headers ---- */}
     {bi === 9 && <><Corner x={-1.4} kind="books" /><Corner x={1.4} kind="crate" /></>}
     {bi === 11 && <>
+      <FlyingLetters lf={lf} />
       <EnvelopeStack p={[-1.05, 0.02, 0.55]} s={1.15} />
       <Corner x={-1.4} kind="books" /><Corner x={1.4} kind="crate" />
     </>}
@@ -440,7 +506,7 @@ export const SetBefore: React.FC<any> = ({f}) => {
     {bi === 10 && <>
       <Bx m={M('#b9ab8e')} p={[1.73, 1.06, 2.26]} s={[1.78, 0.5, 0.08]} sh={false} />
       <Bx m={M('#a99e86')} p={[1.73, 1.34, 2.26]} s={[1.86, 0.07, 0.1]} sh={false} />
-      <SignBoard posts p={[0.18, 1.68, 0.35]} w={1.34} h={0.4} bg="#c9a85a" fg="#3a2e1c" border="#6e5426"
+      <SignBoard posts p={[-0.05, 1.68, 0.35]} w={1.12} h={0.38} bg="#c9a85a" fg="#3a2e1c" border="#6e5426"
         frame="#6e5426" lines={[{t: 'MATERNITY CLINIC', font: 'sans', size: 1.05}]} />
       <Corner x={-1.45} kind="crate" /><Corner x={1.45} kind="bucket" />
     </>}
@@ -449,11 +515,13 @@ export const SetBefore: React.FC<any> = ({f}) => {
       {lf >= 42 && <SignBoard p={[0.78, 1.9, -1.78]} w={0.92} h={0.56} bg="#10242e" fg="#ffffff" border="#2ac5d8"
         frame="#3a444c" lines={[{t: 'MOTHER + BABY ♥', font: 'sans', size: 0.95},
           {t: '72 bpm · healthy', size: 0.8, color: '#7ee08a'}]} />}
-      <Cradle x={-1.15} z={2.2} />
+      <WardBed x={-1.02} z={-0.6} kind="midwives" plate="MOTHER + BABY" />
+      <Cradle x={-1.15} z={1.55} />
+      {lf < 58 && <Splash f={lf} x={0} z={0.5} y={0.92} />}
       <Corner x={-0.85} kind="plant" /><Corner x={0.85} kind="flowers" />
-      {titleIn > 0.01 && <group position={[0, -0.72 + titleIn * 0.72, 1.95]}>
-        {[-0.78, 0.78].map((dx) => <Bx key={dx} m={M('#0b3a44')} p={[dx, 0.17, -0.04]} s={[0.07, 0.36, 0.07]} />)}
-        <SignBoard p={[0, 0.31, 0]} w={1.74} h={0.6} bg="#0b3a44" fg="#ffffff" border="#e86a5a"
+      {titleIn > 0.01 && <group position={[0, -0.6 + titleIn * 0.6, 1.85]}>
+        {[-0.66, 0.66].map((dx) => <Bx key={dx} m={M('#0b3a44')} p={[dx, 0.13, -0.04]} s={[0.07, 0.28, 0.07]} />)}
+        <SignBoard p={[0, 0.27, 0]} w={1.32} h={0.5} bg="#0b3a44" fg="#ffffff" border="#e86a5a"
           frame="#082830" lines={[{t: 'TRUTH CAN WAIT.', font: 'sans', size: 1.12},
             {t: 'MOTHERS CANNOT.', font: 'sans', size: 1.12, color: '#ffe9b8'}]} />
       </group>}

@@ -71,33 +71,33 @@ export function stage(f: number): Stage {
       add('mother_baby', [[0, 0.02, 0, -1.5], [120, 0.02, 0, -1.5], [150, -0.08, -0.16, -1.42], [174, -0.08, -0.16, -1.42]],
         [[0, 'idle', 'worried'], [28, 'present', 'worried'], [55, 'slump', 'sad'], [88, 'tired', 'tired'], [128, 'slump', 'closed']],
         {gaze: [-0.72, 1.0, -1.25], sweat: lf >= 55, sit: lf >= 120}, 12);   // sit+sink = collapsed, FLOOR-gate legal
-      add('pregnant', [[0, 0.78, 0, -0.95], [140, 0.74, 0, -0.95], [168, 0.68, -0.12, -0.9], [174, 0.68, -0.12, -0.9]],
+      add('pregnant', [[0, 0.64, 0, -0.95], [140, 0.62, 0, -0.95], [168, 0.58, -0.12, -0.9], [174, 0.58, -0.12, -0.9]],
         [[0, 'idle', 'worried'], [40, 'present', 'worried'], [85, 'slump', 'sad'], [135, 'tired', 'closed']],
         {gaze: [-0.72, 1.0, -1.25], sweat: lf >= 100, sit: lf >= 135}, 12);
       break;
     case 'beat3':   // midwives next door: hands washed/care given, mother alive and glad (eyes open: grin)
       add('midwife', at(-0.62, -1.3),
-        [[0, 'present', 'grin'], [24, 'count', 'happy'], [55, 'present', 'happy'], [90, 'shrug', 'grin']],
+        [[0, 'present', 'happy'], [24, 'count', 'happy'], [55, 'present', 'happy'], [90, 'shrug', 'happy']],
         {gaze: [0.48, 1.0, -1.2]});
       add('mother_baby', [[0, 0.48, 0, -1.2], [54, 0.42, 0, -1.12], [108, 0.48, 0, -1.2]],
-        [[0, 'idle', 'grin'], [30, 'present', 'happy'], [62, 'idle', 'grin'], [90, 'present', 'grin']],
+        [[0, 'idle', 'happy'], [30, 'present', 'happy'], [62, 'idle', 'happy'], [90, 'present', 'happy']],
         {gaze: [-0.62, 1.0, -1.3]});
       break;
     case 'beat4':   // students straight from dissecting corpses; midwife never touched the dead
-      add('student', [[0, -1.2, 0, 0.7], [30, -0.95, 0, 1.05], [132, -0.95, 0, 1.05]],
+      add('student', [[0, -1.05, 0, 0.7], [30, -0.82, 0, 1.05], [95, -0.82, 0, 1.05], [118, -1.25, 0, 0.75], [132, -1.25, 0, 0.75]],
         [[0, 'walk', 'tired'], [30, 'count', 'tired'], [64, 'write', 'tired'], [92, 'count', 'neutral']],
-        {view: lf < 30 ? 'auto' : 'front', pace: 1.2, sweat: lf >= 30, gaze: [-0.3, 0.8, 0.8]});
+        {view: lf < 30 ? 'auto' : 'front', pace: 1.2, sweat: lf >= 30 && lf < 95, gaze: [-0.55, 0.85, 0.05]});
       add('young_doctor', at(0.98, 1.0),
         [[0, 'inspect', 'neutral'], [40, 'write', 'neutral'], [75, 'inspect', 'surprised'], [100, 'cross', 'worried']],
-        {gaze: lf < 75 ? [0.5, 0.8, 0.8] : [-0.95, 0.9, 1.05]});   // dissecting, then at the student
-      add('midwife', [[0, -0.2, 0, 1.38], [85, -0.2, 0, 1.38], [110, 0.05, 0, 1.42], [132, 0.05, 0, 1.42]],   // stills QA: clear of basin sign centre
-        [[0, 'cross', 'neutral'], [30, 'lookSide', 'smirk'], [55, 'cross', 'neutral'], [88, 'cross', 'proud'], [108, 'shrug', 'neutral']],
+        {gaze: lf < 75 ? [-0.55, 0.85, 0.05] : [-0.82, 0.9, 1.05]});   // dissecting at the table, then at the student
+      add('midwife', [[0, -0.05, 0, 1.38], [85, -0.05, 0, 1.38], [110, 0.12, 0, 1.42], [132, 0.12, 0, 1.42]],   // fix5: centred, never edge-sliced
+        [[0, 'cross', 'neutral'], [30, 'lookSide', 'neutral'], [55, 'cross', 'neutral'], [88, 'cross', 'proud'], [108, 'shrug', 'neutral']],
         {gaze: [-0.95, 0.9, 1.05]});   // steps away from the dissectors on 'never touched the dead'
       break;
     case 'beat5':   // Kolletschka: dissect -> scalpel nick -> shock at his hand -> collapse; Semmelweis reaches
       add('young_doctor', [[0, -0.92, 0, 1.02], [88, -0.92, 0, 1.02], [104, -1.08, -0.05, 1.06], [128, -1.08, -0.2, 1.06], [130, -1.08, -0.2, 1.06]],
-        [[0, 'write', 'neutral'], [38, 'count', 'tired'], [76, 'write', 'tired'], [88, 'inspect', 'shock'], [104, 'slump', 'sad'], [118, 'tired', 'closed']],
-        {sweat: lf >= 88, sit: lf >= 94, gaze: lf < 88 ? [-0.35, 0.8, 0.8] : [-0.78, 0.85, 1.02]}, 10);
+        [[0, 'write', 'neutral'], [38, 'count', 'tired'], [76, 'write', 'tired'], [88, 'inspect', 'shock'], [104, 'slump', 'sad'], [118, 'slump', 'sad']],
+        {sweat: lf >= 88 && lf < 112, sit: lf >= 94, gaze: lf < 88 ? [-0.55, 0.85, 0.05] : [-0.78, 0.85, 1.02]}, 10);
       add('semmelweis', [[0, 0.92, 0, 1.02], [88, 0.92, 0, 1.02], [112, 0.58, 0, 1.1], [130, 0.58, 0, 1.1]],
         [[0, 'think', 'worried'], [40, 'inspect', 'worried'], [80, 'think', 'worried'], [92, 'reach', 'shock'], [110, 'slump', 'sad']],
         {gaze: [-0.92, 0.9, 1.02]});
@@ -105,13 +105,13 @@ export function stage(f: number): Stage {
     case 'beat6':   // same ruin as the mothers: count, compare, horrified at his own hands, ashamed
       add('semmelweis', [[0, -0.35, 0, 2.05], [90, -0.3, 0, 2.15], [138, -0.3, 0, 2.15]],   // stills QA r2: ahead of bench row z1.33, torso clear
         [[0, 'count', 'worried'], [40, 'think', 'worried'], [68, 'inspect', 'surprised'], [86, 'inspect', 'shock'], [104, 'slump', 'sad'], [122, 'think', 'sad']],
-        {sweat: lf >= 86, gaze: lf < 68 ? BOARD : [-0.18, 0.7, 2.15]});
+        {sweat: lf >= 86 && lf < 124, gaze: lf < 68 ? BOARD : [-0.18, 0.7, 2.15]});
       break;
     case 'beat7':   // invisible particles on proud unwashed hands: Semmelweis accuses, Klein admires his hands
       add('semmelweis', at(-0.95, 0.98),
         [[0, 'point', 'angry'], [35, 'talk', 'angry'], [70, 'point', 'rage'], [100, 'cross', 'angry']],
         {gaze: [0.95, 0.9, 0.98]});
-      add('mother_baby', [[0, 0.02, 0, 1.32], [70, 0.02, 0, 1.32], [95, 0.12, 0, 1.38], [123, 0.12, 0, 1.38]],
+      add('mother_baby', [[0, -0.18, 0, 1.32], [70, -0.18, 0, 1.32], [95, -0.08, 0, 1.38], [123, -0.08, 0, 1.38]],
         [[0, 'idle', 'worried'], [40, 'present', 'worried'], [75, 'slump', 'sad'], [102, 'tired', 'sad']],
         {gaze: lf < 70 ? [0.95, 0.9, 0.98] : [-0.95, 1.0, 0.98]});
       add('klein', at(0.95, 0.98),
@@ -123,23 +123,23 @@ export function stage(f: number): Stage {
         [[0, 'point', 'angry'], [30, 'cross', 'angry'], [62, 'point', 'angry'], [92, 'present', 'proud'], [112, 'cross', 'proud']],
         {gaze: lf < 92 ? [1.02, 0.95, 0.98] : BASIN});
       add('klein', [[0, 1.45, 0, 0.55], [42, 0.92, 0, 0.98], [128, 0.92, 0, 0.98]],
-        [[0, 'walk', 'proud'], [42, 'cross', 'smirk'], [68, 'cross', 'angry'], [82, 'count', 'angry'], [105, 'count', 'neutral']],
-        {view: lf < 42 ? 'auto' : 'front', pace: 1.15, sweat: lf >= 82,
+        [[0, 'walk', 'proud'], [42, 'cross', 'smirk'], [68, 'cross', 'angry'], [82, 'wash', 'angry'], [105, 'wash', 'neutral']],
+        {view: lf < 42 ? 'auto' : 'front', pace: 1.15, sweat: lf >= 82 && lf < 118,
          gaze: lf < 82 ? [-0.9, 1.0, 1.02] : [0.45, 0.85, 0.8]});   // stopped at the lane, then scrubbing at the basin end
       break;
     case 'beat9':   // deaths crashed 18 -> 2: proof presented at the board, mother celebrates
       add('semmelweis', at(-0.8, 2.05),   // stills QA r2: ahead of bench row
-        [[0, 'present', 'grin'], [22, 'count', 'happy'], [48, 'present', 'grin'], [72, 'eureka', 'happy']],
+        [[0, 'present', 'happy'], [22, 'count', 'happy'], [48, 'present', 'happy'], [72, 'eureka', 'happy']],
         {gaze: lf < 48 ? BOARD : [0.8, 1.0, 2.0]});
       add('mother_baby', at(0.8, 2.0),
-        [[0, 'present', 'grin'], [30, 'cheer', 'happy'], [58, 'present', 'grin']],
+        [[0, 'present', 'happy'], [30, 'cheer', 'happy'], [58, 'present', 'happy']],
         {gaze: [-0.8, 1.05, 2.05]});
       break;
     case 'beat10':  // proud doctors hear an insult: mocking laughter vs the proof, Semmelweis sinks
       add('klein', at(-0.78, 0.35),
         [[0, 'cross', 'smirk'], [25, 'laugh', 'smirk'], [60, 'talk', 'smug'], [88, 'laugh', 'smirk']],
         {gaze: [0.72, 0.95, 0.35]});
-      add('old_doctor', [[0, -0.02, 0, 0.08], [60, -0.12, 0, 0.12], [108, -0.12, 0, 0.12]],
+      add('old_doctor', [[0, -0.3, 0, -0.15], [60, -0.38, 0, -0.1], [108, -0.38, 0, -0.1]],
         [[0, 'laugh', 'smirk'], [35, 'cross', 'proud'], [65, 'laugh', 'smirk'], [90, 'cross', 'smug']],
         {gaze: [0.72, 0.95, 0.35]});
       add('semmelweis', [[0, 0.72, 0, 0.35], [62, 0.72, 0, 0.35], [90, 0.85, 0, 0.42], [108, 0.85, 0, 0.42]],
@@ -147,7 +147,7 @@ export function stage(f: number): Stage {
         {gaze: [-0.4, 1.0, 0.2]});
       break;
     case 'beat11':  // mocked, contract dies: Semmelweis carries his things out past Klein
-      add('semmelweis', [[0, -0.35, 0, 2.55], [95, -1.05, 0, 3.05], [121, -1.05, 0, 3.05]],
+      add('semmelweis', [[0, -0.35, 0, 2.55], [95, -0.82, 0, 3.0], [121, -0.82, 0, 3.0]],
         [[0, 'carry', 'sad'], [45, 'tiredWalk', 'sad'], [95, 'slump', 'sad']],
         {view: lf < 95 ? 'auto' : 'front', pace: 0.9, basket: true, gaze: [-1.7, 0.8, 3.4]});
       add('klein', at(0.62, 2.4),
@@ -159,30 +159,33 @@ export function stage(f: number): Stage {
       // sit + y0.14 puts write hands at desk-top over the page, torso/head clear above the desk.
       add('semmelweis', [[0, -0.32, 0.14, -0.72]],
         [[0, 'write', 'angry'], [34, 'present', 'proud'], [58, 'write', 'angry'], [82, 'write', 'rage'], [108, 'slump', 'tired']],
-        {sit: true, sweat: lf >= 82, gaze: lf >= 34 && lf < 58 ? [0.55, 1.15, -1.35] : [-0.15, 0.85, -0.9]});
+        {sit: true, sweat: lf >= 82 && lf < 112, gaze: lf >= 34 && lf < 58 ? [0.55, 1.15, -1.35] : [-0.15, 0.85, -0.9]});
       break;
     case 'beat13':  // asylum: he staggers, falls toward the bed, dies; nurse rushes in to catch him
       add('semmelweis', [[0, -0.15, 0, 0.55], [45, -0.55, 0, 0.3], [95, -0.62, 0, 0.22], [130, -0.82, -0.3, 0.12], [158, -0.82, -0.3, 0.12]],
         [[0, 'tiredWalk', 'sad'], [45, 'slump', 'sad'], [75, 'tired', 'tired'], [105, 'slump', 'closed'], [130, 'slump', 'closed']],
-        {view: lf < 45 ? 'auto' : 'front', pace: 0.8, sweat: true, sit: lf >= 100, gaze: [0.3, 0.9, 0.2]}, 12);
+        {view: lf < 45 ? 'auto' : 'front', pace: 0.8, sweat: lf < 100, sit: lf >= 100, gaze: [0.3, 0.9, 0.2]}, 12);
       add('nurse', [[0, 0.55, 0, 0.1], [62, 0.55, 0, 0.1], [100, 0.02, 0, 0.38], [158, 0.02, 0, 0.38]],
         [[0, 'idle', 'worried'], [35, 'present', 'worried'], [62, 'walk', 'worried'], [102, 'reach', 'sad'], [128, 'slump', 'sad']],
         {view: lf >= 62 && lf < 100 ? 'auto' : 'front', pace: 1.3, gaze: [-0.65, 0.8, 0.2]});
       break;
     case 'beat14':  // Pasteur + Lister prove him right. NO Semmelweis (dead since beat13).
       add('old_doctor', at(-0.62, 0.35),
-        [[0, 'inspect', 'surprised'], [30, 'count', 'neutral'], [55, 'inspect', 'grin'], [80, 'eureka', 'grin']],
+        [[0, 'inspect', 'surprised'], [30, 'count', 'neutral'], [55, 'inspect', 'happy'], [80, 'eureka', 'happy']],
         {gaze: [0, 1.05, -0.5]});   // microscope between them
       add('young_doctor', at(0.62, 0.35),
-        [[0, 'write', 'neutral'], [35, 'inspect', 'surprised'], [62, 'present', 'grin'], [88, 'cheer', 'happy']],
+        [[0, 'write', 'neutral'], [35, 'inspect', 'surprised'], [62, 'present', 'happy'], [88, 'cheer', 'happy']],
         {gaze: lf < 62 ? [0, 1.05, -0.5] : [-0.62, 1.05, 0.35]});
       break;
     case 'beat15':  // modern hero: both actually wash at the sink, then present the lesson and hold
-      add('modern_doctor', [[0, -0.5, 0, 1.2], [14, -0.34, 0, 1.02], [48, -0.34, 0, 1.02], [62, -0.62, 0, 1.7], [101, -0.62, 0, 1.7]],
-        [[0, 'wash', 'neutral'], [48, 'inspect', 'grin'], [62, 'present', 'grin'], [78, 'present', 'proud']],
+      // fix5: both BEHIND the sink counter (z~0) so stream/HeroHands/splash are
+      // in front of their torsos and the wash act reads; then step forward to
+      // flank the low title plaque, bodies fully visible above/beside it.
+      add('modern_doctor', [[0, -0.3, 0, 0.02], [48, -0.3, 0, 0.02], [64, -0.66, 0, 1.5], [101, -0.66, 0, 1.5]],
+        [[0, 'wash', 'happy'], [48, 'inspect', 'happy'], [64, 'present', 'happy'], [80, 'present', 'proud']],
         {gaze: lf < 48 ? [0, 0.9, 0.46] : [0, 1.1, 4]});
-      add('mother_baby', [[0, 0.5, 0, 1.2], [14, 0.34, 0, 1.02], [52, 0.34, 0, 1.02], [66, 0.62, 0, 1.7], [101, 0.62, 0, 1.7]],
-        [[0, 'wash', 'neutral'], [52, 'inspect', 'grin'], [66, 'present', 'grin'], [80, 'present', 'proud']],
+      add('mother_baby', [[0, 0.3, 0, 0.02], [52, 0.3, 0, 0.02], [68, 0.66, 0, 1.5], [101, 0.66, 0, 1.5]],
+        [[0, 'wash', 'happy'], [52, 'inspect', 'happy'], [68, 'present', 'happy'], [82, 'present', 'proud']],
         {gaze: lf < 52 ? [0, 0.9, 0.46] : [0, 1.1, 4]});
       break;
     default: break;
