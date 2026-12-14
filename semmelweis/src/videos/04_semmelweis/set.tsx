@@ -159,7 +159,7 @@ const Cradle: React.FC<{x: number; z: number}> = ({x, z}) => <group position={[x
 </group>;
 
 // ---------- redesigned open wash basin (replaces the UFO dome read) ----------
-const WashStation: React.FC<{f: number; scrub: number}> = ({f, scrub}) => {
+const WashStation: React.FC<{f: number; scrub: number; labelled?: boolean}> = ({f, scrub, labelled = true}) => {
   const bob = Math.sin(f * 0.3) * 0.008, brushA = -0.55 + Math.sin(f * 0.55) * 0.16 * scrub;
   return <group position={[0.02, 0, 0.98]}>
     {/* tiled backsplash hiding the old dome, small complete sign on it */}
@@ -167,14 +167,15 @@ const WashStation: React.FC<{f: number; scrub: number}> = ({f, scrub}) => {
     <Bx m={M('#2e6a4a')} p={[0, 1.1, -0.29]} s={[1.34, 0.07, 0.08]} sh={false} />
     {[-0.45, -0.15, 0.15, 0.45].map((dx) =>
       <Bx key={dx} m={M('#c9c2ae')} p={[dx, 0.8, -0.26]} s={[0.025, 0.6, 0.02]} sh={false} />)}
-    <SignBoard p={[0, 0.96, -0.24]} w={0.82} h={0.26} bg="#f6efdb" fg={INK} border="#2e6a4a"
-      lines={[{t: 'WASH HANDS', font: 'sans', size: 1.1, color: '#2e6a4a'}]} />
+    {labelled && <SignBoard p={[0, 0.96, -0.24]} w={0.82} h={0.26} bg="#f6efdb" fg={INK} border="#2e6a4a"
+      lines={[{t: 'WASH HANDS', font: 'sans', size: 1.1, color: '#2e6a4a'}]} />}
     {/* cabinet, waist height, labelled front */}
     <Bx m={M('#5a4632')} p={[0, 0.29, 0]} s={[1.22, 0.58, 0.56]} />
     <Bx m={M('#6e5438')} p={[0, 0.6, 0]} s={[1.3, 0.06, 0.64]} />
-    <SignBoard p={[-0.16, 0.3, 0.31]} w={0.78} h={0.34} bg="#f6efdb" fg={INK} border="#2e6a4a"
+    {labelled ? <SignBoard p={[-0.16, 0.3, 0.31]} w={0.78} h={0.34} bg="#f6efdb" fg={INK} border="#2e6a4a"
       lines={[{t: 'CHLORINATED LIME', font: 'sans', size: 1, color: '#2e6a4a'},
         {t: 'scrub — or stay out', size: 0.72}]} />
+      : <Bx m={M('#8a7a5c')} p={[-0.16, 0.3, 0.31]} s={[0.78, 0.34, 0.02]} sh={false} />}{/* blank panel pre-discovery: no spoiler */}
     {/* OPEN bowl: enamel shell, rim ring, tilted visible liquid, foam */}
     <Bx m={M('#f7f3e8', 0.7)} g={CYLT} p={[-0.14, 0.68, 0.02]} s={[0.44, 0.17, 0.4]} r={[Math.PI, 0, 0]} />
     <Bx m={M('#2e6a4a', 0.5)} g={TOR} p={[-0.14, 0.765, 0.02]} s={[0.43, 0.39, 0.55]} r={[Math.PI / 2, 0, 0]} sh={false} />
@@ -202,7 +203,7 @@ const WashStation: React.FC<{f: number; scrub: number}> = ({f, scrub}) => {
 // ---------- fix5 story-beat props: act the verbs ----------
 const AutopsyTable: React.FC<{f: number; nick?: boolean}> = ({f, nick}) => {
   const pulse = 0.5 + 0.5 * Math.sin(f * 0.35);
-  return <group position={[-0.95, 0, 0.55]} rotation={[0, 0.5, 0]}>
+  return <group position={[-0.7, 0, 0.55]} rotation={[0, 0.35, 0]} scale={1.12}>
     <Bx m={M('#5a4632')} p={[0, 0.72, 0]} s={[1.7, 0.09, 0.72]} />
     {[-0.75, 0.75].map((dx) => [-0.28, 0.28].map((dz) =>
       <Bx key={`${dx}_${dz}`} m={M('#4a3826')} p={[dx, 0.36, dz]} s={[0.08, 0.72, 0.08]} />))}
@@ -222,7 +223,7 @@ const AutopsyTable: React.FC<{f: number; nick?: boolean}> = ({f, nick}) => {
         <Bx m={M('#e8ecec', 1.1)} p={[0, 0, 0.12]} s={[0.035, 0.008, 0.12]} sh={false} />
       </group>)}
     </group>
-    {nick && <Bx m={M('#d83a2a', 1.2)} g={SPH} p={[-0.35, 1.02 + pulse * 0.03, 0.42]}
+    {nick && <Bx m={M('#d83a2a', 1.2)} g={SPH} p={[-0.55, 0.86 + pulse * 0.015, 0.48]}
       s={[0.035 + pulse * 0.02, 0.035 + pulse * 0.02, 0.035]} sh={false} />}
   </group>;
 };
@@ -232,7 +233,7 @@ const Particles: React.FC<{f: number}> = ({f}) => <>
     const x = 0.95 + Math.cos(a + f * 0.02) * r - drift * 0.85;   // trail from Klein's hands toward mother
     const y = 0.72 + Math.sin(a * 1.7 + f * 0.05) * 0.16 + drift * 0.18;
     return <Bx key={i} m={M(i % 3 ? '#ffd76a' : '#ff9a5a', 1.3)} g={SPH} sh={false}
-      p={[x, y, 1.18 + Math.sin(a) * 0.12]} s={[0.011 + (i % 3) * 0.004, 0.011, 0.011]} />;
+      p={[x, y, 1.18 + Math.sin(a) * 0.12]} s={[0.02 + (i % 3) * 0.006, 0.02, 0.02]} />;
   })}
 </>;
 const Splash: React.FC<{f: number; x: number; z: number; y?: number}> = ({f, x, z, y = 0.85}) => <>
@@ -297,19 +298,19 @@ export const SetBefore: React.FC<any> = ({f}) => {
   ];
   const isAutopsy = bi === 3 || bi === 4 || bi === 6 || bi === 7;
   const heroIn = ease((lf - 14) / 10);          // beat 9: numbers pop lf14-24 (34.8-35.1s, on "eighteen"), full before hero hold
-  const titleIn = ease((lf - 40) / 16);         // beat 15: plaque rises lf40-56 (59.6-60.13s) DURING pull-back, fully up before the 60.2s camera lock-off, then holds to last frame
+  const titleIn = ease((lf - 30) / 14); // fix6: fully up ~59.75s, before caption hide, >=1.8s hold         // beat 15: plaque rises lf40-56 (59.6-60.13s) DURING pull-back, fully up before the 60.2s camera lock-off, then holds to last frame
   return <>{sets[bi]}<Apron {...aprons[bi]} />
     {/* ---- wards: beds/mothers/props in frame, doctors vs midwives ---- */}
     {(bi === 0 || bi === 1) && <>
       <WardBed x={-1.05} kind="doctors" plate="BED 4" />
       <WardBed x={1.05} kind="doctors" plate="BED 7" flip />
-      <Bx m={M('#5c665e')} p={[1.32, 2.0, -2.8]} s={[0.55, 1.1, 0.06]} sh={false} />{/* mask cut tally fragment (fix5: upper only, no grey slab) */}
+      <AnatomyChart p={[1.35, 2.0, -2.78]} s={1.15} title="ANATOMY" />{/* fix6: framed chart covers cut tally, no grey slab */}
       <Corner x={-1.4} kind="bucket" /><Corner x={1.4} kind="crate" />
     </>}
     {bi === 2 && <>
       <WardBed x={-1.05} kind="midwives" plate="BED 4" />
       <WardBed x={1.05} kind="midwives" plate="BED 7" flip />
-      <Bx m={M('#e8d8b4')} p={[1.32, 2.0, -2.8]} s={[0.55, 1.1, 0.06]} sh={false} />
+      <AnatomyChart p={[1.35, 2.0, -2.78]} s={1.15} title="MIDWIFERY" />
       <Cradle x={-1.05} z={-0.55} />
       <Corner x={-1.4} kind="flowers" /><Corner x={1.4} kind="flowers" />
     </>}
@@ -317,13 +318,14 @@ export const SetBefore: React.FC<any> = ({f}) => {
     {isAutopsy && <>
       {(bi === 3 || bi === 4) && <AutopsyTable f={lf} nick={bi === 4 && lf >= 80} />}
       {bi === 6 && <Particles f={lf} />}
-      <WashStation f={lf} scrub={bi === 7 ? clamp01(lf / 45) : 0.25} />
-      {bi === 7 && lf >= 78 && <Splash f={lf} x={0.35} z={1.05} />}
+      <WashStation f={lf} scrub={bi === 7 ? clamp01(lf / 45) : 0} labelled={bi === 7} />
+      {bi === 7 && lf >= 78 && <Splash f={lf} x={0.15} z={1.05} />}
       {/* cover the right-edge-cut original WASH HANDS board (x=2.45 in set_c) */}
       <Bx m={M('#a99e86')} p={[1.72, 2.6, -1.42]} s={[1.75, 0.95, 0.06]} sh={false} />
       <AnatomyChart p={[1.68, 2.58, -1.36]} s={1.35} title="ANATOMY" />
       <DirectionSign p={[0, 2.52, -1.34]} s={0.92} />
-      <Corner x={-1.4} kind="crate" /><Corner x={1.4} kind="bucket" />
+      {bi !== 7 && <Bx m={M('#7a5c3a')} p={[-1.28, 0.32, 1.5]} s={[0.75, 0.64, 0.08]} />}{/* blank panel over set_c chlorinated fragment */}
+      <Corner x={1.4} kind="bucket" />
     </>}
     {/* ---- lecture beats: spoiler cover / hero numbers / desk-paper cover ---- */}
     {(bi === 5 || bi === 8) && <>
@@ -337,7 +339,7 @@ export const SetBefore: React.FC<any> = ({f}) => {
       <Corner x={-1.4} kind="books" /><Corner x={1.4} kind="books" />
     </>}
     {bi === 5 && /* chalk cover over bars/summary/WASHING line — no spoiler before the order */
-      <SignBoard p={[0.15, 2.05, -1.25]} w={1.65} h={0.92} bg="#22332b" fg="#f4f1e6" border="#8a5a30"
+      <SignBoard p={[0, 2.0, -1.25]} w={1.35} h={0.85} bg="#22332b" fg="#f4f1e6" border="#8a5a30"
         frame="#5a3c22" lines={[{t: 'WHY?', font: 'sans', size: 1.5, color: '#e9b64a'},
           {t: 'same hospital — two wards', size: 0.62}]} />}
     {bi === 8 && heroIn > 0.01 && <>
@@ -354,11 +356,14 @@ export const SetBefore: React.FC<any> = ({f}) => {
     {/* ---- office / Budapest / asylum / Pasteur dressing + headers ---- */}
     {bi === 9 && <><Corner x={-1.4} kind="books" /><Corner x={1.4} kind="crate" /></>}
     {bi === 11 && <>
+      <SignBoard p={[0.52, 2.05, -1.55]} w={0.9} h={0.52} bg="#f4e8c8" fg={INK} border="#8a5a30"
+        lines={[{t: '1861', font: 'sans', size: 1.5}, {t: 'THE CAUSE OF CHILD-BED FEVER', size: 0.5}]} />
       <FlyingLetters lf={lf} />
       <EnvelopeStack p={[-1.05, 0.02, 0.55]} s={1.15} />
       <Corner x={-1.4} kind="books" /><Corner x={1.4} kind="crate" />
     </>}
     {bi === 12 && <>
+      <WardBed x={-0.85} z={-0.5} kind="doctors" plate="13 AUG 1865" />
       {/* complete AUGUST 1865 header, mounted below the crop line */}
       <SignBoard p={[-0.41, 2.3, -1.5]} w={1.18} h={0.3} bg="#eef0ea" fg="#3e4642" border="#5a625c"
         lines={[{t: 'AUGUST 1865', font: 'sans', size: 1}]} />
@@ -430,6 +435,14 @@ export const SetBefore: React.FC<any> = ({f}) => {
       <Bx m={M('#9aa39c')} p={[0.66, 0.022, 1.26]} s={[0.2, 0.004, 0.05]} r={[0, -0.35, 0]} sh={false} />
     </>}
     {bi === 13 && <>
+      {Array.from({length: 22}, (_, i) => { const u = ((lf * 0.012 + i / 22) % 1);
+        return <Bx key={`germ${i}`} m={M(i % 3 ? '#7ee08a' : '#ffd76a', 1.2)} g={SPH} sh={false}
+          p={[Math.sin(i * 2.4) * 0.28 * u, 1.05 + u * 0.95, -0.35 + Math.cos(i * 1.7) * 0.12]}
+          s={[0.022 + u * 0.02, 0.022 + u * 0.02, 0.022]} />; })}
+      <SignBoard p={[-0.62, 0.52, 0.35]} w={0.95} h={0.34} bg="#22332b" fg="#f4f1e6" border="#e9b64a"
+        lines={[{t: 'PASTEUR', font: 'sans', size: 1.1}]} />
+      <SignBoard p={[0.68, 0.52, 0.35]} w={0.95} h={0.34} bg="#22332b" fg="#f4f1e6" border="#7ee08a"
+        lines={[{t: 'LISTER', font: 'sans', size: 1.1}]} />
       {/* NO overlay board: the set_d chalkboard (title + chalk germs) is the only
           board. Beam/frieze closes the blue strip above the scaled wall top. */}
       <Bx m={M('#5c4630')} p={[0, 3.12, -1.64]} s={[3.6, 0.32, 0.08]} sh={false} />
@@ -512,26 +525,25 @@ export const SetBefore: React.FC<any> = ({f}) => {
     </>}
     {/* ---- modern hero: mother+baby in frame, floor-standing title plaque ---- */}
     {bi === 14 && <>
-      {lf >= 42 && <SignBoard p={[0.78, 1.9, -1.78]} w={0.92} h={0.56} bg="#10242e" fg="#ffffff" border="#2ac5d8"
-        frame="#3a444c" lines={[{t: 'MOTHER + BABY ♥', font: 'sans', size: 0.95},
-          {t: '72 bpm · healthy', size: 0.8, color: '#7ee08a'}]} />}
-      <WardBed x={-1.02} z={-0.6} kind="midwives" plate="MOTHER + BABY" />
-      <Cradle x={-1.15} z={1.55} />
+      <SignBoard p={[0, 1.92, -1.9]} w={1.35} h={0.36} bg="#f7f1de" fg={INK} border="#0e7c86"
+        lines={[{t: 'IGNAZ SEMMELWEIS · 1818–1865', font: 'sans', size: 0.9}]} />
+      <group position={[-1.12,0,1.55]} scale={1.0}><Cradle x={0} z={0} /></group>{/* baby payoff foreground-left of plaque */}
+      
       {lf < 58 && <Splash f={lf} x={0} z={0.5} y={0.92} />}
       <Corner x={-0.85} kind="plant" /><Corner x={0.85} kind="flowers" />
-      {titleIn > 0.01 && <group position={[0, -0.6 + titleIn * 0.6, 1.85]}>
-        {[-0.66, 0.66].map((dx) => <Bx key={dx} m={M('#0b3a44')} p={[dx, 0.13, -0.04]} s={[0.07, 0.28, 0.07]} />)}
-        <SignBoard p={[0, 0.27, 0]} w={1.32} h={0.5} bg="#0b3a44" fg="#ffffff" border="#e86a5a"
+      {titleIn > 0.01 && <group position={[0, -0.6 + titleIn * 0.6, 1.95]}>
+        {[-0.52, 0.52].map((dx) => <Bx key={dx} m={M('#0b3a44')} p={[dx, 0.13, -0.04]} s={[0.07, 0.28, 0.07]} />)}
+        <SignBoard p={[0, 0.3, 0]} w={1.18} h={0.54} bg="#0b3a44" fg="#ffffff" border="#e86a5a"
           frame="#082830" lines={[{t: 'TRUTH CAN WAIT.', font: 'sans', size: 1.12},
             {t: 'MOTHERS CANNOT.', font: 'sans', size: 1.12, color: '#ffe9b8'}]} />
       </group>}
     </>}
     {/* ---- hero boards kept from v2 (they passed) ---- */}
     {bi === 0 && <SignBoard posts p={[-0.05, 2.0, -2.75]} w={1.55} h={0.95} bg="#f4e8c8" fg={INK} border="#b2391f"
-      lines={[{t: 'CHILD-BED FEVER', size: 0.6}, {t: '18 / 100', font: 'sans', size: 1.55, color: '#b2391f'}]} />}
+      lines={[{t: 'DOCTORS’ WARD', size: 0.6}, {t: '18 / 100', font: 'sans', size: 1.55, color: '#b2391f'}]} />}
     {bi === 1 && <ViennaSign p={[0, 2.18, -3.25]} s={0.92} />}
     {bi === 2 && <SignBoard posts p={[-0.05, 2.0, -2.75]} w={1.55} h={0.95} bg="#fbf3e0" fg={INK} border="#2e5a4a"
-      lines={[{t: 'CHILD-BED FEVER', size: 0.6}, {t: '2 / 100', font: 'sans', size: 1.55, color: '#2e5a4a'}]} />}
+      lines={[{t: 'MIDWIVES’ WARD', size: 0.6}, {t: '2 / 100', font: 'sans', size: 1.55, color: '#2e5a4a'}]} />}
     {bi === 7 && <WashHandsSign p={[0.05, 2.02, -1.3]} s={1.18} />}
     {bi === 10 && <SignBoard p={[0.05, 2.52, -0.55]} w={1.32} h={0.74} bg="#d8cdb4" fg="#3a3226" border="#8a7a5a"
       lines={[{t: '1849', font: 'sans', size: 1.5}, {t: 'VIENNA', size: 0.65, color: '#5a4a3a'}]} />}

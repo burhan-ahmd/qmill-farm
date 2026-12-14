@@ -16,7 +16,7 @@ export const WARP: [number,number][]=[[0,0],[61.65,61.65]]; export const warp=(t
 // empty floor/void, not on legs/gate bars/desk; beat15 stays higher (title
 // band is low foreground) and captions hide entirely from CAP_HIDE_FROM.
 // fix5: captions lowered into the floor strip (subjects sit lower now, sy cut) - off legs/signs
-export const CAP_Y: [number,number][]=[[0.111,0.83],[3.216,0.83],[9.004,0.83],[12.631,0.85],[17.031,0.85],[21.343,0.9],[25.957,0.85],[30.049,0.85],[34.302,0.9],[37.378,0.83],[40.972,0.85],[45.015,0.83],[49.3,0.83],[54.586,0.83],[58.298,0.8]];
+export const CAP_Y: [number,number][]=[[0.111,0.83],[3.216,0.83],[9.004,0.83],[12.631,0.85],[17.031,0.85],[21.343,0.9],[25.957,0.85],[30.049,0.85],[34.302,0.9],[37.378,0.83],[40.972,0.85],[45.015,0.83],[49.3,0.83],[54.586,0.83],[58.298,0.66]];
 // Proper nouns keep their capital in the otherwise-lowercase caption style.
 export const CAP_PROPER: string[]=['Vienna','Ignaz','Semmelweis','Jakob','Kolletschka','Budapest',"Pasteur's","Lister's"];
 // From word 215 ("because", 59.882 s) the hero title band carries the line

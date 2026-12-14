@@ -1223,7 +1223,7 @@ const titleBandMat = painted('title-band', 1400, 560, (g) => {
 const HeroHand: React.FC<{p: V3; side: 1 | -1; skin: string; sleeve: string; f: number; phase: number}> =
 ({p, side, skin, sleeve, f, phase}) => {
   const rub = Math.sin(f * 0.32 + phase) * 0.035, lift = Math.cos(f * 0.32 + phase) * 0.02;
-  return <group position={[p[0] + rub * side, p[1] + lift, p[2]]} rotation={[0.95, side * -0.35, side * 0.3]} scale={0.78}>
+  return <group position={[p[0] + rub * side, p[1] + lift, p[2]]} rotation={[0.95, side * -0.35, side * 0.3]} scale={0.55}>
     {/* forearm + sleeve entering from the side (body stays at its anchor, off the sink) */}
     <Tb a={[side * 0.85, 0.34, -0.18]} b={[side * 0.2, 0.05, 0]} r={0.062} m={col(skin)} />
     <Tb a={[side * 0.95, 0.4, -0.22]} b={[side * 0.62, 0.22, -0.1]} r={0.115} m={col(sleeve)} />

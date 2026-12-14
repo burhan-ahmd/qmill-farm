@@ -56,55 +56,57 @@ export const PROPS: Props = {
   book: [[0.51, 1.05, -1.27], [0.27, 0.34, 0.1]],
   sign1849: [[0.05, 2.52, -0.55], [0.7, 0.41, 0.1]],
   sink: [[0, 0.85, 0.45], [0.85, 0.58, 0.46]],
-  title: [[0, 0.27, 1.85], [0.7, 0.29, 0.05]],
+  title: [[0, 0.3, 1.95], [0.62, 0.3, 0.05]],
   washModern: [[0, 2.72, -2.15], [1.05, 0.53, 0.05]],
   pasteur: [[0.41, 2.2, -1.6], [1.08, 0.72, 0.08]],
   calendar: [[-0.41, 2.15, -1.55], [0.6, 0.5, 0.1]],
+  autopsy: [[-0.7, 0.85, 0.55], [0.85, 0.45, 0.4]],
+  asylumBed: [[-0.85, 0.55, -0.5], [0.7, 0.5, 0.35]],
 };
 // stacked sign establishing: no push/arc/settle drift, sign sharp
-const STACK = {push: 1.0, arc: 0, dof: 5, settle: [0, 0.01] as [number, number]};
+const STACK = {push: 1.0, arc: 0, dof: 5, settle: [0, 0.01] as [number, number], sy: -0.12}; // fix6: rect down = feet low, floor strip cut
 // tight pair hero (CU): gentle push, caption at feet
-const PAIR = {push: 1.015, sy: -0.03, dof: 8, move: 'arc' as const, lead: 0.5, dur: 0.9};
+const PAIR = {push: 1.015, sy: -0.1, dof: 8, move: 'arc' as const, lead: 0.5, dur: 0.9};
 // single character hero (MS, ~64% height)
-const SINGLE = {push: 1.015, sy: -0.01, dof: 10, move: 'arc' as const, lead: 0.55, dur: 0.9};
+const SINGLE = {push: 1.015, sy: -0.06, dof: 10, move: 'arc' as const, lead: 0.55, dur: 0.9};
 // gesture hero (arms: MS, ~63% height, sy lifts hips above caption band)
-const ARMS = {push: 1.012, sy: 0.05, dof: 10, move: 'arc' as const, lead: 0.55, dur: 0.9};
+const ARMS = {push: 1.012, sy: -0.02, dof: 10, move: 'arc' as const, lead: 0.55, dur: 0.9};
 // hand insert (WS size at call sites, stills QA: CU torso filled frame): tracks the hand, caption below
 const HAND = {push: 1.005, sy: 0.28, dof: 12, track: 4, move: 'dolly' as const, lead: 0.7, dur: 0.9};
 // prop insert: never pushes (text cannot crop), sharp
-const INSERT = {push: 1.0, arc: 0, dof: 5, move: 'dolly' as const, lead: 0.65, dur: 0.9};
+const INSERT = {push: 1.0, arc: 0, dof: 5, sy: -0.1, move: 'dolly' as const, lead: 0.65, dur: 0.9};
 export const TAKES: Take[] = [
   // hook: 18/100 stack, then Klein's hands hero on "his own hands?"
-  {name: 'beat1', keys: [K(0.111, ['klein', 'mother_baby', 'prop:sign18'], 'CU', -8, 2, 40, {...STACK, sy: -0.04}),
-    K(2.3, ['arms:klein'], 'MS', 16, 1, 44, {...ARMS, arc: -3, lead: 0.6, dur: 0.85})]},
+  {name: 'beat1', keys: [K(0.111, ['klein', 'mother_baby', 'prop:sign18'], 'CU', -8, 2, 40, {...STACK}),
+    K(2.3, ['arms:klein'], 'MCU', 16, 1, 44, {...ARMS, arc: -3, lead: 0.6, dur: 0.85})]},
   // Vienna stack -> Semmelweis+mother tight pair -> mothers (pregnant in frame, not hidden)
-  {name: 'beat2', keys: [K(3.216, ['semmelweis', 'mother_baby', 'pregnant', 'prop:vienna'], 'CU', 7, 2, 40, {...STACK, sy: -0.04}),
+  {name: 'beat2', keys: [K(3.216, ['semmelweis', 'mother_baby', 'pregnant', 'prop:vienna'], 'CU', 7, 2, 40, {...STACK}),
     K(6.0, ['semmelweis', 'mother_baby'], 'CU', -16, 3, 42, {...PAIR, arc: 3, dur: 0.95}),
     K(7.55, ['semmelweis', 'mother_baby', 'pregnant'], 'CU', 10, 4, 42, {...PAIR, arc: -3, move: 'pan'})]},
   // mirror of beat1: 2/100 stack -> tight pair on "Same hospital. Same city. Why?"
-  {name: 'beat3', keys: [K(9.004, ['midwife', 'mother_baby', 'prop:sign2'], 'CU', 8, 2, 40, {...STACK, sy: -0.04}),
+  {name: 'beat3', keys: [K(9.004, ['midwife', 'mother_baby', 'prop:sign2'], 'CU', 8, 2, 40, {...STACK}),
     K(11.0, ['midwife', 'mother_baby'], 'CU', -15, 3, 42, {...PAIR, arc: 3})]},
   // students vs midwife: tight pair -> student gesture -> midwife single ("never touched the dead")
-  {name: 'beat4', keys: [K(12.631, ['student', 'young_doctor', 'midwife'], 'CU', 10, 3, 42, {...PAIR, arc: -3, settle: [0.025, 0.4]}),
-    K(14.6, ['arms:student'], 'MS', -18, 2, 44, {...ARMS, arc: 3, lead: 0.6}),
-    K(15.75, ['midwife'], 'MS', -12, 3, 42, {...SINGLE, arc: 3})]},
+  {name: 'beat4', keys: [K(12.631, ['student', 'young_doctor', 'midwife', 'prop:autopsy'], 'CU', 10, 3, 42, {...PAIR, arc: -3, settle: [0.025, 0.4]}),
+    K(14.6, ['arms:student'], 'MCU', -18, 2, 44, {...ARMS, arc: 3, lead: 0.6}),
+    K(15.75, ['midwife'], 'MCU', -12, 3, 42, {...SINGLE, arc: 3})]},
   // Kolletschka single -> scalpel-nick hand insert arriving on "nick"
-  {name: 'beat5', keys: [K(17.031, ['young_doctor'], 'MS', -14, 3, 42, {...SINGLE, arc: 3, settle: [0.025, 0.4]}),
-    K(19.55, ['arms:young_doctor'], 'MS', 16, 6, 44, {...ARMS, arc: -3, lead: 0.8, dur: 0.9})]},
+  {name: 'beat5', keys: [K(17.031, ['young_doctor', 'prop:autopsy'], 'MCU', -14, 3, 42, {...SINGLE, arc: 3, settle: [0.025, 0.4]}),
+    K(19.55, ['arms:young_doctor'], 'MCU', 16, 6, 44, {...ARMS, arc: -3, lead: 0.8, dur: 0.9})]},
   // no chart insert here (18.3% spoiler): Semmelweis single -> gesture on "understood, horrified"
-  {name: 'beat6', keys: [K(21.343, ['semmelweis'], 'MS', 14, 2, 42, {...SINGLE, arc: -3, dof: 8, settle: [0.025, 0.4]}),
-    K(24.05, ['arms:semmelweis'], 'MS', -10, 1, 44, {...ARMS, arc: 3, lead: 0.5})]},
+  {name: 'beat6', keys: [K(21.343, ['semmelweis'], 'MCU', 14, 2, 42, {...SINGLE, arc: -3, dof: 8, settle: [0.025, 0.4]}),
+    K(24.05, ['arms:semmelweis'], 'MCU', -10, 1, 44, {...ARMS, arc: 3, lead: 0.5})]},
   // Klein+mother -> Klein gesture -> unwashed-hand insert on "unwashed hands"
   {name: 'beat7', keys: [K(25.957, ['klein', 'mother_baby'], 'CU', -12, 3, 42, {...PAIR, arc: 3, settle: [0.025, 0.4]}),
-    K(27.45, ['arms:klein'], 'MS', -16, 3, 44, {...ARMS, arc: 3, lead: 0.5, dur: 0.85}),
-    K(28.75, ['arms:klein'], 'MS', 14, 5, 44, {...ARMS, arc: -3, lead: 0.65, dur: 0.85})]},
+    K(27.45, ['arms:klein'], 'MCU', -16, 3, 44, {...ARMS, arc: 3, lead: 0.5, dur: 0.85}),
+    K(28.75, ['arms:klein'], 'MCU', 14, 5, 44, {...ARMS, arc: -3, lead: 0.65, dur: 0.85})]},
   // basin+wash-sign stack -> basin insert (chlorinated lime) -> scrub gesture
-  {name: 'beat8', keys: [K(30.049, ['semmelweis', 'prop:basin', 'prop:wash'], 'CU', 6, 2, 40, {...STACK, sy: -0.04}),
-    K(31.35, ['semmelweis', 'klein', 'prop:basin'], 'CU', 8, 8, 44, {...INSERT, sy: 0.12, dof: 6}),
-    K(32.55, ['arms:semmelweis'], 'MS', -14, 4, 44, {...ARMS, arc: 3, lead: 0.5, dur: 0.75}),
+  {name: 'beat8', keys: [K(30.049, ['semmelweis', 'prop:basin', 'prop:wash'], 'CU', 6, 2, 40, {...STACK}),
+    K(31.35, ['semmelweis', 'klein', 'prop:basin'], 'CU', 8, 8, 44, {...INSERT, sy: -0.02, dof: 6}),
+    K(32.55, ['arms:semmelweis'], 'MCU', -14, 4, 44, {...ARMS, arc: 3, lead: 0.5, dur: 0.75}),
     // Klein himself scrubs on "scrub, or stay out" (act from lf82): move
     // 32.95-33.6, then hold on his scrubbing arms to the beat end 34.3
-    K(33.35, ['arms:klein'], 'MS', 14, 4, 44, {...ARMS, arc: -3, lead: 0.4, dur: 0.65})]},
+    K(33.35, ['arms:klein'], 'MCU', 14, 4, 44, {...ARMS, arc: -3, lead: 0.4, dur: 0.65})]},
   // proof: tight pair -> 18.3% -> 2.2% chart ECU hero; move 34.75-35.65,
   // board full-scale 35.1 + chart complete 35.5, so the whole 2.2% is
   // already readable for the entire hero hold 35.65-37.38, never cropped
@@ -112,25 +114,25 @@ export const TAKES: Take[] = [
     K(35.45, ['semmelweis', 'mother_baby', 'prop:board'], 'CU', -6, 4, 40, {...INSERT, sy: 0.02, dof: 4, lead: 0.7, dur: 0.9})]},
   // proud doctors tight pair (63%) -> Semmelweis single on "a gentleman's hands, unclean?"
   {name: 'beat10', keys: [K(37.378, ['klein', 'old_doctor'], 'CU', -12, 3, 42, {...PAIR, arc: 3, settle: [0.025, 0.4]}),
-    K(39.35, ['semmelweis'], 'MS', 16, 2, 42, {...SINGLE, arc: -3})]},
+    K(39.35, ['semmelweis'], 'MCU', 16, 2, 42, {...SINGLE, arc: -3})]},
   // 1849 stack (sign in subject list, no crop; gate plaque fully out of the single) -> leaving single
-  {name: 'beat11', keys: [K(40.972, ['semmelweis', 'klein', 'prop:sign1849'], 'CU', -8, 2, 40, {...STACK, sy: -0.04}),
-    K(42.95, ['semmelweis', 'prop:sign1849'], 'CU', -10, 3, 42, {...STACK, sy: 0.07, lead: 0.6, dur: 0.95})]},
+  {name: 'beat11', keys: [K(40.972, ['semmelweis', 'klein', 'prop:sign1849'], 'CU', -8, 2, 40, {...STACK}),
+    K(42.95, ['semmelweis', 'prop:sign1849'], 'CU', -10, 3, 42, {...STACK, sy: -0.06, lead: 0.6, dur: 0.95})]},
   // Budapest: single -> 1861 book insert -> writing-hand insert ("desperate letters")
-  {name: 'beat12', keys: [K(45.015, ['semmelweis'], 'MS', -14, 3, 42, {...SINGLE, arc: 3, settle: [0.025, 0.4]}),
-    K(46.65, ['semmelweis', 'prop:book'], 'CU', -8, 6, 42, {...INSERT, sy: 0.02}),
-    K(47.95, ['arms:semmelweis'], 'MS', -16, 8, 44, {...ARMS, arc: 3, lead: 0.65, dur: 0.9})]},
+  {name: 'beat12', keys: [K(45.015, ['semmelweis'], 'MCU', -14, 3, 42, {...SINGLE, arc: 3, settle: [0.025, 0.4]}),
+    K(46.65, ['semmelweis', 'prop:book'], 'CU', -8, 6, 42, {...INSERT, sy: -0.06}),
+    K(47.95, ['arms:semmelweis'], 'MCU', -16, 8, 44, {...ARMS, arc: 3, lead: 0.65, dur: 0.9})]},
   // asylum: tight pair -> AUGUST 1865 calendar insert (in subject list, top never cut) -> single
   {name: 'beat13', keys: [K(49.3, ['semmelweis', 'nurse'], 'CU', 12, 3, 42, {...PAIR, arc: -3, settle: [0.025, 0.4]}),
-    K(51.35, ['semmelweis', 'nurse', 'prop:calendar'], 'CU', -4, 4, 40, {...STACK, sy: 0.02}),
+    K(51.35, ['semmelweis', 'nurse', 'prop:calendar'], 'CU', -4, 4, 40, {...STACK, sy: -0.08}),
     K(53.05, ['semmelweis', 'nurse'], 'CU', -10, 1, 42, {...PAIR, arc: 3})]},
   // PASTEUR board stack (board in subject list, push 1.0: title cannot top-crop) -> Lister gesture
-  {name: 'beat14', keys: [K(54.586, ['old_doctor', 'young_doctor', 'prop:pasteur'], 'CU', -6, 2, 40, {...STACK, sy: -0.04}),
-    K(56.45, ['young_doctor', 'prop:pasteur'], 'CU', 4, 3, 44, {...STACK, sy: 0.02, lead: 0.55, dur: 0.9})]},
+  {name: 'beat14', keys: [K(54.586, ['old_doctor', 'young_doctor', 'prop:pasteur'], 'CU', -6, 2, 40, {...STACK}),
+    K(56.45, ['young_doctor', 'prop:pasteur'], 'CU', 4, 3, 44, {...STACK, sy: -0.08, lead: 0.55, dur: 0.9})]},
   // ending: sink/hands ECU insert -> dolly pull-back to full stack, LOCK-OFF
   // 60.2s -> 61.65s (1.45s clean hold, last frame = held composition)
-  {name: 'beat15', keys: [K(58.298, ['prop:sink', 'arms:modern_doctor', 'arms:mother_baby'], 'CU', 4, 10, 44, {...INSERT, sy: 0.04, dof: 6, settle: [0.025, 0.4]}),
-    K(60.1, ['modern_doctor', 'mother_baby', 'prop:title', 'prop:washModern'], 'ECU', 0, 1.5, 42,
-      {push: 1.0, arc: 0, sy: -0.16, dof: 5, track: 36, smooth: 0, settle: [0, 0.01], move: 'dolly', lead: 0.95, dur: 1.05})]},
+  {name: 'beat15', keys: [K(58.298, ['prop:sink', 'arms:modern_doctor', 'arms:mother_baby'], 'CU', 4, 10, 44, {...INSERT, sy: -0.04, dof: 6, settle: [0.025, 0.4]}),
+    K(59.9, ['modern_doctor', 'mother_baby', 'prop:title', 'prop:washModern'], 'ECU', 0, 1.5, 42,
+      {push: 1.0, arc: 0, sy: -0.18, dof: 5, track: 60, smooth: 0, settle: [0, 0.01], move: 'dolly', lead: 1.0, dur: 1.0})]},
 ];
 export const KICKS: Kick[] = []; export const WHIPS: Whip[] = []; export const FLASHES: Flash[] = [];
