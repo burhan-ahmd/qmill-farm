@@ -8,6 +8,7 @@ import { Eratosthenes, ERATOSTHENES_FRAMES } from "./projects/eratosthenes/Erato
 import { CharacterSheet, SHEET_W, SHEET_H } from "./projects/eratosthenes/CharacterSheet";
 import { ZhangHeng, ZHANGHENG_FRAMES } from "./projects/zhangheng/ZhangHeng";
 import { ZhangHengSheet, SHEET_W as ZH_SHEET_W, SHEET_H as ZH_SHEET_H } from "./projects/zhangheng/CharacterSheet";
+import { CloudLighthouse, CLOUD_LIGHTHOUSE_FRAMES } from "./projects/cloud-lighthouse/CloudLighthouse";
 
 // One <Composition> per short. Every project lives in its own folder: code + docs in
 // src/projects/<name>/, only the binary assets staticFile() needs in public/<name>/
@@ -30,6 +31,7 @@ export const Root: React.FC = () => (
     <Composition id="EratosthenesSheet" component={CharacterSheet} durationInFrames={1} fps={30} width={SHEET_W} height={SHEET_H} />
     <Composition id="ZhangHeng" component={ZhangHeng} durationInFrames={ZHANGHENG_FRAMES} fps={30} width={1080} height={1920} />
     <Composition id="ZhangHengSheet" component={ZhangHengSheet} durationInFrames={1} fps={30} width={ZH_SHEET_W} height={ZH_SHEET_H} />
+    <Composition id="CloudLighthouse" component={CloudLighthouse} durationInFrames={CLOUD_LIGHTHOUSE_FRAMES} fps={30} width={1080} height={1920} />
     {/* <<< END PROJECT REGISTRATIONS — wipe_project.ps1 resets the file <<< */}
   </>
 );
