@@ -50,13 +50,13 @@ const smooth = (x: number) => {
 };
 
 const CAP = {
-  size: 100,     // widest card "open-mouthed" ~628 px at this size (x 0.209-0.791; pop peak
+  size: 112,     // widest card "open-mouthed" ~628 px at this size (x 0.209-0.791; pop peak
                  // x 0.197-0.803), so long words stop reaching the plaque/toad at the frame
                  // edges (v8 agent08, measured against the font file).
   stroke: 8,
   ink: "#17161d",
   fill: "#fbf7ef",
-  centreY: 1592, // 82.9% of 1920, fixed for every word: ink ~y 1547-1622 (0.806-0.845), below
+  centreY: 1440, // 82.9% of 1920, fixed for every word: ink ~y 1547-1622 (0.806-0.845), below
                  // the 0.79 caption-band guard line; descenders ~1623, only ~7 px above the
                  // 1080x1920 platform UI strips (~1630+) — do not drop further (v8 agent08)
   pop: 5,        // frames the pop takes to settle (shortened on cards too brief to finish it)

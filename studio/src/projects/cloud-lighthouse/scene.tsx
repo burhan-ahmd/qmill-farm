@@ -98,15 +98,15 @@ const LampRoom: React.FC<{ f: number; lamp: number; mirrorTilt: number }> = ({ f
     {[0, 1, 2, 3, 4, 5].map((i) => <Box key={i} p={[-4.5 + i * 1.8, 0.01, 1.2]} s={[1.65, 0.03, 4.6]} c={i % 2 ? "#6b4c36" : "#63452f"} />)}
     <Cyl p={[0, 0.03, 0.6]} rt={2.2} rb={2.2} h={0.04} c="#7a2436" seg={28} />
     <Cyl p={[0, 0.055, 0.6]} rt={1.7} rb={1.7} h={0.04} c="#a8842e" seg={28} />
-    <Box p={[0, 3.4, -3.2]} s={[11, 6.8, 0.3]} c="#2c3a5e" />
+    <Box p={[0, 3.4, -3.2]} s={[11, 6.8, 0.3]} c="#42548a" />
     {/* arched glass windows showing night */}
     {[-3.6, 0, 3.6].map((x, i) => <group key={i} position={[x, 3.9, -3.0]}>
-      <mesh><planeGeometry args={[2.5, 4.4]} /><Mat c="#16264f" e={0.25} /></mesh>
+      <mesh><planeGeometry args={[2.5, 4.4]} /><Mat c="#2a447e" e={0.45} /></mesh>
       <Box p={[-1.28, 0, 0.03]} s={[0.12, 4.5, 0.08]} c="#b8862e" /><Box p={[1.28, 0, 0.03]} s={[0.12, 4.5, 0.08]} c="#b8862e" />
       <Box p={[0, 2.24, 0.03]} s={[2.66, 0.12, 0.08]} c="#b8862e" /><Box p={[0, -2.24, 0.03]} s={[2.66, 0.12, 0.08]} c="#b8862e" />
       <Box p={[0, 0, 0.03]} s={[0.08, 4.4, 0.06]} c="#b8862e" /><Box p={[0, 0.6, 0.03]} s={[2.5, 0.08, 0.06]} c="#b8862e" />
     </group>)}
-    <Sign p={[0, 5.85, -2.95]} w={3.0} text="LAMP ROOM" />
+    <Sign p={[0, 5.15, -2.95]} w={2.2} text="LAMP ROOM" />
     {/* dome ribs */}
     {[0, 1, 2, 3].map((i) => <mesh key={i} position={[0, 6.9, -0.6]} rotation={[0, i * Math.PI / 4, 0]}>
       <torusGeometry args={[4.6, 0.09, 8, 28, Math.PI]} /><Mat c="#8a5a28" /></mesh>)}
@@ -124,8 +124,8 @@ const LampRoom: React.FC<{ f: number; lamp: number; mirrorTilt: number }> = ({ f
       <Cyl p={[0, 1.5, 0]} rt={0.34} rb={0.48} h={0.55} c="#b8862e" />
       <Cyl p={[0, 1.86, 0]} rt={0.09} rb={0.13} h={0.22} c="#2b2118" />
       {lamp > 0 && <>
-        <Sph p={[0, 2.14, 0]} r={0.21 * lamp * flick} c="#ffd76a" e={2.2} scale={[0.75, 1.5, 0.75]} />
-        <Sph p={[0, 2.08, 0]} r={0.34 * lamp} c="#ffb03a" e={1.1} o={0.35} scale={[1, 1.4, 1]} />
+        <Sph p={[0, 2.14, 0]} r={0.30 * lamp * flick} c="#ffd76a" e={2.2} scale={[0.75, 1.5, 0.75]} />
+        <Sph p={[0, 2.08, 0]} r={0.50 * lamp} c="#ffb03a" e={1.1} o={0.35} scale={[1, 1.4, 1]} />
         <pointLight position={[0, 2.2, 0.6]} intensity={26 * lamp * flick} color="#ffc46a" distance={17} decay={1.6} />
       </>}
       {/* fresnel prism rings */}
@@ -151,7 +151,7 @@ const LampRoom: React.FC<{ f: number; lamp: number; mirrorTilt: number }> = ({ f
       <Cyl p={[0.85, 1.18, -0.25]} rt={0.09} rb={0.11} h={0.3} c="#3d4a6b" />
       <Sph p={[-0.95, 1.16, -0.28]} r={0.14} c="#ffd76a" e={0.7} />
     </group>
-    <Sign p={[-2.85, 2.85, -2.9]} w={1.9} text="KEEPER'S LOG" />
+    <Sign p={[-2.55, 2.7, -2.9]} w={1.45} text="KEEPER'S LOG" />
     <group position={[4.1, 0, -1.7]}>
       {[0, 1, 2].map((i) => <Box key={i} p={[0, 0.8 + i * 0.85, 0]} s={[2.0, 0.09, 0.55]} c="#6b4c36" />)}
       {Array.from({ length: 14 }).map((_, i) => <Box key={i} p={[-0.85 + (i % 7) * 0.28, 1.08 + Math.floor(i / 7) * 0.85, 0]} s={[0.2, 0.48, 0.36]}
@@ -159,8 +159,8 @@ const LampRoom: React.FC<{ f: number; lamp: number; mirrorTilt: number }> = ({ f
       {[0, 1, 2].map((i) => <Cyl key={i} p={[-0.6 + i * 0.6, 2.75, 0]} rt={0.13} rb={0.16} h={0.42} c={["#7ad0e8", "#ffd76a", "#e88a72"][i]} e={0.25} />)}
     </group>
     {/* chart pinned, telescope, crates, barrels, ladder, hanging lanterns */}
-    <Box p={[3.9, 3.4, -2.92]} s={[1.9, 1.4, 0.05]} c="#e8dcc0" />
-    <Sign p={[3.9, 3.4, -2.86]} w={1.7} text="CLOUD SEA" bg="#e8dcc0" fg="#24304f" />
+    <Box p={[2.85, 3.35, -2.92]} s={[1.45, 1.1, 0.05]} c="#e8dcc0" />
+    <Sign p={[2.85, 3.35, -2.86]} w={1.3} text="CLOUD SEA" bg="#e8dcc0" fg="#24304f" />
     <group position={[3.2, 0, 1.5]} rotation={[0, -0.5, 0]}>
       <mesh position={[0, 1.45, 0]} rotation={[0.85, 0, 0]}><cylinderGeometry args={[0.09, 0.14, 1.5, 12]} /><Mat c="#b8862e" /></mesh>
       {[0, 1, 2].map((i) => <mesh key={i} position={[Math.cos(i * 2.1) * 0.4, 0.55, Math.sin(i * 2.1) * 0.4]} rotation={[Math.sin(i * 2.1) * 0.4, 0, Math.cos(i * 2.1) * 0.4]}>
@@ -192,7 +192,7 @@ const Exterior: React.FC<{ f: number; lamp: number; beam: number; dawn: number; 
     <mesh position={[0, -4.6, -4]} rotation={[Math.PI, 0, 0.12]} castShadow><coneGeometry args={[6.4, 11, 9]} /><Mat c="#4a4258" /></mesh>
     <Cyl p={[0, 0.55, -4]} rt={6.2} rb={5.2} h={1.4} c="#5d5470" seg={11} />
     {/* tower indigo tiles + cream spiral band + windows */}
-    <Cyl p={[0, 6.4, -4]} rt={1.85} rb={2.7} h={11.2} c="#2c3a7d" seg={22} />
+    <Cyl p={[0, 6.4, -4]} rt={1.85} rb={2.7} h={11.2} c="#3d55a8" seg={22} />
     {Array.from({ length: 26 }).map((_, i) => {
       const a = i / 26 * Math.PI * 6, y = 1.6 + i * 0.4;
       return <Box key={i} p={[Math.cos(a) * (2.62 - i * 0.03), y, -4 + Math.sin(a) * (2.62 - i * 0.03)]} s={[1.15, 0.22, 0.1]} c="#d9c9a8" rot={[0, -a + Math.PI / 2, 0.24]} />;
@@ -209,7 +209,7 @@ const Exterior: React.FC<{ f: number; lamp: number; beam: number; dawn: number; 
     {[0, 1, 2, 3, 4, 5].map((i) => { const a = i / 6 * Math.PI * 2; return <Box key={i} p={[Math.cos(a) * 1.55, 13.6, -4 + Math.sin(a) * 1.55]} s={[0.13, 2.4, 0.13]} c="#b8862e" />; })}
     <mesh position={[0, 15.7, -4]} castShadow><coneGeometry args={[2.05, 1.9, 12]} /><Mat c="#7a2436" /></mesh>
     <Sph p={[0, 16.85, -4]} r={0.24} c="#ffd76a" e={0.7} />
-    <Sign p={[0, 3.1, -1.15]} w={3.4} text="PORT NIMBUS LIGHT" />
+    <Sign p={[0, 3.0, -1.05]} w={3.0} text="PORT NIMBUS LIGHT" />
     {/* beam: bright rotating / soft path down */}
     {beam > 0.02 && <group position={[0, 13.6, -4]} rotation={[0, Math.sin(t * 0.35) * 0.5 - 0.4, soft > 0.5 ? 0.62 : 0.1]}>
       <mesh position={[9.5, 0, 0]} rotation={[0, 0, Math.PI / 2]}><coneGeometry args={[soft > 0.5 ? 4.2 : 2.8, 19, 20, 1, true]} />
@@ -250,6 +250,7 @@ const Exterior: React.FC<{ f: number; lamp: number; beam: number; dawn: number; 
       <Cyl p={[0, 2.6, 0]} rt={0.06} rb={0.09} h={5.2} c="#4a3320" />
       {["#c93a2e", "#ffd76a", "#14665a", "#f3e6cf"].map((c, i) => <Box key={i} p={[0.55, 4.7 - i * 0.62, 0]} s={[1.05, 0.5, 0.04]} c={c} rot={[0, Math.sin(t * 2 + i) * 0.3, 0]} />)}
     </group>
+    <Clouds cx={0} y={-1.4} n={30} spread={30} tint={dawn > 0.4 ? "#ffe3c0" : "#c3d2f2"} drift={t*1.2} />
     <Clouds cx={0} y={-2.6} tint={dawn > 0.4 ? "#f5d9b8" : "#aebfe0"} drift={t} />
     <Clouds cx={-6} y={-5.5} tint={dawn > 0.4 ? "#eec9a8" : "#8fa3cc"} drift={t * 0.7} n={34} spread={38} />
   </group>;
@@ -296,9 +297,9 @@ const Harbour: React.FC<{ f: number; dawn: number }> = ({ f, dawn }) => {
       <Box p={[0, 3.15, 1.34]} s={[0.6, 0.6, 0.1]} c="#ffd76a" e={0.7} />
       <Cyl p={[0.9, 4.6, -0.5]} rt={0.24} rb={0.3} h={1.1} c="#8a4a3a" />
     </group>)}
-    <Sign p={[-5.2, 4.9, -1.9]} w={3.2} text="PORT NIMBUS" />
-    <Sign p={[1.8, 4.9, -2.7]} w={3.0} text="WHALE-SHIP LINE" bg="#6e1423" fg="#ffd76a" />
-    <Sign p={[8.5, 4.9, -1.9]} w={2.7} text="CLOUD FISH" bg="#14665a" />
+    <Sign p={[-5.2, 4.65, -1.9]} w={2.8} text="PORT NIMBUS" />
+    <Sign p={[1.8, 4.65, -2.7]} w={2.7} text="WHALE-SHIP LINE" bg="#6e1423" fg="#ffd76a" />
+    <Sign p={[8.3, 4.65, -1.9]} w={2.4} text="CLOUD FISH" bg="#14665a" />
     {/* dock props */}
     {Array.from({ length: 9 }).map((_, i) => <group key={i} position={[-9.5 + i * 2.35, 0, 3.6]}>
       <Cyl p={[0, 0.45, 0]} rt={0.17} rb={0.2} h={0.9} c="#4a3320" />
@@ -345,7 +346,7 @@ const ShipDeck: React.FC<{ f: number; dawn: number }> = ({ f, dawn }) => {
     <mesh position={[-2.2, 4.5, -0.6]} rotation={[0, 0, 0.1]}><coneGeometry args={[1.9, 4.4, 3]} /><Mat c="#f3e6cf" /></mesh>
     {[0, 1, 2, 3].map((i) => <mesh key={i} position={[-3.4 + (i - 1.5) * 1.15, 3.3, 0.9]} rotation={[0.5, 0, (i - 1.5) * 0.42]}>
       <cylinderGeometry args={[0.022, 0.022, 6.4, 6]} /><Mat c="#2b2118" /></mesh>)}
-    <Sign p={[3.6, 3.1, -1.6]} w={3.4} text="S.S. NIMBUS" bg="#6e1423" fg="#ffd76a" />
+    <Sign p={[3.2, 2.95, -1.6]} w={3.0} text="S.S. NIMBUS" bg="#6e1423" fg="#ffd76a" />
     {[[-5.2, 2.2], [5.4, 2.0], [4.6, -0.6]].map(([x, z], i) => <group key={i} position={[x, 0, z]}>
       <Box p={[0, 0.45, 0]} s={[0.95, 0.9, 0.95]} c="#8a6420" rot={[0, i * 0.45, 0]} />
       <Cyl p={[0.9, 0.5, 0]} rt={0.34} rb={0.4} h={1.0} c="#6e4a2a" />
@@ -368,30 +369,30 @@ const ShipDeck: React.FC<{ f: number; dawn: number }> = ({ f, dawn }) => {
 type Shot = { a: number; b: number; place: "lamp" | "ext" | "harbour" | "deck"; camA: [number, number, number]; camB: [number, number, number]; lookA: [number, number, number]; lookB: [number, number, number]; scale: string };
 // place origins: lamp 0, ext 40, harbour 80, deck 120 (camera coords absolute)
 export const SHOTS: Shot[] = [
-  { a: 0, b: 74, place: "lamp", camA: [2.60, 2.85, 8.80], camB: [1.70, 2.60, 7.60], lookA: [0.00, 1.80, -0.70], lookB: [0.00, 1.85, -0.70], scale: "MS dead lamp hook" },
-  { a: 74, b: 148, place: "ext", camA: [28.00, 7.50, 25.00], camB: [31.50, 8.60, 23.00], lookA: [40.00, 7.00, -4.00], lookB: [40.00, 7.60, -4.00], scale: "EWS cloud sea ships" },
-  { a: 148, b: 222, place: "lamp", camA: [0.90, 2.65, 5.00], camB: [0.55, 2.47, 4.25], lookA: [0.00, 1.95, -0.70], lookB: [0.00, 1.92, -0.70], scale: "ECU wick touch" },
-  { a: 222, b: 296, place: "lamp", camA: [-3.40, 3.05, 8.00], camB: [-2.60, 3.45, 7.20], lookA: [0.00, 2.00, -1.00], lookB: [0.30, 2.30, -2.00], scale: "Wide question glass" },
-  { a: 296, b: 370, place: "lamp", camA: [2.90, 1.50, 7.00], camB: [2.20, 1.30, 6.10], lookA: [0.20, 0.50, 0.00], lookB: [0.00, 0.35, -0.20], scale: "Low wet prints" },
-  { a: 370, b: 444, place: "harbour", camA: [74.50, 2.70, 10.00], camB: [76.50, 3.30, 8.50], lookA: [80.00, 2.20, -2.00], lookB: [80.00, 2.50, -2.00], scale: "Wide harbour no dock" },
-  { a: 444, b: 518, place: "lamp", camA: [-2.20, 3.25, 7.40], camB: [-1.50, 3.55, 6.50], lookA: [1.20, 3.40, -2.60], lookB: [1.60, 3.70, -2.80], scale: "MS cry beyond glass" },
-  { a: 518, b: 592, place: "ext", camA: [50.50, 12.50, 20.00], camB: [48.50, 13.40, 18.00], lookA: [41.50, 12.80, -4.00], lookB: [41.00, 13.20, -4.00], scale: "Wide baby circles" },
-  { a: 592, b: 666, place: "lamp", camA: [1.50, 2.95, 5.80], camB: [1.05, 2.70, 4.90], lookA: [0.00, 2.00, -0.70], lookB: [0.00, 2.00, -0.70], scale: "CU spray wick" },
-  { a: 666, b: 740, place: "lamp", camA: [-2.80, 2.75, 7.80], camB: [-2.00, 2.95, 6.90], lookA: [0.40, 2.00, -0.80], lookB: [0.60, 2.20, -1.20], scale: "MS relight thrash" },
-  { a: 740, b: 814, place: "ext", camA: [32.50, 14.50, 17.00], camB: [34.50, 13.80, 15.60], lookA: [41.50, 13.20, -4.00], lookB: [41.80, 13.00, -4.00], scale: "CU baby blinded" },
-  { a: 814, b: 888, place: "lamp", camA: [2.40, 2.55, 6.80], camB: [1.80, 2.70, 6.00], lookA: [-0.50, 1.90, -0.50], lookB: [-0.60, 1.95, -0.50], scale: "CU Bram explains" },
-  { a: 888, b: 962, place: "lamp", camA: [-3.60, 3.15, 8.20], camB: [-2.90, 2.85, 7.30], lookA: [0.00, 2.00, -0.80], lookB: [0.00, 1.80, -0.80], scale: "Wide dim mirror tilt" },
-  { a: 962, b: 1036, place: "ext", camA: [27.00, 10.00, 27.00], camB: [30.00, 11.50, 24.50], lookA: [42.00, 6.00, -3.00], lookB: [43.00, 5.40, -2.00], scale: "EWS soft path" },
-  { a: 1036, b: 1110, place: "ext", camA: [51.00, 8.50, 21.00], camB: [49.00, 9.60, 19.00], lookA: [42.50, 7.50, -3.00], lookB: [42.00, 8.20, -3.00], scale: "Wide baby follows call" },
-  { a: 1110, b: 1184, place: "deck", camA: [114.80, 3.00, 8.30], camB: [116.40, 3.50, 7.00], lookA: [120.50, 2.20, 0.00], lookB: [120.80, 2.40, 0.00], scale: "MS Sela Finn deck" },
-  { a: 1184, b: 1258, place: "harbour", camA: [85.50, 2.10, 7.50], camB: [84.00, 2.60, 6.30], lookA: [79.50, 1.90, 0.00], lookB: [79.80, 2.10, 0.00], scale: "MS Wren harbour" },
-  { a: 1258, b: 1332, place: "ext", camA: [29.00, 13.00, 24.00], camB: [32.00, 14.00, 21.50], lookA: [41.00, 11.00, -4.00], lookB: [41.50, 11.50, -4.00], scale: "Wide dawn reunion" },
-  { a: 1332, b: 1406, place: "ext", camA: [49.50, 15.50, 18.50], camB: [47.80, 15.00, 16.80], lookA: [40.50, 13.40, -4.00], lookB: [40.30, 13.50, -4.00], scale: "CU gallery dawn" },
-  { a: 1406, b: 1480, place: "lamp", camA: [2.20, 2.65, 7.60], camB: [1.60, 2.50, 6.70], lookA: [-0.30, 1.90, -0.60], lookB: [-0.30, 1.90, -0.60], scale: "MS lesson lamp" },
-  { a: 1480, b: 1554, place: "harbour", camA: [73.00, 5.00, 13.50], camB: [75.50, 5.70, 11.50], lookA: [80.00, 2.80, -2.00], lookB: [80.00, 3.00, -2.00], scale: "Wide harbour dawn" },
-  { a: 1554, b: 1628, place: "deck", camA: [126.00, 4.20, 9.30], camB: [124.50, 4.80, 7.80], lookA: [119.50, 2.60, 0.00], lookB: [119.80, 2.80, 0.00], scale: "Wide deck dawn" },
-  { a: 1628, b: 1702, place: "ext", camA: [28.00, 9.00, 26.00], camB: [31.00, 10.20, 23.50], lookA: [40.50, 8.00, -4.00], lookB: [40.80, 8.60, -4.00], scale: "EWS whales gold" },
-  { a: 1702, b: 1770, place: "lamp", camA: [-2.50, 2.85, 8.40], camB: [-1.80, 2.70, 7.40], lookA: [0.20, 1.90, -0.70], lookB: [0.20, 1.90, -0.70], scale: "Hero ending shine less" },
+  { a: 0, b: 74, place: "lamp", camA: [2.38, 2.77, 8.02], camB: [1.56, 2.54, 6.91], lookA: [0.00, 1.80, -0.70], lookB: [0.00, 1.85, -0.70], scale: "MS dead lamp hook" },
+  { a: 74, b: 148, place: "ext", camA: [28.78, 7.47, 23.11], camB: [32.05, 8.53, 21.24], lookA: [40.00, 7.00, -4.00], lookB: [40.00, 7.60, -4.00], scale: "EWS cloud sea ships" },
+  { a: 148, b: 222, place: "lamp", camA: [0.83, 2.59, 4.53], camB: [0.51, 2.43, 3.84], lookA: [0.00, 1.95, -0.70], lookB: [0.00, 1.92, -0.70], scale: "ECU wick touch" },
+  { a: 222, b: 296, place: "lamp", camA: [-3.12, 2.97, 7.26], camB: [-2.37, 3.35, 6.44], lookA: [0.00, 2.00, -1.00], lookB: [0.30, 2.30, -2.00], scale: "Wide question glass" },
+  { a: 296, b: 370, place: "lamp", camA: [2.68, 1.42, 6.42], camB: [2.02, 1.22, 5.58], lookA: [0.20, 0.50, 0.00], lookB: [0.00, 0.35, -0.20], scale: "Low wet prints" },
+  { a: 370, b: 444, place: "harbour", camA: [75.07, 2.65, 8.75], camB: [76.86, 3.22, 7.41], lookA: [80.00, 2.20, -2.00], lookB: [80.00, 2.50, -2.00], scale: "Wide harbour no dock" },
+  { a: 444, b: 518, place: "lamp", camA: [-1.92, 3.26, 6.58], camB: [-1.24, 3.56, 5.73], lookA: [1.20, 3.40, -2.60], lookB: [1.60, 3.70, -2.80], scale: "MS cry beyond glass" },
+  { a: 518, b: 592, place: "ext", camA: [49.91, 12.52, 18.44], camB: [48.01, 13.38, 16.57], lookA: [41.50, 12.80, -4.00], lookB: [41.00, 13.20, -4.00], scale: "Wide baby circles" },
+  { a: 592, b: 666, place: "lamp", camA: [1.38, 2.87, 5.26], camB: [0.97, 2.64, 4.43], lookA: [0.00, 2.00, -0.70], lookB: [0.00, 2.00, -0.70], scale: "CU spray wick" },
+  { a: 666, b: 740, place: "lamp", camA: [-2.54, 2.68, 7.09], camB: [-1.78, 2.88, 6.23], lookA: [0.40, 2.00, -0.80], lookB: [0.60, 2.20, -1.20], scale: "MS relight thrash" },
+  { a: 740, b: 814, place: "ext", camA: [33.09, 14.42, 15.63], camB: [34.97, 13.75, 14.32], lookA: [41.50, 13.20, -4.00], lookB: [41.80, 13.00, -4.00], scale: "CU baby blinded" },
+  { a: 814, b: 888, place: "lamp", camA: [2.17, 2.50, 6.20], camB: [1.61, 2.63, 5.46], lookA: [-0.50, 1.90, -0.50], lookB: [-0.60, 1.95, -0.50], scale: "CU Bram explains" },
+  { a: 888, b: 962, place: "lamp", camA: [-3.30, 3.05, 7.46], camB: [-2.67, 2.77, 6.63], lookA: [0.00, 2.00, -0.80], lookB: [0.00, 1.80, -0.80], scale: "Wide dim mirror tilt" },
+  { a: 962, b: 1036, place: "ext", camA: [27.98, 9.74, 25.04], camB: [30.85, 11.10, 22.77], lookA: [42.00, 6.00, -3.00], lookB: [43.00, 5.40, -2.00], scale: "EWS soft path" },
+  { a: 1036, b: 1110, place: "ext", camA: [50.45, 8.43, 19.44], camB: [48.54, 9.51, 17.57], lookA: [42.50, 7.50, -3.00], lookB: [42.00, 8.20, -3.00], scale: "Wide baby follows call" },
+  { a: 1110, b: 1184, place: "deck", camA: [115.39, 2.92, 7.44], camB: [116.86, 3.39, 6.27], lookA: [120.50, 2.20, 0.00], lookB: [120.80, 2.40, 0.00], scale: "MS Sela Finn deck" },
+  { a: 1184, b: 1258, place: "harbour", camA: [84.88, 2.08, 6.72], camB: [83.56, 2.55, 5.64], lookA: [79.50, 1.90, 0.00], lookB: [79.80, 2.10, 0.00], scale: "MS Wren harbour" },
+  { a: 1258, b: 1332, place: "ext", camA: [29.78, 12.87, 22.17], camB: [32.62, 13.84, 19.84], lookA: [41.00, 11.00, -4.00], lookB: [41.50, 11.50, -4.00], scale: "Wide dawn reunion" },
+  { a: 1332, b: 1406, place: "ext", camA: [47.89, 15.12, 14.47], camB: [46.46, 14.73, 13.08], lookA: [40.50, 13.40, -4.00], lookB: [40.30, 13.50, -4.00], scale: "CU gallery dawn" },
+  { a: 1406, b: 1480, place: "lamp", camA: [1.99, 2.59, 6.93], camB: [1.45, 2.45, 6.10], lookA: [-0.30, 1.90, -0.60], lookB: [-0.30, 1.90, -0.60], scale: "MS lesson lamp" },
+  { a: 1480, b: 1554, place: "harbour", camA: [73.73, 4.77, 11.89], camB: [75.97, 5.42, 10.10], lookA: [80.00, 2.80, -2.00], lookB: [80.00, 3.00, -2.00], scale: "Wide harbour dawn" },
+  { a: 1554, b: 1628, place: "deck", camA: [125.32, 4.03, 8.33], camB: [124.01, 4.59, 6.99], lookA: [119.50, 2.60, 0.00], lookB: [119.80, 2.80, 0.00], scale: "Wide deck dawn" },
+  { a: 1628, b: 1702, place: "ext", camA: [28.82, 8.93, 24.04], camB: [31.63, 10.09, 21.71], lookA: [40.50, 8.00, -4.00], lookB: [40.80, 8.60, -4.00], scale: "EWS whales gold" },
+  { a: 1702, b: 1770, place: "lamp", camA: [-1.45, 2.48, 4.84], camB: [-1.02, 2.38, 4.24], lookA: [0.20, 1.90, -0.70], lookB: [0.20, 1.90, -0.70], scale: "Hero ending shine less" },
 ];
 export const shotAt = (f: number) => SHOTS.find((s) => f >= s.a && f < s.b) ?? SHOTS[SHOTS.length - 1];
 
@@ -412,49 +413,51 @@ export const CloudLighthouseWorld: React.FC = () => {
   const beam = lamp;
   const soft = f >= DIM_F ? smooth((f - DIM_F) / 40) : 0;
   const mirrorTilt = -0.12 - soft * 0.62;
-  const dawn = smooth((f - DAWN_F) / 150);
-  const sky = dawn > 0.5 ? "#f2c48d" : dawn > 0.05 ? "#7a7fb0" : "#1b2a52";
+  const dawn = smooth((f - 1380) / 120);
+  const sky = dawn > 0.5 ? "#f7cf9e" : dawn > 0.05 ? "#9aa3cc" : "#2e4478";
   // baby whale path: circles tower, thrashes at relight, follows soft path, reunites
   const babyAngle = t * 0.42;
-  let babyP: [number, number, number] = [40 + Math.cos(babyAngle) * 6.5, 13.2 + Math.sin(t * 0.8) * 0.5, -4 + Math.sin(babyAngle) * 4.5];
-  if (f >= 962) { const u = smooth((f - 962) / 220); babyP = [lerp(46.5, 48.5, u), lerp(11.5, 7.5, u), lerp(0.5, 3.5, u)]; }
-  if (f >= 1258) { const u = smooth((f - 1258) / 300); babyP = [lerp(49, 52, u), lerp(6.5, 10.5, u), lerp(1.5, -6, u)]; }
+  let babyP: [number, number, number] = [40 + Math.cos(babyAngle) * 4.6, 13.0 + Math.sin(t * 0.8) * 0.5, -3 + Math.sin(babyAngle) * 3.0];
+  if (f >= 962) { const u = smooth((f - 962) / 220); babyP = [lerp(44.5, 45.5, u), lerp(11.5, 8.5, u), lerp(-0.5, 1.5, u)]; }
+  if (f >= 1258) { const u = smooth((f - 1258) / 300); babyP = [lerp(45.5, 46.8, u), lerp(8.5, 10.8, u), lerp(1.5, -3.5, u)]; }
   const thrash = f >= RELIGHT_F && f < RELIGHT_F + 110 ? Math.sin((f - RELIGHT_F) / 110 * Math.PI) : 0;
-  const motherP: [number, number, number] = [lerp(55, 49.5, smooth((f - 1036) / 260)), lerp(4.5, 12.2, smooth((f - 1036) / 300)), 2.5];
+  const motherP: [number, number, number] = [lerp(50, 46.2, smooth((f - 1036) / 260)), lerp(5.5, 12.4, smooth((f - 1036) / 300)), -2.5];
   const walkPh = t * 5.2;
   const bramPose: Pose = shot.place === "lamp"
-    ? f < 222 ? { bend: 24 + Math.sin(t * 2.2) * 7, armR: 74, elbowR: 22, neckPitch: 22, expr: "think" }
+    ? f < 222 ? { bend: 34 + Math.sin(t * 2.2) * 12, armR: 96, elbowR: 22, neckPitch: 22, expr: "think" }
       : f < 444 ? { bend: 10, point: 0.85, neckYaw: -18, expr: "shock" }
       : f < 888 ? { bend: 14, armR: 58, armL: 42, elbowR: 30, elbowL: 36, neckYaw: 14, expr: "calm" }
       : f < 1036 ? { bend: 20 + Math.sin(t * 3.1) * 9, carry: 0.75, expr: "think" }
       : { bend: 6, armR: 34, armL: 18, neckPitch: -6, expr: "smile" }
     : { bend: 8, point: 0.6, expr: "smile" };
-  const miraPose: Pose = f < 370 ? { bend: 30 + Math.sin(t * 2.6) * 8, point: 0.7, neckPitch: 26, expr: "shock" }
-    : f < 740 ? { armR: 82, elbowR: 14, bend: 16, expr: "think" }
+  const miraPose: Pose = f < 370 ? { bend: 42 + Math.sin(t * 2.6) * 13, point: 1, neckPitch: 26, expr: "shock" }
+    : f < 740 ? { armR: 112, elbowR: 10, bend: 24, expr: "think" }
     : f < 1036 ? { bend: 18 + Math.sin(t * 3.4) * 8, carry: 0.65, expr: "calm" }
     : { point: 0.9, neckYaw: 20, expr: "smile" };
   return <>
     <color attach="background" args={[sky]} />
     <fog attach="fog" args={[sky, 34, 95]} />
-    <ambientLight intensity={0.55 + dawn * 0.35} color={dawn > 0.4 ? "#ffe2b8" : "#b8c8ee"} />
-    <directionalLight position={[18, 26, 18]} intensity={1.15 + dawn * 0.9} color={dawn > 0.3 ? "#ffcf92" : "#cfe0ff"} castShadow
+    <ambientLight intensity={1.05 + dawn * 0.45} color={dawn > 0.4 ? "#ffe2b8" : "#b8c8ee"} />
+    <directionalLight position={[18, 26, 18]} intensity={1.9 + dawn * 1.0} color={dawn > 0.3 ? "#ffcf92" : "#cfe0ff"} castShadow
       shadow-mapSize={[2048, 2048]} shadow-camera-left={-16} shadow-camera-right={16} shadow-camera-top={18} shadow-camera-bottom={-6} />
+    <hemisphereLight args={["#cfe0ff", "#5a4a3a", 0.85]} />
+    <pointLight position={[shot.place==="lamp"?0:shot.place==="ext"?40:shot.place==="harbour"?80:120, 4.2, 7.5]} intensity={22} color="#ffe6c0" distance={26} decay={1.5} />
     <CameraRig f={f} />
     {shot.place === "lamp" && <>
       <LampRoom f={f} lamp={lamp} mirrorTilt={mirrorTilt} />
-      <Character def={CAST.bram} pose={bramPose} pos={[-1.35, 0, 2.05]} yaw={0.5} prop={f < 222 ? "oilcan" : null} />
-      <Character def={CAST.mira} pose={miraPose} pos={[1.45, 0, 2.1]} yaw={-0.45} prop={f >= 592 && f < 814 ? "match" : f >= 444 && f < 592 ? "spyglass" : null} />
+      <Character def={CAST.bram} pose={bramPose} pos={[-1.12, 0, 0.55]} yaw={0.42} prop={f < 222 ? "oilcan" : null} />
+      <Character def={CAST.mira} pose={miraPose} pos={[1.08, 0, 0.65]} yaw={-0.38} prop={f >= 592 && f < 814 ? "match" : f >= 444 && f < 592 ? "spyglass" : null} />
       {/* baby silhouette beyond glass */}
-      {f >= 444 && f < 1036 && <Whale p={[4.6 - su * 2.2, 4.3, -7.5]} s={0.62} c="#5a8fc9" belly="#e8dcc0" t={t} thrash={thrash} yaw={2.7} />}
-      <pointLight position={[0, 4.6, 3.4]} intensity={13} color="#ffe0b0" distance={15} decay={1.7} />
+      {f >= 444 && f < 1036 && <Whale p={[4.2 - su * 2.0, 4.3, -7.0]} s={0.95} c="#5a8fc9" belly="#e8dcc0" t={t} thrash={thrash} yaw={2.7} />}
+      <pointLight position={[0, 4.6, 3.4]} intensity={30} color="#ffe0b0" distance={15} decay={1.7} />
     </>}
     {shot.place === "ext" && <>
       <Exterior f={f} lamp={lamp} beam={beam} dawn={dawn} soft={soft} />
       <Ship p={[31.5, 1.8, -10]} s={0.9} t={t} />
       <Ship p={[50, 3.2, -14]} s={0.7} t={t + 4} sail="#d8ecf5" />
       <Ship p={[36, -0.6, 3.5]} s={0.62} t={t + 8} sail="#f0c8d8" />
-      {f >= 444 && <Whale p={babyP} s={1.02} c="#5a8fc9" belly="#f0e2c8" t={t} thrash={thrash} yaw={-babyAngle + 2.6} />}
-      {f >= 1036 && <Whale p={motherP} s={1.55} c="#2c3a7d" belly="#e8dcc0" t={t + 2} yaw={2.9} />}
+      {f >= 444 && <Whale p={babyP} s={1.18} c="#5a8fc9" belly="#f0e2c8" t={t} thrash={thrash} yaw={f >= 962 ? 0.32 : -babyAngle + 2.6} />}
+      {f >= 1036 && <Whale p={motherP} s={1.95} c="#425fc0" belly="#e8dcc0" t={t + 2} yaw={0.32} />}
       {/* Bram+Mira on gallery in dawn CU */}
       {f >= 1332 && f < 1406 && <>
         <Character def={CAST.bram} pose={{ point: 0.75, expr: "smile" }} pos={[38.9, 12.35, -2.2]} yaw={0.7} />
@@ -463,9 +466,9 @@ export const CloudLighthouseWorld: React.FC = () => {
     </>}
     {shot.place === "harbour" && <>
       <Harbour f={f} dawn={dawn} />
-      <Character def={CAST.wren} pose={{ bend: 22 + Math.sin(t * 3.6) * 10, carry: 0.55, neckPitch: 20, expr: f > 1406 ? "smile" : "calm" }} pos={[78.7, 0, 2.4]} yaw={0.55} />
+      <Character def={CAST.wren} pose={{ bend: 34 + Math.sin(t * 3.6) * 16, carry: 0.9, neckPitch: 20, expr: f > 1406 ? "smile" : "calm" }} pos={[79.0, 0, 2.4]} yaw={0.55} />
       <Character def={CAST.finn} pose={{ walk: walkPh, expr: "calm" }} pos={[80.6 + Math.sin(t * 0.55) * 1.1, 0, 2.7]} yaw={Math.cos(t * 0.55) > 0 ? 1.25 : -1.25} />
-      <Character def={CAST.sela} pose={{ point: 0.85, neckYaw: -16, expr: f > 1406 ? "smile" : "shout" }} pos={[82.3, 0, 2.2]} yaw={-0.4} />
+      <Character def={CAST.sela} pose={{ point: 1, neckYaw: -24, expr: f > 1406 ? "smile" : "shout" }} pos={[81.6, 0, 2.2]} yaw={-0.4} />
       {/* net Wren mends */}
       <group position={[78.0, 0.75, 3.0]} rotation={[0.25, 0.5, Math.sin(t * 3.6) * 0.16]}>
         {Array.from({ length: 6 }).map((_, i) => <Box key={i} p={[-0.55 + i * 0.22, 0, 0]} s={[0.02, 1.25, 0.02]} c="#e8eef5" o={0.85} />)}
@@ -474,7 +477,7 @@ export const CloudLighthouseWorld: React.FC = () => {
     </>}
     {shot.place === "deck" && <>
       <ShipDeck f={f} dawn={dawn} />
-      <Character def={CAST.sela} pose={{ armR: 66 + Math.sin(t * 2.4) * 24, armL: 58 - Math.sin(t * 2.4) * 24, elbowR: 26, elbowL: 26, neckYaw: Math.sin(t * 1.1) * 22, expr: f > 1406 ? "smile" : "shout" }} pos={[121.4, 0, 2.6]} yaw={-0.35} />
+      <Character def={CAST.sela} pose={{ armR: 84 + Math.sin(t * 2.4) * 38, armL: 74 - Math.sin(t * 2.4) * 38, elbowR: 26, elbowL: 26, neckYaw: Math.sin(t * 1.1) * 22, expr: f > 1406 ? "smile" : "shout" }} pos={[121.4, 0, 2.6]} yaw={-0.35} />
       <Character def={CAST.finn} pose={{ haul: Math.sin(t * 2.9), expr: "think" }} pos={[119.2, 0, 3.0]} yaw={0.85} />
       <Character def={CAST.wren} pose={{ walk: walkPh * 0.85, expr: "calm" }} pos={[123.6 + Math.sin(t * 0.5) * 0.9, 0, 3.0]} yaw={Math.cos(t * 0.5) > 0 ? 1.3 : -1.3} prop="lantern" />
     </>}

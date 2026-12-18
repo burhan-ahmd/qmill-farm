@@ -52,14 +52,14 @@ export const Character: React.FC<{ def: CharDef; pose: Pose; pos: [number, numbe
     const legSwing = walking ? Math.sin(walk) * 34 : 4;
     const knee = walking ? Math.max(0, -Math.cos(walk)) * 42 + 6 : 5;
     const bob = (pose.bob ?? 0) + (walking ? Math.abs(Math.sin(walk)) * 0.045 : Math.sin(walk + pos[0]) * 0.008);
-    const bend = (pose.bend ?? 0) + (pose.haul ? pose.haul * 16 : 0);
+    const bend = (pose.bend ?? 0) + (pose.haul ? pose.haul * 26 : 0);
     const carry = pose.carry ?? 0, point = pose.point ?? 0;
     let armR = pose.armR ?? (walking ? -Math.sin(walk) * 28 : 6);
     let armL = pose.armL ?? (walking ? Math.sin(walk) * 28 : 6);
     let elbR = pose.elbowR ?? 18, elbL = pose.elbowL ?? 18;
     if (carry > 0) { armR = armR * (1 - carry) + 62 * carry; armL = armL * (1 - carry) + 62 * carry; elbR = elbR * (1 - carry) + 55 * carry; elbL = elbL * (1 - carry) + 55 * carry; }
     if (point > 0) { armR = armR * (1 - point) + 88 * point; elbR = elbR * (1 - point) + 4 * point; }
-    if (pose.haul) { armR = 70 + pose.haul * 26; armL = 70 + pose.haul * 26; elbR = 30 - pose.haul * 18; elbL = 30 - pose.haul * 18; }
+    if (pose.haul) { armR = 76 + pose.haul * 42; armL = 76 + pose.haul * 42; elbR = 34 - pose.haul * 26; elbL = 34 - pose.haul * 26; }
     const hipY = h * 0.46, torsoH = h * 0.34, headR = h * 0.145;
     const expr = pose.expr ?? "calm";
     const mouthY = expr === "shock" || expr === "shout" ? 0.045 : 0.02;
@@ -99,7 +99,7 @@ export const Character: React.FC<{ def: CharDef; pose: Pose; pos: [number, numbe
             </>} />
           {/* head group: neck yaw/pitch, accessories attached */}
           <group position={[0, torsoH + 0.04, 0]} rotation={[(pose.neckPitch ?? 0) * D, (pose.neckYaw ?? 0) * D, 0]}>
-            <mesh position={[0, headR * 0.92, 0]} castShadow><sphereGeometry args={[headR, 24, 18]} /><M c={def.skin} /></mesh>
+            <mesh position={[0, headR * 0.92, 0]} castShadow><sphereGeometry args={[headR, 24, 18]} /><M c={def.skin} e={0.22} /></mesh>
             {/* ink rim: slightly larger dark shell behind */}
             <mesh position={[0, headR * 0.92, -0.018]} scale={[1.045, 1.045, 0.92]}><sphereGeometry args={[headR, 24, 18]} /><M c="#17161d" /></mesh>
             {/* cheeks, nose, eyes, brows, mouth */}
