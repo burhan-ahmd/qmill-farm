@@ -1,0 +1,31 @@
+name: qwen4-llama-build
+on:
+  push:
+    paths: [".github/workflows/qwen4-llama-build.yml"]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 120
+    steps:
+      - name: Install CUDA toolkit
+        run: |
+          wget -q https://developer.download.nvidia.com/compute/cuda/repos/ubuntu2204/x86_64/cuda-keyring_1.1-1_all.deb
+          sudo dpkg -i cuda-keyring_1.1-1_all.deb
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq cuda-toolkit-12-8 cmake build-essential libcurl4-openssl-dev
+          echo "/usr/local/cuda/bin" >> $GITHUB_PATH
+      - name: Build llama-server (T4 arch 75)
+        run: |
+          git clone --depth 1 https://github.com/ggml-org/llama.cpp
+          cmake -S llama.cpp -B llama.cpp/build -DGGML_CUDA=ON -DCMAKE_BUILD_TYPE=Release -DCMAKE_CUDA_ARCHITECTURES=75
+          cmake --build llama.cpp/build --target llama-server -j4
+          cd llama.cpp/build/bin && tar czf $GITHUB_WORKSPACE/llama-server-cuda.tar.gz llama-server *.so*
+          ls -lh $GITHUB_WORKSPACE/llama-server-cuda.tar.gz
+      - name: Publish release asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create qwen4-build-v1 $GITHUB_WORKSPACE/llama-server-cuda.tar.gz --repo $GITHUB_REPOSITORY --title "Qwen4 llama-server CUDA build" --notes "Prebuilt llama.cpp llama-server for Colab T4" || gh release upload qwen4-build-v1 $GITHUB_WORKSPACE/llama-server-cuda.tar.gz --repo $GITHUB_REPOSITORY --clobber
